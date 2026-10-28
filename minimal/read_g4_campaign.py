@@ -5,7 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 import argparse, base64, gzip, hashlib, io, json, math, os, pickle, resource, struct, sys, time, zlib
 import numpy as np
-from g4_campaign import RESOURCE_ROW_MAX
+from g4_campaign import RESOURCE_ROW_MAX, FULL_SUPPORTED_P99, LEGACY_WINDOW_P99, timing_scope
 
 DURATION_NS = 7_200_000_000_000
 SOURCE_TARGET_NS = 7_210_000_000_000
@@ -210,7 +210,9 @@ def observe_transition(stats, duration_ns, speed, demand):
 
 class WindowState:
     """One source window; trajectory arrays are discarded as soon as it closes."""
-    def __init__(self, index, origin_ns, demanded_span, timing_limits=None):
+    def __init__(self, index, origin_ns, demanded_span, timing_limits=None, scope=LEGACY_WINDOW_P99):
+        need(scope in (LEGACY_WINDOW_P99, FULL_SUPPORTED_P99), "unknown_g4_timing_scope")
+        self.scope = scope
         self.timing_limits = timing_limits if timing_limits is not None else dict(work_ns=65_000_000, p99_ns=50_000_000, start_gap_ns=65_000_000)
         self.index = int(index)
         self.begin_ns = int(origin_ns) + self.index * WINDOW_NS
@@ -231,6 +233,7 @@ class WindowState:
         self.torso_velocity_min, self.torso_velocity_max = math.inf, -math.inf
         self.owner_cycles = self.collision_cycles = 0
         self.timing_work, self.timing_gaps = [], []
+        self.supported_timing_work = []
         self.eligible_ns, self.low_speed_ns = defaultdict(int), defaultdict(int)
         self.motion_intervals = {s: [] for s in ("left", "right")}
         self.ambiguous_intervals = defaultdict(int)
@@ -285,8 +288,9 @@ class WindowState:
                 self.low_speed_ns[side] += int(wall_ns)
             self.motion_intervals[side].append((int(wall_ns), float(speed_m_s)))
 
-    def add_timing(self, work_ns, gap_ns):
+    def add_timing(self, work_ns, gap_ns, supported=True):
         self.timing_work.append(int(work_ns))
+        if supported:self.supported_timing_work.append(int(work_ns))
         if gap_ns is not None:
             self.timing_gaps.append(int(gap_ns))
 
@@ -320,7 +324,10 @@ class WindowState:
         checks["collision_cycle_join_complete"] = self.owner_cycles == self.collision_cycles
         work = np.asarray(self.timing_work, dtype=np.int64)
         starts = np.asarray(self.timing_gaps, dtype=np.int64)
-        checks["supported_work_p99_50ms"] = bool(len(work) and np.quantile(work, .99) <= self.timing_limits["p99_ns"])
+        local_work = work if self.scope == LEGACY_WINDOW_P99 else np.asarray(self.supported_timing_work, dtype=np.int64)
+        local_p99_pass = bool(len(local_work) and np.quantile(local_work, .99) <= self.timing_limits["p99_ns"])
+        if self.scope == LEGACY_WINDOW_P99:
+            checks["supported_work_p99_50ms"] = local_p99_pass
         checks["supported_work_max"+str(self.timing_limits["work_ns"]//1_000_000)+"ms"] = bool(len(work) and int(np.max(work)) <= self.timing_limits["work_ns"])
         checks["supported_start_spacing"+str(self.timing_limits["start_gap_ns"]//1_000_000)+"ms"] = bool(len(starts) and int(np.max(starts)) <= self.timing_limits["start_gap_ns"])
         arms = {}
@@ -369,7 +376,8 @@ class WindowState:
             display_p99_notice_gap_ns=float(np.quantile(gaps, .99)) if len(gaps) else None,
             display_max_notice_gap_ns=int(np.max(gaps)) if len(gaps) else None,
             supported_cycles=self.owner_cycles, collision_cycles=self.collision_cycles,
-            supported_work_p99_ns=float(np.quantile(work, .99)) if len(work) else None,
+            supported_work_p99_ns=float(np.quantile(local_work, .99)) if len(local_work) else None,
+            supported_work_p99_within_limit=local_p99_pass, timing_scope=self.scope,
             supported_work_max_ns=int(np.max(work)) if len(work) else None,
             supported_start_max_ns=int(np.max(starts)) if len(starts) else None)
         return self._report
@@ -981,6 +989,7 @@ class CampaignReader:
                 self.course_path, self.candidate, self.minimal)
         from teleop_v2.timing_policy import timing_limits
         self.timing_limits = timing_limits(self.cfg.load()[0].raw)
+        self.timing_scope = timing_scope(self.course)
         import qualify_record as normal
         from teleop_v2.actions import decode_action, decode_ack
         self.normal = normal
@@ -1087,7 +1096,7 @@ class CampaignReader:
         index = int(index)
         need(0 <= index < WINDOW_COUNT, "source_window_index_out_of_range")
         if index not in self.windows:
-            self.windows[index] = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits)
+            self.windows[index] = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits, self.timing_scope)
             for lo, hi, stamp, relative in self.fit_history:
                 for i, side in enumerate(("left", "right")):
                     self.windows[index].add_fit_point(side, lo, hi, stamp, relative[i])
@@ -1726,7 +1735,7 @@ class CampaignReader:
         if lo >= state.begin_ns and hi < state.end_ns:
             state.owner_cycles += int(bool(supported))
             state.collision_cycles += int(bool(supported and collision_valid))
-            state.add_timing(work_ns, gap_ns)
+            state.add_timing(work_ns, gap_ns, supported=supported)
 
     def _finalize_windows(self, watermark):
         if self.origin_ns is None:
@@ -1739,7 +1748,7 @@ class CampaignReader:
                 break
             state = self.windows.pop(index, None)
             if state is None:
-                state = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits)
+                state = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits, self.timing_scope)
             self.window_reports.append(state.finalize(self.global_low_run_max))
             if self.online:
                 need(all(self.window_reports[-1]["checks"].values()), "failed_online_motion_window:" + str(index))
@@ -2139,16 +2148,8 @@ class CampaignReader:
         self.owner_checks["complete_physics_and_cycles"] = True
         self.owner_checks["physics_advances_exact2ms"] = True
         self.owner_checks["exact_cycle_final_step_binding"] = True
-        self.owner_checks["selected_timing_accounting"] = (
-            timing["complete"] is True and timing["cycles"] == self.owner_counts["cycles"]
-            and timing["supported_cycles"] > 0
-            and timing["supported_work_p99_ns"] <= self.timing_limits["p99_ns"]
-            and timing["supported_work_max_ns"] <= self.timing_limits["work_ns"]
-            and (timing["supported_start_max_ns"] or 0) <= self.timing_limits["start_gap_ns"])
-        if timing["proved_passive_cycles"]:
-            self.owner_checks["selected_timing_accounting"] &= (
-                timing["passive_work_max_ns"] <= 100_000_000
-                and (timing["passive_start_max_ns"] or 0) <= 100_000_000)
+        self.owner_checks["selected_timing_accounting"] = selected_timing_accounting(
+            timing, self.owner_counts["cycles"], self.timing_limits)
         self.owner_checks["current_collision_clear_coverage120ms"] &= (
             self.collision_seen_cycles == timing["supported_cycles"])
         self.owner_checks["producer_writer_accounting"] = True
@@ -2170,7 +2171,7 @@ class CampaignReader:
         for index in range(self.next_window_to_finalize, WINDOW_COUNT):
             state = self.windows.pop(index, None)
             if state is None:
-                state = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits)
+                state = WindowState(index, self.origin_ns, self.demand_spans[index], self.timing_limits, self.timing_scope)
             self.window_reports.append(state.finalize(self.global_low_run_max))
         self.next_window_to_finalize = WINDOW_COUNT
         need(len(self.window_reports) == WINDOW_COUNT, "exact_240_source_window_reports")
@@ -2353,6 +2354,19 @@ def _verify_journal_originals(runtime, close, retention, hashes, stats):
         terminal_records=count, streams=len(manifest["streams"]), segment_names=names,
         records=sum(v["records"] for v in manifest["streams"].values()),
         stored_bytes=manifest["bytes"], original_files_sha256={str(p): hashes[str(p)] for p in paths})
+
+def selected_timing_accounting(timing, owner_cycles, limits):
+    """Final complete-original timing gate, independent of per-window scope."""
+    accepted = (timing["complete"] is True and timing["cycles"] == owner_cycles
+        and timing["supported_cycles"] > 0
+        and timing["supported_work_p99_ns"] <= limits["p99_ns"]
+        and timing["supported_work_max_ns"] <= limits["work_ns"]
+        and (timing["supported_start_max_ns"] or 0) <= limits["start_gap_ns"])
+    if timing["proved_passive_cycles"]:
+        accepted &= (timing["passive_work_max_ns"] <= 100_000_000
+            and (timing["passive_start_max_ns"] or 0) <= 100_000_000)
+    return accepted
+
 
 class TimingAudit:
     """Online reproduction of the selected integer credit/no-catch-up oracle."""

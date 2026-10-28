@@ -111,6 +111,7 @@ class CliFailClosedTests(unittest.TestCase):
 def motion_reader():
     r = object.__new__(reader.CampaignReader)
     r.timing_limits = dict(work_ns=65_000_000, p99_ns=50_000_000, start_gap_ns=65_000_000)
+    r.timing_scope = reader.LEGACY_WINDOW_P99
     r.origin_ns = 1_000_000_000_000
     r.demand_spans = [{s: 1.0 for s in ("left", "right")}] * 240
     r.windows = {}

@@ -163,15 +163,21 @@ class NativeExecution:
   rt.body._state_key=None
  def measurements(self,row):
   rt=self.rt;p=rt.plant;m=p.model.mj
-  for raw,stamps in zip(row['raw'],row['stamps']):
-   values=raw[4:73].reshape(3,23);offset=73
-   qpos=freeze(raw[offset:offset+m.nq]);offset+=m.nq;qvel=freeze(raw[offset:offset+m.nv]);offset+=m.nv;qacc=freeze(raw[offset:offset+m.nv]);offset+=m.nv;force=freeze(raw[offset:offset+m.nu]);offset+=m.nu;effort=freeze(raw[offset:offset+m.nv]);offset+=m.nv
+  # Each native row is copied once: published observations and references are
+  # immutable views of that private snapshot, not views of the driver buffer.
+  # Fancy-indexed measured vectors own their arrays and are also frozen.
+  def readonly(a):a.flags.writeable=False;return a
+  for source,stamps in zip(row['raw'],row['stamps']):
+   raw=source.copy();raw.flags.writeable=False
+   values=source[4:73].reshape(3,23);reference=raw[4:73].reshape(3,23);offset=73
+   qpos=raw[offset:offset+m.nq];offset+=m.nq;qvel=raw[offset:offset+m.nv];offset+=m.nv;qacc=raw[offset:offset+m.nv];offset+=m.nv;force=raw[offset:offset+m.nu];offset+=m.nu;effort=raw[offset:offset+m.nv];offset+=m.nv
    wrists={}
-   for side in ('left','right'):wrists[side]=(freeze(raw[offset:offset+3]),freeze(raw[offset+3:offset+12]).reshape(3,3));offset+=12
-   base=freeze(raw[offset:offset+3]);rotation=freeze(raw[offset+3:offset+12]).reshape(3,3)
-   o=Observation(int(stamps[1]),float(raw[1]),int(raw[2]),p.model.identity,qpos,qvel,qacc,force,freeze(qpos[p.model.qpos_ids]),freeze(qvel[p.model.dof_ids]),freeze(qacc[p.model.dof_ids]),wrists,freeze(effort[p.model.dof_ids]),base,rotation)
-   body=state(np.array([qpos[p.body_qids],qvel[p.body_dofs],qacc[p.body_dofs]]));wheels=state(np.array([qpos[p.wheel_qids],qvel[p.wheel_dofs],qacc[p.wheel_dofs]]))
-   measured=BodyObservation(o,body,wheels,freeze(effort[p.body_dofs]),freeze(effort[p.wheel_dofs]),True)
-   br,wr=state(values[:,:20]),state(values[:,20:]);flag=int(stamps[2]);reasons=tuple(name for bit,name in ((1,'invalid_reference'),(2,'body_joint_position'),(4,'body_velocity'),(8,'body_effort'),(16,'nonfinite_body_observation'),(32,'nonadvancing_actual_sample'))if flag&bit)
+   for side in ('left','right'):wrists[side]=(raw[offset:offset+3],raw[offset+3:offset+12].reshape(3,3));offset+=12
+   base=raw[offset:offset+3];rotation=raw[offset+3:offset+12].reshape(3,3)
+   o=Observation(int(stamps[1]),float(raw[1]),int(raw[2]),p.model.identity,qpos,qvel,qacc,force,readonly(qpos[p.model.qpos_ids]),readonly(qvel[p.model.dof_ids]),readonly(qacc[p.model.dof_ids]),wrists,readonly(effort[p.model.dof_ids]),base,rotation)
+   body=JointState(readonly(qpos[p.body_qids]),readonly(qvel[p.body_dofs]),readonly(qacc[p.body_dofs]));wheels=JointState(readonly(qpos[p.wheel_qids]),readonly(qvel[p.wheel_dofs]),readonly(qacc[p.wheel_dofs]))
+   measured=BodyObservation(o,body,wheels,readonly(effort[p.body_dofs]),readonly(effort[p.wheel_dofs]),True)
+   br=JointState(*(reference[k,:20] for k in range(3)));wr=JointState(*(reference[k,20:] for k in range(3)))
+   flag=int(stamps[2]);reasons=tuple(name for bit,name in ((1,'invalid_reference'),(2,'body_joint_position'),(4,'body_velocity'),(8,'body_effort'),(16,'nonfinite_body_observation'),(32,'nonadvancing_actual_sample'))if flag&bit)
    verdict=GuardResult(not reasons,reasons,dict(body_velocity=abs(body.velocity),body_effort=abs(measured.body_effort),wheel_velocity=abs(wheels.velocity),wheel_effort=abs(measured.wheel_effort)))
    yield measured,verdict,br,wr,values,stamps

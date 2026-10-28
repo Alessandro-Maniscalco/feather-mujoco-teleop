@@ -6,28 +6,28 @@
       "sha256": "92069c01967c08e999e8b9bfccb7d815ad8d652f1254626de49a6db9cf68f159"
     },
     "CURRENT_TESTS.txt": {
-      "bytes": 3426,
-      "sha256": "90c77158606df1ad52e5cdfac41f8eb346723442f539ab6567d78392c3691ba4"
+      "bytes": 3458,
+      "sha256": "a618cb01bad0314fc20157adf491b9b2f4c212c93b2224b69e55ab2fb4fb0f0a"
     },
     "README.md": {
       "bytes": 5151,
       "sha256": "b1ceb65f0376774e61c64d1a7a8bdb6d415584975c087f02b7d5501f364aad84"
     },
     "RELEASE.md": {
-      "bytes": 3533,
-      "sha256": "92f6cfb22b3af40dfb21c063d8f6ec5dbad1737148c8784b580d8fb76cb4edd5"
+      "bytes": 3725,
+      "sha256": "7a0cc5efbb3413153e4f77a8b23a17ea18d589536ec635117e7a731e44e7e6ff"
     },
     "REQUIREMENTS_and_SPECS.md": {
-      "bytes": 39971,
-      "sha256": "73f44fc2a07d0c8a441231deb4e788cfdd4f3e81296802f98de0bb71acfb2c6d"
+      "bytes": 40177,
+      "sha256": "4cd6eca3abf75eac213289961d4a310a5f5838dceedc3eb103a47cba8e6416df"
     },
     "STRUCTURE.md": {
       "bytes": 2067,
       "sha256": "b4155419b36f5d59faca3ee189eca1ae868d0e5a3ebfa203fc8e3fc84fefa099"
     },
     "TESTS.md": {
-      "bytes": 15115,
-      "sha256": "d14c99416d1b02eca8b18e0bfa5d913aee3101ff6cdb1c01817187c576950992"
+      "bytes": 15552,
+      "sha256": "b57d6ff5fc2d32b9e589668ac4629599f9637f214330b78a4f6595eefc35b2db"
     },
     "THIRD_PARTY_NOTICES.md": {
       "bytes": 2688,
@@ -44,6 +44,10 @@
     "docs/DECISIONS_INDEX.md": {
       "bytes": 11528,
       "sha256": "767309dc41f93d2f7cde5d9dd84301257dc36dfed662704e8b7323601a8aa8f1"
+    },
+    "docs/G4_TIMING_SCOPE_20261028.md": {
+      "bytes": 1775,
+      "sha256": "50a7d91b222442a9db85eb51d48dbe44d2bafba1ff73b9166b6eff13a82b4a63"
     },
     "docs/LESSONS_LEARNED_20261028.md": {
       "bytes": 6197,
@@ -194,8 +198,8 @@
       "sha256": "48046587ffee35414bd8356255174eca5a8b6b4d263f3cf0b9bba17b88f29214"
     },
     "minimal/g4_campaign.py": {
-      "bytes": 18267,
-      "sha256": "f296b43bf15c2381a8e2a16976cead8643d366f73ed3760350f78296867c84ad"
+      "bytes": 18702,
+      "sha256": "f839533fd42c5400ae295e5c442e8750c63d5d4efb8ef7d35b79cd3c7e48fa76"
     },
     "minimal/g4_diagnostic_retention.json": {
       "bytes": 637,
@@ -250,8 +254,8 @@
       "sha256": "ddb7a1ec6c5ebbf5d4f75214817cf625b7145f00fd4354bfc90b15cf368c6d34"
     },
     "minimal/native_execution.py": {
-      "bytes": 10343,
-      "sha256": "2b335bba41d066c20af0bbac4d469025dc08e5f4aad57bdb5198ec41d72336d9"
+      "bytes": 10757,
+      "sha256": "7934158fd7cc534254af59f21cc92ba538cdad5d4641f4e8d18861a312572f7c"
     },
     "minimal/pacing.py": {
       "bytes": 5633,
@@ -306,8 +310,8 @@
       "sha256": "0b1e9c0e18bc12f9ad8945e1f9f122fb8ce470dd41083e5bc287b83dc05f21fc"
     },
     "minimal/read_g4_campaign.py": {
-      "bytes": 157464,
-      "sha256": "a90135c7e5ce0d78a2c73b4ad85612935fd12450679e76f03a677cb6999e4228"
+      "bytes": 158362,
+      "sha256": "4752b306e120a2be2a9f370063bc4169e656887656fa8cc8dee0c0b2deaf2de3"
     },
     "minimal/read_record.py": {
       "bytes": 5445,
@@ -617,6 +621,10 @@
       "bytes": 2132,
       "sha256": "d36577ef8a0c3b51fa74d2b85e15fa11f625762242fdb6448b7bdf0429517e23"
     },
+    "minimal/test_g4_timing_scope.py": {
+      "bytes": 5892,
+      "sha256": "66e7584ab319f1f4b862c71ddeb66f08969a7d1775c51cadc7cbbdc878d01c66"
+    },
     "minimal/test_g4_torso.mjs": {
       "bytes": 1564,
       "sha256": "44138e930f8e77704d9d445bc039aa9c18222d1228b9ef437580cceda6ddcaee"
@@ -662,8 +670,8 @@
       "sha256": "9345e82e543a260650deeaa2e0d853f830166becc554242c3bbd34821d07a60e"
     },
     "minimal/test_native_execution.py": {
-      "bytes": 10218,
-      "sha256": "70edc92f348821a1a96d8189b94b84dc5dc545a3da33fa213b07a3e09ec9f892"
+      "bytes": 12610,
+      "sha256": "7840845032f27e005cb1ed7b402f2dd7cdf41917f9aa3db5fc26f3c5609fa5b8"
     },
     "minimal/test_native_faults.py": {
       "bytes": 3731,
@@ -738,8 +746,8 @@
       "sha256": "c123bedaf449825dbededbbbd94faeb6a69b1f144b9dd704617e59f332570bec"
     },
     "minimal/test_read_g4_campaign.py": {
-      "bytes": 67930,
-      "sha256": "b8474887842d0e4362f520f7478d8e59d30654a1ab7e8f24bf54d6cec7628a2e"
+      "bytes": 67976,
+      "sha256": "e5d2ea78778d2fe258928439b03f680aa95c09ba8a8db705cd221f1b6892aef0"
     },
     "minimal/test_reader_stop_receipt.py": {
       "bytes": 13431,

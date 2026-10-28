@@ -12,6 +12,8 @@ The command runs the Python cases in `CURRENT_TESTS.txt` and the documented brow
 
 Post-G2 qualification-tool regressions cover atomic acquisition of two current grant anchors within the existing four-second deadline, the running interpreter and its pinned identity, and original grab-request metadata. They do not change operator controls or admit a delayed route or endurance run. The complete historical null-authority reproduction remains in private failure evidence. Terminal receipt tests distinguish locally retired pending entries from actual acknowledgements and require a completed receipt request before collection finishes. Late receipts retain their original bytes and times; collection grants no motion authority.
 
+The prospective [G4 timing scope](docs/G4_TIMING_SCOPE_20261028.md) has independent checks for explicit selection, legacy behavior, rejected unknown policies, complete-original supported p99, and unchanged local maxima. Native-output invariants check all 20 interval records, original timestamps and immutable retained measurements after the native buffer is reused. These checks support integration; a fresh full G4 is still required.
+
 After the asset and native-backend setup in [README.md](README.md):
 
 ```sh
