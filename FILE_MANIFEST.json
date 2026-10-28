@@ -14,8 +14,8 @@
       "sha256": "b1ceb65f0376774e61c64d1a7a8bdb6d415584975c087f02b7d5501f364aad84"
     },
     "RELEASE.md": {
-      "bytes": 3021,
-      "sha256": "ab25da1a1f7524b5b9c8d408957ff1115e96d0f48ba29089dfbcafcc1ebffe99"
+      "bytes": 3276,
+      "sha256": "96f9c809d78007be9b966d81c06cd5016b8e79250ffc1b0e8d7316deecff83ba"
     },
     "REQUIREMENTS_and_SPECS.md": {
       "bytes": 39971,
@@ -358,8 +358,8 @@
       "sha256": "ce66e76cc93b0303c9d683ddf83eb5551de2350311c620f35bb7943c5fed86f7"
     },
     "minimal/runtime.py": {
-      "bytes": 79645,
-      "sha256": "be706244bc0593511b94ff6c782311ed148711406c1fbd1c2a8c3a7d8b854244"
+      "bytes": 78772,
+      "sha256": "8892671fbac555eb135aee522fdf60c7eb783d0af8f5becea9cb9f1cb34c1dca"
     },
     "minimal/startup_display.py": {
       "bytes": 11133,

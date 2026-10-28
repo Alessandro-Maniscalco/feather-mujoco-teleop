@@ -23,6 +23,6 @@ All 15,098 offered action records matched original acknowledgements, including e
 
 ## Operational boundary
 
-This is a Linux MuJoCo developer handoff. Software Stop depends on owner scheduling; sampled collision detection does not guarantee collision-free motion or stopping distance. Current Quest wearer, actual WAN, post-change endurance and physical commissioning need their own evidence. The historical V26 endurance pass does not transfer wholesale.
+This is a Linux MuJoCo developer handoff. Software Stop depends on owner scheduling; sampled collision detection does not guarantee collision-free motion or stopping distance. The operator accepted the full Quest G2 test on 2026-10-28 at implementation `9438715`; that wearer test is complete and will not be requested again. The subsequent cleanup deletes only unused native-retirement bookkeeping; active motion, controls, UI and limits remain unchanged. Current impaired-route/endurance work and physical commissioning remain separate. The historical V26 endurance pass does not transfer wholesale.
 
 Recipients need authorized access to the pinned model assets for asset-dependent use; hashes do not provide the assets. No asset redistribution rights or project-wide public-source license are granted. [Dependency notices](THIRD_PARTY_NOTICES.md) describe the source-only boundary. No GitHub remote or publication is part of this local handoff.
