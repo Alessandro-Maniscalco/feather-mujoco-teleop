@@ -11,18 +11,34 @@ const modulePath=process.env.TELEOP_PLAYWRIGHT_MODULE||'/home/alessandro/teleop-
 // Stop only the qualification input source, then collect existing receipts.
 // No new controller sample, input timestamp or motion authority is created.
 async function terminalDrain(page,observe,wait){
- let last=null,initialPending=null,attempts=0,error=null;
+ let last=null,initialPending=null,attempts=0,error=null,confirmedReceiptRequest=false,settled=false,submitted=new Set(),completed=new Set(),baseline=-1;
+ const inspect=()=>{
+  for(const row of last?.http?.rows??[]){
+   if(row.kind==='stream-submission'&&row.packet_count===0&&Number.isSafeInteger(row.request_id)&&row.request_id>baseline)submitted.add(row.request_id);
+   if(row.kind==='request-timing'&&row.path==='/control-stream'&&row.packet_count===0&&row.valid_receipt===true&&Number.isSafeInteger(row.request_id)&&row.request_id>baseline)completed.add(row.request_id);
+  }
+  confirmedReceiptRequest=[...submitted].some(id=>completed.has(id));
+  const count=last?.state?.counts,transport=last?.http_transport,stream=transport?.stream;
+  settled=Number.isSafeInteger(last?.state?.pending)&&last.state.pending===0&&
+   Number.isSafeInteger(count?.sent)&&Number.isSafeInteger(count?.accepted)&&Number.isSafeInteger(count?.rejected)&&count.sent===count.accepted+count.rejected&&
+   transport?.pendingActions===0&&transport?.pendingPoses===0&&stream?.pendingOffers===0;
+ };
  try{
   await page.evaluate(()=>{qualification.stopped=true;clearTimeout(qualification.timer);});
-  last=await observe();initialPending=last.state.pending;
-  while(last.state.pending>0&&attempts<5){
+  last=await observe();initialPending=last.state.pending;baseline=last.http_transport?.requests;
+  if(!Number.isSafeInteger(baseline)||baseline<0)throw Error('terminal receipt baseline unavailable');
+  inspect();
+  while(attempts<5&&!(settled&&confirmedReceiptRequest)){
    try{await page.evaluate(()=>teleopCamera.http.requestReceipts());}
    catch(e){error=String(e);}
-   await wait(75);last=await observe();attempts++;
+   await wait(75);last=await observe();attempts++;inspect();
    if(error)break;
   }
+  // A request returns at submission, not response. Bound one final readback
+  // of any outstanding ordinary-stream receipt without issuing more input.
+  if(!error&&last?.http_transport?.stream?.pendingOffers>0){await wait(250);last=await observe();inspect();}
  }catch(e){error=error?error+'; '+String(e):String(e);}
- return {last,initialPending,attempts,error};
+ return {last,initialPending,attempts,error,settled,confirmedReceiptRequest};
 }
 const {chromium}=await import(modulePath);
 // Capture both real authorities together; stale or missing evidence never grants motion.
@@ -134,7 +150,7 @@ try{
  await enable();await acquire();await page.evaluate(()=>{qualification.phase='moving_stop';qualification.stopStart=BigInt(teleopCamera.nsNow());qualification.mark('stop_motion_start');});await pump(5500);
  await set({b:true,phase:'stop'});await mark('b_pressed');await pump(2000,r=>r.state.stopped);await set({b:false,stopStart:null,phase:'stopped'});await pump(1000);await mark('end');
  const last=await observe();result={verdict:errors.length===0&&last.state.stopped?'Pass browser stimulus':'Fail',g1_admission:false,errors,course_sha256:(await import('node:crypto')).createHash('sha256').update(fs.readFileSync(coursePath)).digest('hex'),scope:'Original synthetic controller input over real local RGB/native/browser decode and software submissions. Independent readers required; no Quest/optical/cloud/hardware claim.'};
- const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)));result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error};
+ const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)));result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error,settled:drain.settled,confirmed_receipt_request:drain.confirmedReceiptRequest};
 }catch(e){result={...result,verdict:'Fail',error:String(e),stack:e.stack,errors,...(e.course_failure?{course_failure:e.course_failure}:{}),...(e.park_failure?{park_failure:e.park_failure}:{})};}
 finally{if(page)await page.evaluate(()=>{qualification.stopped=true;clearTimeout(qualification.timer);}).catch(()=>{});await browser.close();zip.end();await new Promise((resolve,reject)=>{stream.on('finish',resolve);stream.on('error',reject);zip.on('error',reject);});fs.writeFileSync(path.join(out,'browser-result.json'),JSON.stringify({...result,uncompressed_original_bytes:written},null,2)+'\n',{flag:'wx'});}
 console.log(JSON.stringify(result));if(result.verdict!=='Pass browser stimulus')process.exitCode=1;

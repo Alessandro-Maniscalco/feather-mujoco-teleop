@@ -26,8 +26,8 @@
       "sha256": "b4155419b36f5d59faca3ee189eca1ae868d0e5a3ebfa203fc8e3fc84fefa099"
     },
     "TESTS.md": {
-      "bytes": 14859,
-      "sha256": "ba997a346df523506a89a5ecaa9b7527cf066b2917aa83c9fa4505d5dd26123c"
+      "bytes": 15115,
+      "sha256": "d14c99416d1b02eca8b18e0bfa5d913aee3101ff6cdb1c01817187c576950992"
     },
     "THIRD_PARTY_NOTICES.md": {
       "bytes": 2688,
@@ -270,8 +270,8 @@
       "sha256": "426cc3a2e472fd3328789beff05b54d46fcd026690b55141b8458ab68dcf1d29"
     },
     "minimal/qualification_browser.mjs": {
-      "bytes": 17271,
-      "sha256": "f319a5d87d9a81ebe06e8940363187f2cf393989f28431ed90e089ed1d7e536e"
+      "bytes": 18840,
+      "sha256": "67f1f7955e31cd8659707064ff511b1fe4a8793f1517e019da9f0859314dde41"
     },
     "minimal/qualification_course.py": {
       "bytes": 5483,
@@ -726,8 +726,8 @@
       "sha256": "4c259134c10759ec3098d51a967f4852680cf566a3559e0e7ac5fee72b4e3fb7"
     },
     "minimal/test_qualification_terminal_drain.mjs": {
-      "bytes": 5161,
-      "sha256": "085014bd1994ae4dd1c7eef7946002d5130da2c7b869c5e47c408a8808b17680"
+      "bytes": 7174,
+      "sha256": "0217c8cc0a55b8aba057289522f5b00f5b3c65fc84ce6f615fdcdcab3b75b683"
     },
     "minimal/test_quest_health.py": {
       "bytes": 1530,
@@ -844,6 +844,10 @@
     "minimal/test_state_publication_readback.py": {
       "bytes": 4855,
       "sha256": "a9d1b85af1b467061a9d581a884bfdf7c87711311cdef34fe8f7a65c17282a15"
+    },
+    "minimal/test_terminal_receipt_closure.mjs": {
+      "bytes": 3693,
+      "sha256": "749afc6e11a84846bfb966423b9de6c8a79811b755c3ef7454e4a119372348ac"
     },
     "minimal/test_timing_path.py": {
       "bytes": 2202,
@@ -3606,8 +3610,8 @@
       "sha256": "bcfacf4a07bd9c44cfe7c0f126da2141ab8c1bcceffb4edb1586067d620e1ff6"
     },
     "run-current-tests.sh": {
-      "bytes": 3490,
-      "sha256": "9d324da9afc775a8101bb2ffaf507d94c6e016ec92aa52f255703dcc7cd2c494"
+      "bytes": 3532,
+      "sha256": "efa31b3b6c0fdbf244b81c688636acf21eef75efe5e289555fe9579d0b5e2186"
     },
     "test_bootstrap_decisions.py": {
       "bytes": 1609,

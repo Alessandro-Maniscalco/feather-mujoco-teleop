@@ -10,7 +10,7 @@ bash run-current-tests.sh
 
 The command runs the Python cases in `CURRENT_TESTS.txt` and the documented browser wire and reset checks, retaining logs and per-run outputs in a fresh temporary directory. It uses synthetic input and reports skipped historical preimage, course, torso, recorded Enable-handoff, original-feedback and V7 ACK replays; missing originals are not passes, and malformed supplied fixtures remain errors. This subset does not establish G0/G1, actual Quest, WAN, physical behavior or acceptance timing. Other historical tests remain in the source tree and may require omitted inputs.
 
-Post-G2 qualification-tool regressions cover atomic acquisition of two current grant anchors within the existing four-second deadline, the running interpreter and its pinned identity, and original grab-request metadata. They do not change operator controls or admit a delayed route or endurance run. The complete historical null-authority reproduction remains in private failure evidence.
+Post-G2 qualification-tool regressions cover atomic acquisition of two current grant anchors within the existing four-second deadline, the running interpreter and its pinned identity, and original grab-request metadata. They do not change operator controls or admit a delayed route or endurance run. The complete historical null-authority reproduction remains in private failure evidence. Terminal receipt tests distinguish locally retired pending entries from actual acknowledgements and require a completed receipt request before collection finishes. Late receipts retain their original bytes and times; collection grants no motion authority.
 
 After the asset and native-backend setup in [README.md](README.md):
 
