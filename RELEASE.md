@@ -2,7 +2,7 @@
 
 **Goal:** Identify the verified implementation and the scope of this private source-only release.
 
-The tested implementation is commit `027ad38a1db73db8c2cf2c1bd80f45051363c2cd`. The final handoff adds documentation and refreshes its file manifest; executing source, profiles and tests remain identical. Robot assets, environments, native binaries, recorded sessions and private historical fixtures are external. See [setup](README.md), [source map](STRUCTURE.md) and [tests](TESTS.md).
+The initial tested implementation is commit `027ad38a1db73db8c2cf2c1bd80f45051363c2cd`; published handoff `9438715` adds documentation. Subsequent post-G2 cleanup removes unused retirement bookkeeping and repairs qualification-tool acquisition, interpreter selection and a stale reader fixture. Product controls, UI, IK, profiles and numerical limits remain unchanged. Robot assets, environments, native binaries, recorded sessions and private historical fixtures are external. See [setup](README.md), [source map](STRUCTURE.md) and [tests](TESTS.md).
 
 ## Verification
 
@@ -25,4 +25,4 @@ All 15,098 offered action records matched original acknowledgements, including e
 
 This is a Linux MuJoCo developer handoff. Software Stop depends on owner scheduling; sampled collision detection does not guarantee collision-free motion or stopping distance. The operator accepted the full Quest G2 test on 2026-10-28 at implementation `9438715`; that wearer test is complete and will not be requested again. The subsequent cleanup deletes only unused native-retirement bookkeeping; active motion, controls, UI and limits remain unchanged. Current impaired-route/endurance work and physical commissioning remain separate. The historical V26 endurance pass does not transfer wholesale.
 
-Recipients need authorized access to the pinned model assets for asset-dependent use; hashes do not provide the assets. No asset redistribution rights or project-wide public-source license are granted. [Dependency notices](THIRD_PARTY_NOTICES.md) describe the source-only boundary. No GitHub remote or publication is part of this local handoff.
+Recipients need authorized access to the pinned model assets for asset-dependent use; hashes do not provide the assets. No asset redistribution rights or project-wide public-source license are granted. [Dependency notices](THIRD_PARTY_NOTICES.md) describe the source-only boundary. The source-only handoff is published in the private `Alessandro-Maniscalco/feather-mujoco-teleop` GitHub repository; assets and recordings remain external.

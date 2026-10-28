@@ -25,6 +25,23 @@ async function terminalDrain(page,observe,wait){
  return {last,initialPending,attempts,error};
 }
 const {chromium}=await import(modulePath);
+// Capture both real authorities together; stale or missing evidence never grants motion.
+async function captureCourseGrants(page,baseline){
+ return page.evaluate(baseline=>{
+  const a=teleopCamera,p=qualification,state=a.control.snapshot(),feedback=state.feedback;
+  if(!state.enabled||!state.calibrated||!['left','right'].every(side=>state.granted.includes(side)))return false;
+  const original=feedback?.original_ns;
+  if(typeof original!=='string'||!/^\d+$/.test(original)||baseline!==null&&BigInt(original)<=BigInt(baseline))return false;
+  const now=a.nsNow(),grants=['left','right'].map(side=>a.control.authority(side,BigInt(now)));
+  if(grants.some(g=>!g))return false;
+  p.bindings??=[];
+  for(const [i,side] of ['left','right'].entries()){
+   const g=grants[i];p.grants[side]=structuredClone(g.controllerAnchor);
+   p.bindings.push({side,observed_ns:now,anchor:structuredClone(g.anchor),controller_anchor:structuredClone(g.controllerAnchor),rotation_bx:structuredClone(p.rotation),action_id:g.actionId,reference:g.reference,observation_sequence:g.observationSequence});
+  }
+  return true;
+ },baseline);
+}
 fs.mkdirSync(out,{recursive:true});
 const stream=fs.createWriteStream(path.join(out,'browser-originals.jsonl.gz'),{flags:'wx'}),zip=zlib.createGzip({level:1});zip.pipe(stream);
 let written=0;const write=row=>{const raw=JSON.stringify(row,(_,v)=>typeof v==='bigint'?String(v):v)+'\n';written+=Buffer.byteLength(raw);if(written>64*1024**2)throw Error('bounded_browser_originals_exceeded');zip.write(raw);};
@@ -102,11 +119,11 @@ try{
   };tick();
  });
  const observe=async()=>{const r=JSON.parse(await page.evaluate(()=>{const a=teleopCamera,p=qualification,cp=a.view.proof;return JSON.stringify({kind:'browser_snapshot',original_ns:a.nsNow(),phase:p.phase,state:a.control.snapshot(),frames:a.frames,shown:a.shown,capture:a.view.frame?.capture(),interaction:a.view.interactionReceipt,samples:p.samples.splice(0,512),markers:p.markers.splice(0,32),grant_bindings:p.bindings??[],attachment:a.session.bootstrap.attachment??[0,0,0],translation_gain:a.session.bootstrap.translation_gain??2,draws:p.draws.splice(0,512),captures:p.captures.splice(0,512),frameHistory:a.drainFrameHistory(512),frameRequests:a.drainFrameRequestHistory(512),http:a.http.drainHistory(2048),http_transport:a.http.snapshot(),clocks:a.clocks,sessions:a.sessions,errors:a.errors,probe_errors:p.errors,clock_proof:cp?{epoch:cp.epoch,lower:cp.lower,upper:cp.upper,established:cp.established,expires:cp.expires,drift:cp.drift}:null},(_,v)=>typeof v==='bigint'?String(v):v);}));const exchanges=r.clocks.exchanges;r.clocks={dropped:r.clocks.dropped,start:clocksDrained,exchanges:exchanges.slice(clocksDrained)};clocksDrained=exchanges.length;write(r);checkCourseAuthority(r);checkParkOperation(r);return r;};
- const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
+ const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&await predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
  const set=async fields=>page.evaluate(fields=>Object.assign(qualification,fields),fields);
  const mark=async name=>page.evaluate(name=>qualification.mark(name),name);
  const enable=async()=>{await set({y:false,enableRequested:false,grip:false,start:null,stopStart:null,anchors:{},grants:{},phase:'enable_released'});await pump(300);await set({enableRequested:true,phase:'enable_wait_ready'});await pump(3000,r=>r.state.enabled);await set({y:false,phase:'calibrating'});await pump(4000,r=>r.state.calibrated&&r.state.enabled);await pump(300);};
- const acquire=async()=>{await page.evaluate(()=>{const a=teleopCamera,p=qualification;p.rotation=a.view.controlRotation();p.anchors={};for(const side of ['left','right'])p.anchors[side]=structuredClone(p.lastInput.controllers[side].pose.position);p.grip=true;p.phase='acquire';});const acquired=await pump(4000,r=>r.state.granted.length===2);await page.evaluate(()=>{qualification.bindings??=[];for(const side of ['left','right']){const g=teleopCamera.control.authority(side,BigInt(teleopCamera.nsNow()));qualification.grants[side]=structuredClone(g.controllerAnchor);qualification.bindings.push({side,observed_ns:teleopCamera.nsNow(),anchor:structuredClone(g.anchor),controller_anchor:structuredClone(g.controllerAnchor),rotation_bx:structuredClone(qualification.rotation),action_id:g.actionId,reference:g.reference,observation_sequence:g.observationSequence});}});return acquired;};
+ const acquire=async()=>{await page.evaluate(()=>{const a=teleopCamera,p=qualification;p.rotation=a.view.controlRotation();p.anchors={};for(const side of ['left','right'])p.anchors[side]=structuredClone(p.lastInput.controllers[side].pose.position);p.grip=true;p.phase='acquire';});const deadline=performance.now()+4000;let baseline=null;const acquired=await pump(4000,async r=>{if(r.state.granted.length!==2||performance.now()>=deadline)return false;const original=r.state.feedback?.original_ns;if(baseline===null){if(typeof original!=='string'||!/^\d+$/.test(original))return false;baseline=original;return false;}const captured=await captureCourseGrants(page,baseline);return captured&&performance.now()<deadline;});return acquired;};
  await pump(350,r=>!r.state.enabled&&!r.state.stopped);await mark('disabled_observed');await enable();const acquired=await acquire();
  courseAuthorityEstablished=acquired.state.enabled===true&&acquired.state.calibrated===true&&['left','right'].every(side=>acquired.state.granted.includes(side));
  if(!courseAuthorityEstablished)throw Error('course_authority_baseline_required original_ns='+acquired.original_ns);
