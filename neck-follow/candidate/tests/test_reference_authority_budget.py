@@ -8,7 +8,7 @@ from teleop_v2.runtime import ReferenceContext,context_forecast,context_state,FR
 from teleop_v2.domain import SourceTime
 from teleop_v2.polynomial_codec import encode_polynomial
 from test_end_cycle_admission import candidate
-from test_runtime import START,add_right_intent
+from test_candidate_runtime import START,add_right_intent
 from test_runtime_rate_policy import Worker
 
 POLICY='source_and_simulation_budget_v2'

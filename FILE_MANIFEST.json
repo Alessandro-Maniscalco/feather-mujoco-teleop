@@ -2414,12 +2414,16 @@
       "sha256": "31881ed7ceefafd680134e614d137241ce0f3f9ab076013106dba52e1bde71e6"
     },
     "neck-follow/candidate/tests/test_browser_feedback.py": {
-      "bytes": 2233,
-      "sha256": "6c420284814567428a0b9a9446b9e6d78a9b6a899f6927244d5d0a096c56cf40"
+      "bytes": 2243,
+      "sha256": "f7becf7562d0c858943eb073e841c709a71974351b58db749d95c5c84ef9cfb4"
     },
     "neck-follow/candidate/tests/test_camera_mount.py": {
       "bytes": 8349,
       "sha256": "3fad3f4affe7aab128b57f2bbd537fa9d17e5273a10b1eaca91d6ac2ec2c6cb6"
+    },
+    "neck-follow/candidate/tests/test_candidate_runtime.py": {
+      "bytes": 31270,
+      "sha256": "67e5e0212614877a5cc6810ef15777a3da0fe672946fe7a224dd883fce5b3910"
     },
     "neck-follow/candidate/tests/test_capture_base_geometry.py": {
       "bytes": 1735,
@@ -2462,8 +2466,8 @@
       "sha256": "7e013913802c612c294f1d2b425a271bb1afe2a08c7f727ecb4cc7ee8ef38c13"
     },
     "neck-follow/candidate/tests/test_context_origin.py": {
-      "bytes": 3068,
-      "sha256": "291f984afeffa3e0b410aeb894f75cfbe530ff8de20e24d847977cca60153ba5"
+      "bytes": 3078,
+      "sha256": "485e3ede2323bdaad38e61b05ff113972ad9cbd34d31a358c25a69deb875fd42"
     },
     "neck-follow/candidate/tests/test_continuity_profile_v24.py": {
       "bytes": 1733,
@@ -2574,12 +2578,12 @@
       "sha256": "59bd17cb34afc98206a4f9a2a2e8ae97bbe74ebad45b254fd163beecf4e9874b"
     },
     "neck-follow/candidate/tests/test_end_admission_guard_clock.py": {
-      "bytes": 1645,
-      "sha256": "e409bb3d7a14bc5561923e7ba9bbb4cdb61b818e68becde8c546d3858c9b4f1e"
+      "bytes": 1655,
+      "sha256": "5fc292cfc178ec96cc7d96da9f4c69056e5818f06a12373474e6f6449a346689"
     },
     "neck-follow/candidate/tests/test_end_cycle_admission.py": {
-      "bytes": 7681,
-      "sha256": "6bacb7ed564dd4e516c437ed2fb1ebb25da865571e76146a8af223402489009b"
+      "bytes": 7691,
+      "sha256": "1f9690ed1288790893e65ae65dc24c1420e061a7ac2cf46ce423cef582a7fc84"
     },
     "neck-follow/candidate/tests/test_evidence.py": {
       "bytes": 6510,
@@ -2594,12 +2598,12 @@
       "sha256": "20d61034d14ac62adbfebb3915aa08ae25d13d495bc0cb3b4143bb8fb8984829"
     },
     "neck-follow/candidate/tests/test_fault_policy.py": {
-      "bytes": 18770,
-      "sha256": "1511d36f18b9add241ccbb409db0ca4655c13d9f62a8552769a0c9507d5cbf81"
+      "bytes": 18780,
+      "sha256": "85afb38efdeda7f52547335369b81f0404dcf9b8434ce08a827094cb4dbbd7fd"
     },
     "neck-follow/candidate/tests/test_feedback_stage_trace.py": {
-      "bytes": 9920,
-      "sha256": "44c94d8f3f0b5db8dfb61e09d4c93cde577d612e118c84b1f0e392ab2f843878"
+      "bytes": 9930,
+      "sha256": "01c2d84b1e848d260dd6907d6fe31c24b8e904ee44e6cfc0d76acb794f687f47"
     },
     "neck-follow/candidate/tests/test_finite_arm_lease.py": {
       "bytes": 10285,
@@ -2610,8 +2614,8 @@
       "sha256": "a940309959b016a39bacd78b0f119d7eed648e910fa47a497d6ac783a6a53155"
     },
     "neck-follow/candidate/tests/test_forecast_brake_transition.py": {
-      "bytes": 9478,
-      "sha256": "7098c404fa3022951e93b876bdb67ed19d964b738c1f141b690e938575113169"
+      "bytes": 9488,
+      "sha256": "6efcb9654cb110e061469429119bb3903d068e99fedb30db36587b0821c5aae4"
     },
     "neck-follow/candidate/tests/test_forecast_ingress_history.py": {
       "bytes": 848,
@@ -2622,16 +2626,16 @@
       "sha256": "a1be4e904722d2d7d08a4a8bc98869bd25e376826a6d7254fd124583337f2827"
     },
     "neck-follow/candidate/tests/test_frame_poll_cycle.py": {
-      "bytes": 2786,
-      "sha256": "865ceca009a391c0a25ac60c89377cd2c8d6bc04b27a4a0db78eee27588316ea"
+      "bytes": 2796,
+      "sha256": "bcf4e0286d94b85560d4047d69ef4bb7388a53be63fb244d49f95bb6e614a222"
     },
     "neck-follow/candidate/tests/test_frame_poll_lookahead.py": {
-      "bytes": 2476,
-      "sha256": "ae1b5b321480eeddbff26b7f818e75eb2749a05371bb6c32e3bd8dd5fe15439b"
+      "bytes": 2486,
+      "sha256": "02222648871fb342174254f8c9fb17d759a341ecc1ea7b03ffc267c9ec2c089d"
     },
     "neck-follow/candidate/tests/test_frame_poll_policy.py": {
-      "bytes": 2393,
-      "sha256": "8f110df04b224f6dbfdeb4509231649a53a14d8846f36f38b37a8d8db46f7d49"
+      "bytes": 2403,
+      "sha256": "1a86e3374ed846e9288bdde9ef33606efbc79c236cfa1d6459de61158c2181ea"
     },
     "neck-follow/candidate/tests/test_frame_push.py": {
       "bytes": 6625,
@@ -2918,8 +2922,8 @@
       "sha256": "cf956d672af9a10a18e51a7422dad6ff53b3e37e36a112fc9de767b5a1edd826"
     },
     "neck-follow/candidate/tests/test_operator_stream_policy.py": {
-      "bytes": 2146,
-      "sha256": "e32fdd6ba2b395e0e672269a9c546788e1e13e5571e2beec4abd000ec8a3ec46"
+      "bytes": 2156,
+      "sha256": "0dcde72dffb9097a5dda66b920fb4f868a188af040c785ec45ee0aec37217b94"
     },
     "neck-follow/candidate/tests/test_operator_view.py": {
       "bytes": 8177,
@@ -2994,8 +2998,8 @@
       "sha256": "18bc56f6a48f8ce3b9108ba23511875ce71800fe8c200a12b752dba3d368edea"
     },
     "neck-follow/candidate/tests/test_owner_polynomial.py": {
-      "bytes": 11436,
-      "sha256": "d11a76d745a7ec5335e3808d7be41337bb3df2ec5c9274d5c50b43d52893aa72"
+      "bytes": 11446,
+      "sha256": "5e50dd8807a3fe4c9f4787c51f770e26b120e2352a732552281b6823f3f0646f"
     },
     "neck-follow/candidate/tests/test_owner_thread_policy.py": {
       "bytes": 2952,
@@ -3022,8 +3026,8 @@
       "sha256": "e8da33890632540c5c7cbba8955de655dcf02c512168facf80444cc9016aeaa4"
     },
     "neck-follow/candidate/tests/test_polynomial_codec.py": {
-      "bytes": 5230,
-      "sha256": "d1ba017f99926a787acb6d8c2be935f53c83b9bbca84457fc5439f7b46cc4ed6"
+      "bytes": 5240,
+      "sha256": "0f025949f283495bf344a9d7da3284cb77f51d98b12d155e5a0fea43c381f93f"
     },
     "neck-follow/candidate/tests/test_polynomial_combine_validation.py": {
       "bytes": 2183,
@@ -3086,8 +3090,8 @@
       "sha256": "5ae818a3a5ff0a204974551a07a3b24cb0e543ef8f99a9719b14f2138483f3a0"
     },
     "neck-follow/candidate/tests/test_reference_authority_budget.py": {
-      "bytes": 9539,
-      "sha256": "563e7f84890fe8ba88d214e790973c1e3d1975825e62593bd57d4e33216f1b46"
+      "bytes": 9549,
+      "sha256": "f4a22e17a1279c7b15a37375c781fb942eadb96df2c7c2886deb7a03f7dda006"
     },
     "neck-follow/candidate/tests/test_region_builder_refusals.py": {
       "bytes": 4495,
@@ -3130,8 +3134,8 @@
       "sha256": "8e415e9697b87199643b8b5ae18071d750513213ed61a31107968a0494ddb237"
     },
     "neck-follow/candidate/tests/test_result_ingress.py": {
-      "bytes": 5472,
-      "sha256": "2fb9238e18514d51a020fe63097719d112d5b6b537432f7cedf4ebaf2c3d77b8"
+      "bytes": 5482,
+      "sha256": "1902752680b3c7931372e8700cc5f0e93b14e8a675546df5c7a79661f2a5ef17"
     },
     "neck-follow/candidate/tests/test_rgb_digest.py": {
       "bytes": 2957,
@@ -3149,29 +3153,25 @@
       "bytes": 5504,
       "sha256": "aadfe58f9efb5af8d087a1b58af88345bd27f1b2ebcbcced07fa56588c26f55e"
     },
-    "neck-follow/candidate/tests/test_runtime.py": {
-      "bytes": 31270,
-      "sha256": "67e5e0212614877a5cc6810ef15777a3da0fe672946fe7a224dd883fce5b3910"
-    },
     "neck-follow/candidate/tests/test_runtime_activation.py": {
-      "bytes": 3617,
-      "sha256": "655ff4e5c61344fe01c805cbf325c745119a2640743d9c4cc8b759bf3a6d2f40"
+      "bytes": 3627,
+      "sha256": "c9279439c0f5bac4a2892ca8714435c9ee12d3be2a14fb577af9b65b44014014"
     },
     "neck-follow/candidate/tests/test_runtime_guards.py": {
-      "bytes": 3769,
-      "sha256": "d3e410204b3b82480e462194d74d24b2ad444e939f7e034f7dbd88b1d4acfca5"
+      "bytes": 3779,
+      "sha256": "02969655d5e8879e2b8d02702887e9a810c3f52e2f9397a26f2b230b0b54ea8a"
     },
     "neck-follow/candidate/tests/test_runtime_inflight.py": {
-      "bytes": 6310,
-      "sha256": "241588007f41bf78ae8572106dda24f7e634fe4efd2783253c7d9797986ba69a"
+      "bytes": 6320,
+      "sha256": "a1ef00408fdfde70b9314be60cb049837b52aaa3b8bced035022c65ce4b6903d"
     },
     "neck-follow/candidate/tests/test_runtime_oracles.py": {
       "bytes": 2481,
       "sha256": "a2ea15ea0841b1f9446eb87dfada9bed5ad908e2fdc81df85fe6841862132e82"
     },
     "neck-follow/candidate/tests/test_runtime_rate_policy.py": {
-      "bytes": 9980,
-      "sha256": "98eef84a35760de74f7e978e949af5f9d9d42fd3fa3339bfc9e3578fe5548b7d"
+      "bytes": 9990,
+      "sha256": "03bc18bd2e21e4b1079dac4e23087c05848b3934be127841485ce5ba6c1cf484"
     },
     "neck-follow/candidate/tests/test_scripted_actions.py": {
       "bytes": 12355,
@@ -3182,8 +3182,8 @@
       "sha256": "711f0940a0e6f2eefd9719b76a2dd4b71d224e5558192e06386f9c7937945986"
     },
     "neck-follow/candidate/tests/test_session_recovery.py": {
-      "bytes": 6784,
-      "sha256": "3dc939c349a15b76c384d994f504f8642252cb4eb174d370db8b06471a8f8737"
+      "bytes": 6794,
+      "sha256": "7c58be7cd06b630319ddb51e002b266a69be6b568ce9a565914d23b3c7817e97"
     },
     "neck-follow/candidate/tests/test_shared_frame_fifo.py": {
       "bytes": 6335,
@@ -3290,8 +3290,8 @@
       "sha256": "bc2ba9a75bcc400548d7ca3df4febe40cf05cee3082ec3180f485bbdb45fdd08"
     },
     "neck-follow/candidate/tests/test_timing_policy.py": {
-      "bytes": 5704,
-      "sha256": "e0f627dea2db25fc562717bc5ae75784835004b54875cdac6a5565b287868853"
+      "bytes": 5714,
+      "sha256": "480f27db0bddab9cf78df2003fb4730362c03723cf2a6e9b99e52c0cb7d2a877"
     },
     "neck-follow/candidate/tests/test_transport.py": {
       "bytes": 12157,
@@ -3306,8 +3306,8 @@
       "sha256": "221c903c04bfac381d9fa7ca3231adc5d8e0ac9e99ec015174589d2cab78ec86"
     },
     "neck-follow/candidate/tests/test_unqualified_action_receipt.py": {
-      "bytes": 3543,
-      "sha256": "f73fe9ed4e2f8d7da1eab32f83afff224a2974647c6fc0d67e474910a8817714"
+      "bytes": 3553,
+      "sha256": "244a21167396b2b25be6662408ed111eab8f02d05c37adb330e77172f0fd2217"
     },
     "neck-follow/candidate/tests/test_view_readiness.py": {
       "bytes": 2616,

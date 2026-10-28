@@ -12,7 +12,7 @@ import pytest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from session_recovery import SessionRecovery,DataFailure
-from test_runtime import rig,START
+from test_candidate_runtime import rig,START
 from teleop_v2.domain import SourceTime
 
 def fixture():

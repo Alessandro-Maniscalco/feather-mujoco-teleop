@@ -8,7 +8,7 @@ import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from teleop_v2.actions import encode_action,parse_action,decode_ack,encode_ack,WireAction
 from test_actions import ActionRig
-from test_runtime import rig,START
+from test_candidate_runtime import rig,START
 import browser_actions
 
 @pytest.mark.parametrize('kind',['stop','calibrate','begin_grab'])

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import json
 import pytest
 from teleop_v2.model import SimulationProfile
-from test_runtime import rig
+from test_candidate_runtime import rig
 from browser_actions import BrowserActions
 
 POLICY = "distinct_frame_long_poll40_idle_cycle16_v1"

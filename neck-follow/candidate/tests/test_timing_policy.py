@@ -6,7 +6,7 @@ import pytest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from teleop_v2.timing_policy import timing_limits,REVISION
 from runtime_oracles import owner_timing_oracle
-from test_runtime import rig,due,START
+from test_candidate_runtime import rig,due,START
 
 
 def profile():

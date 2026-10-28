@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import json,sys
 import pytest
 from teleop_v2.model import SimulationProfile
-from test_runtime import rig
+from test_candidate_runtime import rig
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools'))
 from browser_actions import BrowserActions
 PROFILES=Path(__file__).resolve().parents[1]/'profiles'

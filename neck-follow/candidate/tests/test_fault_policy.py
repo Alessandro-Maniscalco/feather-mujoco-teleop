@@ -17,7 +17,7 @@ from fault_policy import (FaultSchedule, OwnedFault, SubstepTrace, _process_stat
 from teleop_v2.workers import Job, LatestWorker
 from teleop_v2.shared_slot import SharedFlag
 from fault_completion import account_death_archive, complete_fault_result
-from test_runtime import rig
+from test_candidate_runtime import rig
 
 
 def echo_factory():

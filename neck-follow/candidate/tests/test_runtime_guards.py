@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from teleop_v2.runtime import measured_summary
-from test_runtime import rig, START
+from test_candidate_runtime import rig, START
 
 
 def old_summary(values,position,limits,lower,upper):

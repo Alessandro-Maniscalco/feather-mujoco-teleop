@@ -13,7 +13,7 @@ from teleop_v2 import owner_polynomial as owner
 from teleop_v2.motion import PolynomialPhase, PolynomialTrajectory
 from teleop_v2.polynomial_codec import decode_polynomial, encode_polynomial
 from teleop_v2.runtime import _context_executor, context_forecast, context_state, future_path, future_state
-from test_runtime import START, due, rig
+from test_candidate_runtime import START, due, rig
 from test_result_ingress import pending_result
 
 

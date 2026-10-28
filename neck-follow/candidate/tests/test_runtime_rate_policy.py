@@ -9,7 +9,7 @@ from teleop_v2.runtime import CHANNELS, SimulationRuntime
 from teleop_v2.source_history import SourceHistory, estimate_rate
 from teleop_v2.history_codec import encode_history,estimate_packed
 from teleop_v2.workers import _snapshot
-from test_runtime import START, rig, add_right_intent
+from test_candidate_runtime import START, rig, add_right_intent
 
 
 class Worker:

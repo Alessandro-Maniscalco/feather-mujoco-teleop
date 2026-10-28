@@ -8,7 +8,7 @@ import pytest
 from teleop_v2.motion import JointState
 from teleop_v2.polynomial_codec import encode_polynomial
 from teleop_v2.runtime import ReferenceContext, context_forecast, context_state
-from test_runtime import START, due, rig
+from test_candidate_runtime import START, due, rig
 
 
 def descriptor(mode,remaining_ns):

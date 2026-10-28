@@ -9,7 +9,7 @@ import pytest
 from teleop_v2.motion import BrakeTrajectory, JointState, MotionGenerator, PolynomialPhase, PolynomialTrajectory
 from teleop_v2.polynomial_codec import MAX_BYTES, decode_polynomial, encode_polynomial
 from teleop_v2.runtime import ReferenceContext, context_forecast, future_path
-from test_runtime import START, due, rig
+from test_candidate_runtime import START, due, rig
 from test_result_ingress import pending_result
 
 

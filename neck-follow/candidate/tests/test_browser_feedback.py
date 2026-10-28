@@ -8,7 +8,7 @@ from browser_actions import BrowserActions
 from session_data import SessionData
 from owner_heap import FrozenHistory
 from teleop_v2.operator_link import feedback
-from test_runtime import rig
+from test_candidate_runtime import rig
 
 @pytest.mark.parametrize('stop_latched',[False,True])
 def test_real_feedback_producer_obeys_strict_wire_schema_and_preserves_original_observation(stop_latched):

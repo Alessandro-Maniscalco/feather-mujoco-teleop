@@ -9,7 +9,7 @@ from teleop_v2.motion import PolynomialPhase,PolynomialTrajectory
 from teleop_v2.planner import PathCertificate
 from teleop_v2.polynomial_codec import encode_polynomial
 from teleop_v2.runtime import context_state
-from test_runtime import START,rig,add_right_intent
+from test_candidate_runtime import START,rig,add_right_intent
 from test_runtime_rate_policy import Worker
 
 POLICY='forecast_source_progress_brake_v2'

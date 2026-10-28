@@ -6,7 +6,7 @@ import pytest
 from teleop_v2.domain import INFLIGHT_POLICY, MS, SourceTime
 from teleop_v2.motion import JointState
 from teleop_v2.runtime import SimulationRuntime
-from test_runtime import rig, due, START
+from test_candidate_runtime import rig, due, START
 
 
 def ready():

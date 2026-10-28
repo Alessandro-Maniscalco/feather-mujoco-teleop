@@ -2,7 +2,7 @@
 from types import SimpleNamespace
 import pytest
 import teleop_v2.runtime as module
-from test_runtime import START,rig
+from test_candidate_runtime import START,rig
 
 @pytest.mark.parametrize('explicit',[False,True])
 def test_failed_scene_guard_after_admission_uses_current_owner_time(monkeypatch,explicit):

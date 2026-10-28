@@ -54,7 +54,7 @@ def test_real_gateway_sole_reader_and_selected_hash_use_existing_observer():
  finally:stop.set();thread.join(1);assert not thread.is_alive()
 
 def test_real_owner_feedback_observer_failure_does_not_change_health():
- from test_runtime import rig
+ from test_candidate_runtime import rig
  from browser_actions import BrowserActions
  r,_=rig();packets=[]
  owner=BrowserActions(r,SimpleNamespace(render=SimpleNamespace(profile=SimpleNamespace(identity='profile')),transport=SimpleNamespace(offer_operator_feedback=lambda raw:packets.append(raw)or True)))

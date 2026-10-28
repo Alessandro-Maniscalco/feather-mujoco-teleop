@@ -7,7 +7,7 @@ import pytest
 
 from teleop_v2.domain import INPUT_LIFETIME_NS, MotionMode
 from teleop_v2.workers import DeferredResult, Result, _snapshot
-from test_runtime import START, due, rig
+from test_candidate_runtime import START, due, rig
 
 
 def deferred(result):
