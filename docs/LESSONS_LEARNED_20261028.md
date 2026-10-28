@@ -32,3 +32,10 @@
 - Capture the exact offending joint value, raw encoder tick, model limits, timestamps and authority state on a limit fault. The real wrist-flex fault lacked its offending read, so its cause is unresolved; separate offline reproductions are not proof of that cause. Quantization at limit boundaries needs explicit checking.
 - SO101's five-degree-of-freedom arms cannot generally meet arbitrary six-degree-of-freedom wrist goals. Evaluate position, orientation, continuity and the tradeoff together; an orientation improvement can increase transient position lag.
 - Simulation and attended hardware have different models, limits, camera/geometry calibration and stop behavior. Share operator semantics where practical, but never replace physical authority and safety checks by a simulation pass. The other chat owns physical setup. See [SO101 session handoff](DECISIONS_INDEX.md#decision-d69613914d1c) and [blocker review](DECISIONS_INDEX.md#decision-e326ba749569).
+
+## Post-G2 endurance
+
+- Continue verified unchanged-source coverage after an infrastructure failure when the selected scope permits it. We unnecessarily restarted two hours after storage exhaustion; the user redirected us to finish only 63 remaining windows. Preserve the failed run, verify original joins and state precisely what a restart cannot prove.
+- Persist the statistics needed by an acceptance gate. Evicted per-cycle work values made the combined p99 unrecoverable; local percentiles cannot be averaged. A future recorder can retain bounded mergeable timing evidence, but this release makes no combined percentile claim.
+- Preflight the actual private snapshot’s complete owner manifest, including transitive documents. Preparation and an owner-start receipt did not establish readiness; the omitted requirements file caused a zero-motion setup failure.
+- Use the pinned interpreter and fail-fast orchestration. Distinguish local pending retirement from original ACK delivery, setup errors from plant faults, and microbenchmark savings from whole-cycle improvements. Preserve failures instead of rerunning until green.

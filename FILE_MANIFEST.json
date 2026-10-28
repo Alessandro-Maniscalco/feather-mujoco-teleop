@@ -14,20 +14,20 @@
       "sha256": "b1ceb65f0376774e61c64d1a7a8bdb6d415584975c087f02b7d5501f364aad84"
     },
     "RELEASE.md": {
-      "bytes": 3725,
-      "sha256": "7a0cc5efbb3413153e4f77a8b23a17ea18d589536ec635117e7a731e44e7e6ff"
+      "bytes": 4650,
+      "sha256": "5c15b76a4a82f08e653bdfcd1866330f1bf53e5a80e19b37cc9b1c4f51a75e41"
     },
     "REQUIREMENTS_and_SPECS.md": {
-      "bytes": 40177,
-      "sha256": "4cd6eca3abf75eac213289961d4a310a5f5838dceedc3eb103a47cba8e6416df"
+      "bytes": 40619,
+      "sha256": "70bf78efe0fe5c8ca79d2ef4c221a50a4d7d6cc8c0dc38b5496ea9ad46457ba3"
     },
     "STRUCTURE.md": {
       "bytes": 2067,
       "sha256": "b4155419b36f5d59faca3ee189eca1ae868d0e5a3ebfa203fc8e3fc84fefa099"
     },
     "TESTS.md": {
-      "bytes": 15552,
-      "sha256": "b57d6ff5fc2d32b9e589668ac4629599f9637f214330b78a4f6595eefc35b2db"
+      "bytes": 15993,
+      "sha256": "b1515301d046e97327f49a4a467b79e8bc0ed2d6d7a77080376ccbb27ae84da5"
     },
     "THIRD_PARTY_NOTICES.md": {
       "bytes": 2688,
@@ -45,13 +45,17 @@
       "bytes": 11528,
       "sha256": "767309dc41f93d2f7cde5d9dd84301257dc36dfed662704e8b7323601a8aa8f1"
     },
+    "docs/G4_SEGMENTED_RESUME_DECISION_20261028.md": {
+      "bytes": 2402,
+      "sha256": "520b14b7bf33af16b44d682bd06408a467abf0cc4654b726dd22af3f3482807e"
+    },
     "docs/G4_TIMING_SCOPE_20261028.md": {
-      "bytes": 1775,
-      "sha256": "50a7d91b222442a9db85eb51d48dbe44d2bafba1ff73b9166b6eff13a82b4a63"
+      "bytes": 2190,
+      "sha256": "81f7facf60bff2fcdc84ddeed04145863730acf1817b8be9768722887c1f9484"
     },
     "docs/LESSONS_LEARNED_20261028.md": {
-      "bytes": 6197,
-      "sha256": "749ce6c65e2e92fc21efd9821f74118d7970a8b551216eadc1f920b23ed8de4f"
+      "bytes": 7330,
+      "sha256": "ed1028529c4284eab6af60999d9a2ca711db079f40938acec91abf6e68c33d24"
     },
     "docs/PORTABLE_LAUNCH_DECISION_20261028.md": {
       "bytes": 2274,
