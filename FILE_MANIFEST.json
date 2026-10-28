@@ -10,8 +10,12 @@
       "sha256": "beaf6c9f8da4e4ef672cf0ad34aae305691a455fc3f855636429d4e388211edf"
     },
     "README.md": {
-      "bytes": 5025,
-      "sha256": "466636526ac9fae6027720bf816b04dc8c65066394f974831d96b5f96ad8e2c5"
+      "bytes": 5151,
+      "sha256": "b1ceb65f0376774e61c64d1a7a8bdb6d415584975c087f02b7d5501f364aad84"
+    },
+    "RELEASE.md": {
+      "bytes": 3021,
+      "sha256": "ab25da1a1f7524b5b9c8d408957ff1115e96d0f48ba29089dfbcafcc1ebffe99"
     },
     "REQUIREMENTS_and_SPECS.md": {
       "bytes": 39971,
@@ -42,8 +46,8 @@
       "sha256": "767309dc41f93d2f7cde5d9dd84301257dc36dfed662704e8b7323601a8aa8f1"
     },
     "docs/LESSONS_LEARNED_20261028.md": {
-      "bytes": 5717,
-      "sha256": "988f014ad409dad2c6730dfe3c06d87eb00b04be3bbb7c2f5e7e8e6b6023e2f9"
+      "bytes": 6197,
+      "sha256": "749ce6c65e2e92fc21efd9821f74118d7970a8b551216eadc1f920b23ed8de4f"
     },
     "docs/PORTABLE_LAUNCH_DECISION_20261028.md": {
       "bytes": 2274,

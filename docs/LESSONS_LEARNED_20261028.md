@@ -21,6 +21,8 @@
 - Validate test stimuli against the same target gates as operator motion. An arm-recovery test sent an initial 0.317 m jump through a 0.20 m gate and mistook correct rejection for a worker failure. Use realistic advancing targets and assert admission before diagnosing missing IK work.
 - Measure Stop from original native receipt. Owner-dispatch time is a later boundary and hid an injected setup stall. Keep recognition latency separate from the prohibition on pursuit after recognition; missing original receipt is incomplete evidence.
 - A latest-frame stream may legitimately skip a diagnostic frame. Offer bounded chart candidates, join the actually captured and presented identities, retain skips, and keep quality thresholds unchanged.
+- Give shared test helpers unique import names. Two `test_runtime` modules selected the wrong `rig` in the combined run even though isolated checks passed. Verify mixed collection and spawned peers; repair the affected group without repeating unrelated tests.
+- Resolve prerequisites through the exact owned-service environment. Hashing an existing LiveKit binary did not catch its missing service `PATH`; preserve that disabled startup failure and verify lookup before retrying.
 - Run supported checks from a clean source checkout. A private fixture present on the developer machine can mask a broken export. Missing historical originals must skip explicitly; malformed supplied originals must still fail.
 - Retain bounded failure context and concise durable summaries; avoid recording every successful test indefinitely. Preserve unique failures, provenance, current evidence and restore indexes. Only remove local originals after a verified private archive and dependency review.
 

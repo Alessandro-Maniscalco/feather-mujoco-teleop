@@ -1,0 +1,28 @@
+# Private simulation source handoff
+
+**Goal:** Identify the verified implementation and the scope of this private source-only release.
+
+The tested implementation is commit `027ad38a1db73db8c2cf2c1bd80f45051363c2cd`. The final handoff adds documentation and refreshes its file manifest; executing source, profiles and tests remain identical. Robot assets, environments, native binaries, recorded sessions and private historical fixtures are external. See [setup](README.md), [source map](STRUCTURE.md) and [tests](TESTS.md).
+
+## Verification
+
+An independent local checkout installed locked dependencies, verified 32 external assets and built its own native components. The one development selection produced 1,187 Python passes, 75 historical skips and four test-helper import failures. After the test-only fix, the affected combined selection passed 123 tests with one historical skip. The Node selection passed 157 with one optional historical skip. Unaffected results were reused by checked dependencies; the original failing run remains preserved. This is not a claim that every historical test is portable or passing.
+
+A fresh 32-second simultaneous arm, head, base and torso MuJoCo course passed all 100 selected checks. Its local observations were:
+
+| Measurement | Observed | Selected limit |
+| --- | --- | --- |
+| Owner work p99 / maximum | 39.579 / 54.391 ms | 50 / 100 ms |
+| Maximum owner start spacing | 54.893 ms | 100 ms |
+| Original Stop receipt to dispatch-batch completion | ≤14.837 ms | 65 ms recognition |
+| Moving software display | 23.43 distinct submissions/s | ≥22.5/s |
+| Left / right wrist excursion | 1.037 / 1.041 m | ≥0.25 m and ≥80% requested span |
+| Left / right peak wrist speed | 0.495 / 0.496 m/s | ≥0.15 m/s |
+
+All 15,098 offered action records matched original acknowledgements, including explicit rejected decisions; zero remained unconfirmed. The owner retained 92,796 originals and owned processes exited cleanly. Focused rejection, joint, modeled/inter-arm collision, Hold, recovery and transaction checks support the course. Prior current-model mirrored crossing and camera replays use explicit changed-path applicability; they are not fresh final-source crossings. Detailed originals and failure evidence stay in the private qualification workspace.
+
+## Operational boundary
+
+This is a Linux MuJoCo developer handoff. Software Stop depends on owner scheduling; sampled collision detection does not guarantee collision-free motion or stopping distance. Current Quest wearer, actual WAN, post-change endurance and physical commissioning need their own evidence. The historical V26 endurance pass does not transfer wholesale.
+
+Recipients need authorized access to the pinned model assets for asset-dependent use; hashes do not provide the assets. No asset redistribution rights or project-wide public-source license are granted. [Dependency notices](THIRD_PARTY_NOTICES.md) describe the source-only boundary. No GitHub remote or publication is part of this local handoff.
