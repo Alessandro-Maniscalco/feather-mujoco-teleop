@@ -1,0 +1,171 @@
+{
+  "schema": "teleop-v2-simulation-profile-v1",
+  "identity": "carm03-evaluation-slow-v2-chassis-floor",
+  "qualification": "finite simulation evaluation profile; not selected physical limits",
+  "requirement_revision": "2026-10-17-user-approved-simulation-limits",
+  "plant": "mujoco-only",
+  "enabled_capabilities": [
+    "left_arm",
+    "right_arm"
+  ],
+  "joints": [
+    {
+      "name": "SpL",
+      "side": "left",
+      "lower_rad": -1.04155,
+      "upper_rad": 3.14724,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "SrL",
+      "side": "left",
+      "lower_rad": -0.314159,
+      "upper_rad": 3.45575,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "SwL",
+      "side": "left",
+      "lower_rad": -1.95477,
+      "upper_rad": 1.95477,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "EpL",
+      "side": "left",
+      "lower_rad": -2.84312,
+      "upper_rad": 0.473002,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WwL",
+      "side": "left",
+      "lower_rad": -2.44245,
+      "upper_rad": 2.44447,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WrL",
+      "side": "left",
+      "lower_rad": -0.960896,
+      "upper_rad": 0.959061,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WpL",
+      "side": "left",
+      "lower_rad": -1.0472,
+      "upper_rad": 1.74533,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "SpR",
+      "side": "right",
+      "lower_rad": -3.14724,
+      "upper_rad": 1.04155,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "SrR",
+      "side": "right",
+      "lower_rad": -3.45575,
+      "upper_rad": 0.314159,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "SwR",
+      "side": "right",
+      "lower_rad": -1.95477,
+      "upper_rad": 1.95477,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "EpR",
+      "side": "right",
+      "lower_rad": -0.473002,
+      "upper_rad": 2.84312,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WwR",
+      "side": "right",
+      "lower_rad": -2.44245,
+      "upper_rad": 2.44447,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WrR",
+      "side": "right",
+      "lower_rad": -0.960896,
+      "upper_rad": 0.959061,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    },
+    {
+      "name": "WpR",
+      "side": "right",
+      "lower_rad": -1.0472,
+      "upper_rad": 1.74533,
+      "velocity_rad_s": 0.15,
+      "acceleration_rad_s2": 0.75,
+      "jerk_rad_s3": 6.0,
+      "effort_nm": 100.0
+    }
+  ],
+  "joint_reserve_rad": 0.017453292519943295,
+  "clearance_m": 0.004,
+  "chassis_floor_clearance_m": 0.0003,
+  "head_column_clearance_m": 0.001,
+  "tracking_error_rad": 0.002,
+  "scene_translation_error_m": 0.0002,
+  "scene_rotation_error_rad": 0.0002,
+  "executor_period_s": 0.01,
+  "physics_period_s": 0.002,
+  "max_pursuit_s": 0.2,
+  "max_feedback_age_s": 0.25,
+  "max_video_age_s": 0.5,
+  "max_brake_s": 0.8,
+  "max_brake_travel_rad": 0.08,
+  "max_candidate_s": 0.2,
+  "max_solve_iterations": 40,
+  "stationary_velocity_rad_s": 0.002,
+  "stationary_acceleration_rad_s2": 0.05
+}

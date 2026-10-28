@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "teleop-v2"
+version = "0.1.0"
+description = "Isolated MuJoCo teleoperation qualification candidate"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "numpy==2.5.3",
+  "scipy==1.18.1",
+  "mujoco==3.14.0",
+  "pin==4.1.0",
+  "livekit==1.1.20",
+  "livekit-api==1.2.1",
+  "Pillow==12.3.0",
+  "protobuf==6.33.6",
+  "ruckig==0.19.4",
+  "websockets==17.2",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.1.1"]
+avc = ["av==18.1.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+teleop_v2 = ["_distance_batch.cpp", "_owner_polynomial.c"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

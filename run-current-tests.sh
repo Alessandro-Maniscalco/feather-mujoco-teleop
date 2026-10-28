@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Run the documented development subset; outputs are retained in a fresh temp directory.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+root="$PWD"
+python="$root/.venv/bin/python"
+node="$(command -v node || true)"
+[[ -x "$python" && -n "$node" && -x "$node" ]] || { echo 'Install the README dependencies and Node first.' >&2; exit 1; }
+[[ ${1:-} == '' || ${1:-} == '--preflight' ]] && [[ $# -le 1 ]] || { echo 'Usage: bash run-current-tests.sh [--preflight]' >&2; exit 2; }
+run_dir="$(mktemp -d "${TMPDIR:-/tmp}/teleop-tests.XXXXXXXX")"
+mkdir "$run_dir/monitor" "$run_dir/native"
+echo "Test output: $run_dir"
+export TELEOP_MINIMAL_TEST_CANDIDATE="$root/neck-follow/candidate" MONITOR_CANDIDATE="$root/neck-follow/candidate"
+export MONITOR_OUTPUT="$run_dir/monitor" NATIVE_TEST_OUTPUT="$run_dir/native"
+export TELEOP_NODE="$node" TELEOP_PYTHON="$python" TELEOP_RESET_PACKET_OUTPUT="$run_dir/reset-packet.json"
+export PYTHONPATH="$root/minimal:$root/neck-follow/candidate/src:$root/neck-follow/candidate/tools:$root/neck-follow/candidate/tests:$root/operator-app"
+export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+fixture="$root/neck-follow/candidate/operator/camera/test/control-wire-fixtures.json"
+if [[ ! -f "$fixture" ]]; then
+  "$python" -B neck-follow/candidate/operator/camera/test/make-control-wire-fixtures.py "$TELEOP_MINIMAL_TEST_CANDIDATE" "$fixture"
+fi
+"$python" -B - <<'PY'
+from pathlib import Path
+import pytest, teleop_v2.model, preview, records, route_qualification
+import test_operator_control_stream, test_owned_control
+from teleop_v2 import owner_polynomial
+root=Path.cwd()
+for module in (teleop_v2.model,preview,records,route_qualification,test_operator_control_stream,test_owned_control):
+    if not Path(module.__file__).resolve().is_relative_to(root):raise RuntimeError('foreign_import: '+module.__file__)
+for path in ('minimal/build/native-driver/driver.so','neck-follow/candidate/profiles/model-manifest.json',
+             'neck-follow/candidate/operator/camera/control-http.mjs',
+             'neck-follow/candidate/operator/preview/node_modules/three/build/three.module.js'):
+    if not Path(path).is_file():raise FileNotFoundError(path)
+a,b=owner_polynomial.artifact_paths()
+if a.exists()!=b.exists():raise RuntimeError('incomplete_owner_polynomial_build')
+if not a.exists():owner_polynomial.build()
+owner_polynomial.load()
+print('Preflight passed, pytest',pytest.__version__)
+PY
+mapfile -t tests < CURRENT_TESTS.txt
+((${#tests[@]} > 0)) || { echo 'Empty test selection.' >&2; exit 1; }
+for test_path in "${tests[@]}"; do [[ -f "$test_path" ]] || { echo "Missing test: $test_path" >&2; exit 1; }; done
+"$node" --version
+[[ ${1:-} == '--preflight' ]] && exit 0
+set +e
+"$python" -B -m pytest -v -ra -p no:cacheprovider "${tests[@]}" 2>&1 | tee "$run_dir/python.log"
+python_status=${PIPESTATUS[0]}
+export TELEOP_RESET_PACKET="$TELEOP_RESET_PACKET_OUTPUT"
+"$node" --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,control-wire,compact-intent-wire,control-http,control-http-capacity,cloud-transport,cloud-pending-body-budget,reset-report,reset-producer-roundtrip,display-buffer,gravity-view-placement}.test.mjs minimal/test_qualification_terminal_drain.mjs 2>&1 | tee "$run_dir/node.log"
+node_status=${PIPESTATUS[0]}
+set -e
+if ((python_status || node_status)); then echo "Checks failed: Python=$python_status Node=$node_status" >&2; exit 1; fi

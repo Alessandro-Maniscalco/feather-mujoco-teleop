@@ -1,0 +1,308 @@
+# Teleoperation requirements and specs
+
+**Goal:** Goal, intended behaviour, acceptance criteria, exclusions, and unresolved decisions.
+
+Build usable Quest-controller teleoperation with SDK-compatible command semantics,
+robot-local motion authority, and an eventual cloud link. Current scope is MuJoCo
+actuation with synchronized RGB and measured capture metadata.
+
+This is the current consolidated specification. R01–R28 keep their identities.
+Requirements describe outcomes; specs define the selected controls, limits and
+implementation constraints. Both are binding. Selection does not establish a
+qualification pass; see the [staging status](README.md) and the
+[historical status index](docs/DECISIONS_INDEX.md#decision-6c33a3943990).
+Protective behavior, operator controls and usability criteria are distinct.
+S09–S11 failures report degraded usability; they do not themselves latch plant faults.
+These are project criteria, not safety certification.
+The current motion-safety scope is the user-selected Rhoda baseline: reject bad
+targets, constrain joint position/velocity/torque, detect modeled collisions and
+provide local Hold/SoftStop. This file supersedes conflicting historical safety
+guarantees. Profile acceleration/jerk and brake settings may shape motion; they
+do not impose certified stopping or tracking guarantees. [Decision](docs/DECISIONS_INDEX.md#decision-c6d883c0161e).
+Read [CONTEXT.md](docs/DECISIONS_INDEX.md#decision-86fee53c3330) for the system map and [TESTS.md](TESTS.md) for
+coverage, commands and duration estimates.
+
+## Requirements: intended behavior
+
+| ID | Required outcome |
+| --- | --- |
+| R01 | One lifecycle distinguishes disabled, supported Hold/Stop, parking, parked and motor-off; blockers have explicit reasons and scope. |
+| R02 | Start disabled, arms and camera down. Fresh deliberate Enable needs authoritative ACK and health gates; restart/reconnect never restores motion. Failed executor setup must not acknowledge Enable or leave partial operator authority; retain previously supported Hold and report actual support and cleanup outcomes. |
+| R03 | One authenticated session controls the plant. Preview is read-only; old identities and epochs cannot regain authority. |
+| R04 | Reject stale references using original per-channel intent times. End ordinary pursuit on expiry; local Hold/SoftStop or acknowledged finite parking may follow. New traffic cannot renew an older executing reference. |
+| R05 | Authorize every physics interval from coherent, advancing measured feedback; cached, future, regressing, torn or skewed observations cannot authorize motion. |
+| R06 | Require a fresh authenticated presented frame and exact input/capture witness. Other traffic or newer pixels cannot renew old input. |
+| R07 | Follow newest cumulative intent without backlog catch-up. Reject replay/reordering. A submitted result may start after newer input arrives, only within its own original S01 intent expiry and authority; newer traffic or result receipt cannot renew it. No separate newest-input lag bound is promised. |
+| R08 | Handle Stop and stale-reference rejection locally without waiting for planner, network, media or logging replies. Bound resources, process lifetimes and cleanup. |
+| R09 | Acquire, plan and recover each arm independently; shared dependencies or coupled collision hazards may hold both. |
+| R10 | Acquire by placing the controller grip point at its measured wrist sphere and freshly squeezing at green proximity. Laser aiming cannot acquire. |
+| R11 | Map controller motion predictably in named calibrated frames, with explicit units, gains and tool/control-point offsets. Useful inward and outward arm reaches use continuous bounded redundant-posture selection; reduce avoidable joint-position boundary stalls where a feasible posture exists, without weakening joint/torque limits or claiming every target reachable. Equivalent mirrored arm inputs use shared posture calculations; qualify shoulder/elbow/wrist reflection with declared CAD/TCP offsets and tolerances, not endpoint reach alone. [Decision](docs/DECISIONS_INDEX.md#decision-0ea7c2dc4ffd). |
+| R12 | Enable, grab/release, recenter, gain and park transitions preserve continuity. Release brakes/Holds that arm; it does not home or disable. |
+| R13 | Fresh head motion updates local viewing and smoothly follows with the neck. Pitch stays gravity-referenced; the image follows measured capture-camera/base transforms. |
+| R14 | Deliver correct synchronized RGB eyes with consistent projection, calibration and frame identity. Declare source baseline, headset IPD and view/control scales; qualify detail with timing and freshness. |
+| R15 | Register wrist spheres using matching capture identity and measured source-time geometry. Missing geometry/calibration cannot turn acquisition green. |
+| R16 | Constrain joint position, velocity and torque to the selected simulation values. Detect collisions/proximity against modeled robot and environment geometry, including between the arms. Actuate through controls; no post-initialization qpos writes. No whole-motion collision validation is required. |
+| R17 | Reject targets containing invalid numbers, excessive pose jumps or excessive Cartesian linear velocity. State each selected threshold and report the rejection reason. |
+| R18 | Owner-visible rejected/stale references enter local supported Hold. Malformed pre-admission packets cannot grant or renew authority. Detected collisions and declared plant/driver faults request SoftStop and report their scope. An explicitly held-Y simulation recovery may suspend collision enforcement; other authority, numerical and freshness gates remain binding. Hold/SoftStop decelerate locally without guaranteed stopping time, distance or collision-free braking. Report checker exceptions and the actual policy. |
+| R19 | B latches global software Stop with support retained. Reset is separately deliberate, gated and acknowledged; show its gesture and current owner-observed blockers, or unavailable when their identity, acknowledgment or freshness cannot be established. It clears teleop Enable/calibration. Fresh Y is required to resume; Y cannot clear Stop/fault. Software Stop is not a hardware emergency stop. |
+| R20 | Authority/tracking/session loss fences old grabs and targets. Recovery needs applicable fresh release, Enable/calibration and acquisition; no automatic rearm. |
+| R21 | Preserve bounded nonblocking original diagnostics and fault/review history; exclude secrets and report missing evidence. The G1 and G4 runners record owned-cleanup evidence independently of other validation failures. Queue independent fault analysis without control, rearm, deployment or human-review authority. |
+| R22 | Join original input, admission, reference, measured response, capture and presentation by identity and uncertain clocks. Software timing cannot establish optical delay. |
+| R23 | Bind results to exact source/build, dependencies, configuration, model/calibration/tool and route. Demonstrate reproduction/cleanup and retain failures. |
+| R24 | Drive from left-stick deflection and lift from right-stick vertical deflection without a stick-click modifier, under all authority gates. Neutral, authority/tracking loss or expiry brakes the corresponding motion locally; camera/wrist transforms remain coherent. |
+| R25 | Enable hands only after capability qualification. Supported hands use proportional triggers; normal release opens, while Stop/fault never automatically drops an object. |
+| R26 | Share one control mapping across acquisition, protocol, owner and tests. Repeated active-grab recenter preserves motion; gain changes remain explicit and released-only. |
+| R27 | Verify declared axes, units, limits, inertia, payload, TCP, camera and collision geometry before control; reject missing/mismatched capabilities. SDK-parity claims identify inspected source and physical differences. |
+| R28 | Show accurate scoped health/lifecycle status and keep unaffected viewing responsive. Distinguish tracking/focus Hold from plant faults; bound recovery and stale resources. During disarmed browser rejoin, report Hold only for an identified rejoin health fence without another health loss; preserve the fence until a fresh-time deadline and measured-rest check admits recovery. A fresh Stop during rejoin remains latched and cannot restore authority or by itself prevent a disarmed recovery. |
+
+
+Staging implementation note for R08: [portable launch](docs/PORTABLE_LAUNCH_DECISION_20261028.md) retains the same process ownership and finite cleanup while avoiding a fixed host interpreter and asset path. It is prospective and does not transfer historical qualification.
+
+R21/R23 source-release recording: new v2 manifests bind the included current contract, executing inputs and loaded model/configuration bytes. They explicitly exclude archived decision contents; historical v1 provenance remains unchanged. [Scope and tradeoff](docs/SOURCE_RELEASE_DECISION_20261028.md).
+
+R02/R08/R19/R23 use a retained, startup-verified native executor with bounded rearm and rollback. Original native ingress receipt anchors the unchanged 65 ms Stop check; missing receipt is incomplete. Per-Enable disk verification is replaced by startup binding and recording-time drift rejection. [Decision and limitations](docs/RETAINED_EXECUTOR_DECISION_20261028.md).
+
+## Specs: selected operator controls
+
+| Input | Action |
+| --- | --- |
+| Fresh Y while disabled | Enable support after ACK; camera stays down until fresh head control. Initial X is unnecessary. |
+| Hold Y while freshly grabbing an arm | Enter explicit acknowledged MuJoCo arm recovery, including from collision Hold. Permit direct wrist-proximity acquisition and arm tracking despite modeled collisions; do not require a separate long-Y Enable/park gesture or measured rest solely for collision recovery. Keep collision diagnostics and an explicit warning. |
+| Release Y after recovery | Restore normal collision enforcement. If current geometry is freshly clear, retain enabled support and continuous calibration/control; otherwise enter supported Hold and revoke affected grabs. Never automatically resume a held channel. |
+| Fresh Y hold while enabled, without a recovery grab | At 3 continuous seconds, latch one validated park; finish after release, then remain parked/disabled until fresh Enable. A Y press used for recovery cannot also park. |
+| Head | Gravity-referenced pitch and smooth neck following; looking down never becomes the new forward direction. |
+| X, including active grabs | Recenter alignment without changing the active grab basis, snapping the neck or revoking acquisition. |
+| B | Latched global Stop. Release, then a fresh 2-second hold/release while stopped may request reset under health/rest, released-grip and neutral-stick gates. |
+| Corresponding side grip | Fresh direct wrist-proximity acquisition; release brakes/Holds that arm. Translation gain 2; rotation gain 1. |
+| Index trigger | Proportional closure of a qualified supported hand; currently unavailable. |
+| Left stick | Robot-relative forward/back and SDK-convention left/right turning; no L3 hold and no sideways assignment. Neutral brakes the base. |
+| Right-stick vertical | Torso up/down without holding R3. A, stick clicks and right-stick horizontal have no assigned motion action. |
+
+Enable reserves the fresh calibration identity for the first released, ungrabbed
+initial alignment; that alignment consumes the reservation without another identity
+change. Later calibration/recenter keeps its existing revision and continuity rules.
+Loss, Stop/reset, another authority operation or mapping change fences the reservation.
+Only the exact positive initial-calibration receipt may reconcile its retained
+request/mapping before500ms from the original source, without granting motion or
+renewing any original input. The app retains that same pending request until this
+fixed bound rather than retrying at200ms. [Decision](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
+
+Each stick first needs a centered observation in the current authority; subsequent
+deflection drives its assigned motion without a click. Authority/tracking loss
+fences this arming, so Enable, reset or reconnect with a deflected stick cannot
+restart base or torso motion. Centering the corresponding stick brakes it.
+Ordinary command expiry brakes without erasing that neutral observation by itself;
+a new fresh ordered sample may resume only while the same authority remains valid.
+[Fresh-input transition decision](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
+
+Held-Y plus fresh-grab recovery is a manual MuJoCo escape mode, never autonomous
+retreat or a safe-path guarantee. Modeled collision checks continue as diagnostics;
+collision/coverage gates are suspended only during explicit recovery. Preserve
+original200ms Y authority, including native interval fencing; loss revokes recovery
+irreversibly for that gesture. Y cannot clear B Stop, numerical/plant faults or
+stale input/feedback/video. Retain direct measured-wrist acquisition and ordinary
+limits. [Current decision](docs/DECISIONS_INDEX.md#decision-1432e549e62b),
+[superseded entry protocol](docs/DECISIONS_INDEX.md#decision-c7f06feb5ce0).
+
+Qualify useful left-to-right and mirrored cross-body movement with the actual
+command orientation, shoulder/elbow posture and measured dynamics. Compare
+bounded IK alternatives and record reach, continuity, collision refusals and solve
+time; show the left-arm demonstration from the modeled robot-camera viewpoint.
+Do not infer reachable workspace from one seed or relax orientation silently.
+[Outward elbow-swivel investigation](docs/DECISIONS_INDEX.md#decision-eda21d3d5bda) compares bounded redundant postures while retaining rigid wrist goals and inward motion.
+[Selected bounded shoulder preference](docs/DECISIONS_INDEX.md#decision-7048ecd599d1)
+must pass actual actuator crossing/return checks before admission.
+
+The image should be centered vertically in the headset, with balanced unused
+space above and below. Correct image alignment/placement using the measured
+camera and headset transforms; do not change the working hand mapping to move
+the image. [Approved operator refinement](docs/DECISIONS_INDEX.md#decision-f46fd530d7b3).
+
+During an active grab, show one mapped controller/commanded-goal marker and one
+source-time measured wrist marker per arm. Hide the redundant raw grip marker;
+before acquisition, show the true grip point for green proximity. Preserve
+translation gain2 and source/camera registration; distinct goal and measured
+markers expose real tracking lag.
+
+After an acknowledged B reset, release Y and freshly press it to Enable again.
+Reset preserves supported Hold and restores no ordinary motion; fresh calibration,
+arm acquisition and base/torso arming still apply. [Recovery clarification](docs/DECISIONS_INDEX.md#decision-e74078a0dc1a).
+
+Ordinary teleop permits intentional contact between the modeled hand/gripper geometry and the named floor without a collision-triggered Hold for that pair. Forearm/body-floor, self/inter-arm and other modeled collision checks remain; MuJoCo contact physics and joint position/velocity/torque limits remain active. Parking uses the stricter hand-floor clearance rule. This does not add force control or unmodeled-obstacle sensing.
+
+Parking admission requires a measured torso height that keeps the declared lowered-arm park posture clear of the modeled floor. If too low, reject parking without folding the arms, retain support and show that the torso must be raised. A valid torso stick command must settle at its operational travel endpoint without a fault caused solely by reaching that endpoint; numerical faults from contact or other causes remain diagnosed and binding. Collision Hold recovery uses held Y plus a fresh direct grab without requiring an intervening B Stop/reset. B remains independently dominant.
+
+A completed released-Y observation may remain armed across ordinary Y-heartbeat
+expiry in the same authority. It grants no operation: the next physical press
+must be new, ordered, original-fresh and pass every current Enable/park gate.
+Actual focus/tracking/clock/health loss, identity/Stop/reset or discontinuity
+fences it. In-progress holds and held-Y recovery still require original200ms
+freshness. [Decision](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
+
+One Y press cannot Enable and Disable. Release between gestures; loss of focus,
+tracking, session or freshness cancels an incomplete gesture. Parking admission,
+measured arrival/rest and motor-off are distinct observations. Stop or independent
+health/authority loss aborts parking into supported Hold, without automatic resume.
+
+## Specs: selected MuJoCo limits
+
+These are simulation working limits, not hardware ratings. Other head/lift/wheel/
+root bounds and exact parked joints remain in the [selected typed profiles](docs/DECISIONS_INDEX.md#decision-ee516bb0344f).
+
+The [approved margin revision](docs/DECISIONS_INDEX.md#decision-d874493371f2) selects
+the S02, S11 and S13 ceilings below prospectively. Runtime/profile and reader
+updates require affected qualification before adoption. Frozen and in-flight
+campaigns retain their declared criteria and original verdicts.
+
+| Spec | Selected value or constraint |
+| --- | --- |
+| S01 Freshness | Original input 200 ms; coherent motor feedback at most 250 ms; actually presented capture at most 500 ms, including clock uncertainty. Check across authorized physics intervals. |
+| S02 Owner/physics | Selected complete-body limits: nominal 40 ms / 25 Hz; 20 × 2 ms physics per row. Work p99 ≤50 ms (45 ms target); maximum work and start spacing ≤100ms; received-Stop recognition stays ≤65ms. [Prospective timing allowance](docs/DECISIONS_INDEX.md#decision-f74906ae1d10). Preserve original acquisition times and exact final-step/row binding. Motor-off passive scope also permits 100 ms. CPU pacing: 90% sustained share, ≤5 ms burst credit, no catch-up. Old profiles retain their declared stricter bounds; independent rest/recovery, fit and fault-margin bounds do not widen; S08 separately declares publication policy. [Decision and qualification conditions](docs/DECISIONS_INDEX.md#decision-d874493371f2). |
+| S03 Joint constraints | Arm reference velocity ≤0.70 rad/s; measured velocity ≤1.2 rad/s and torque ≤100 Nm. Use model joint ranges and selected body/wheel velocity/torque caps. Report exact values and fixed floating-point comparison tolerances: reference velocity 10⁻⁹, measured velocity/torque 10⁻⁸ in their stated units. Acceleration, jerk, tracking-error and brake-profile values are tuning parameters, not additional safety guarantees. |
+| S04 Body/rest | Base intent ≤0.25 m/s and ≤0.4 rad/s yaw; lift ≤0.02 m/s. Use measured rest for park, motor-off and reset admission. Keep the selected rest tolerances and 100 ms confirmation; no stop-completion deadline or travel bound is required. |
+| S05 Collision detection | Modeled thresholds: arm pairs4mm, named chassis–floor only0.3mm, head–column1mm and head–neck3mm. Retain startup/ordinary Enable/park point checks. Publish newest coherent measured full state nominally every40ms to one latest-state monitor, without backlog. Ordinary pursuit needs clear coverage strictly younger than120ms from original acquisition; hazard, checker failure or stale/unavailable coverage enters supported Hold. Clear alone cannot rearm. Explicit held-Y simulation recovery suspends these collision admission/coverage gates while retaining diagnostics and all other gates. Declare pairs/exclusions. No between-sample or collision-free-braking guarantee. [Prospective120ms policy](docs/DECISIONS_INDEX.md#decision-16c94b599672), [original policy](docs/DECISIONS_INDEX.md#decision-a5388ebf7d84), [recovery exception](docs/DECISIONS_INDEX.md#decision-1432e549e62b). |
+| S06 Planning/rejection | One executing generator per axis, bounded latest-target work and no backlog catch-up. Arm Cartesian targets after mapping/gain: reject translation >0.20 m or shortest orientation angle >1.5 rad from current measured wrist, and target linear speed >2.0 m/s from original samples. Validate finite values, original freshness and joint position/velocity before application; asynchronous results retain original source times and selected S01 expiry. Legacy80/60/40ms submitted-lag certificates are superseded; empirical fit/continuity remain binding. Rejection uses local Hold/SoftStop. No stopping-reserve or per-command whole-body certification is required. |
+| S07 Enable/park | Enable support from a fresh valid measured state. Acknowledged park has a finite20s budget; expiry or failure aborts to supported Hold. An explicitly selected park may retain fresh presentation evidence through its exact Disable identity transition while the same operation and prior coverage remain live; original freshness and all loss fences still bind. [Decision](docs/DECISIONS_INDEX.md#decision-605101b7d16c). An explicitly selected live park may extend baseline presentation expiry only as far as exact registered local capture+500ms, original presented-action earliest+200ms and proof expiry, under the same identity/order/loss gates. [Local-capture decision](docs/DECISIONS_INDEX.md#decision-efb602f83be6). No predicted park/Enable trajectory certification is required. |
+| S08 RGB/publication | 640×400 per eye; native8Mbps and operator16Mbps AVC targets. Selected cloud profile delivers unchanged packets through one authenticated bounded latest-packet HTTP stream; legacy polling remains available. The selected cohosted cloud comparison uses the previously qualified nominal25ms physical-state publication (other profiles retain their declared schedules), evaluated only on genuine advancing acquisitions. Publish changed edges when acquired, without timer-fabricated samples. The selected cloud comparison retains the latest original presented-frame witness in existing client storage and emits it with the next genuine input batch that already contains nonpriority health/Y actions, instead of standalone changed-frame requests. Preserve original shown/capture identity, action source time and expiry; no idle flush, extra queue/timer or replacement of accepted actions. Other profiles retain their declared display publication. [Selection](docs/DECISIONS_INDEX.md#decision-67d19012e2d7). Report original acquisition/publication gaps; no hard gap or acquisition rate is promised. The failed every-acquisition SDK comparison is superseded, with its original evidence retained. Original S01 expiry remains binding. [Cloud selection](docs/DECISIONS_INDEX.md#decision-b416eb73ff2c), [prior50ms policy](docs/DECISIONS_INDEX.md#decision-1255ffd4c0c3). Encoded content and decoded pixels retain distinct identities. |
+| S09 Useful motion | Real-scale course: excursion ≥0.25 m and ≥80% requested span; peak ≥0.15 m/s and >1 s above 0.10 m/s. Conservative source endpoint fit <350 ms by default; remote limit is declared outbound-delay budget +350 ms, reporting network/local contributions separately. RMS ≤50 mm; 300 ms remains the default target. Fresh held-goal settling: ≤5 mm / 2° for 0.5 s within 5 s. |
+| S10 Continuity | During source-proved demand ≥0.10 m/s, measured speed <20% requested lasts ≤250 ms (80 ms target) and occupies ≤3% eligible time (2% target). Require ≥2 s eligible per arm, with fixed 350 ms onset/reversal allowance. In repeated-grab G4, each accepted original fresh-grab source restarts that onset allowance; report its transition observations separately. [Decision](docs/DECISIONS_INDEX.md#decision-a512f3c94bd4). Retain every original interval and clock uncertainty. |
+| S11 Local display | ≥22.5 distinct software submissions/s; p99 notice gap ≤150 ms (120 ms target); maximum ≤250 ms, including boundaries. Check complete post-ready and moving windows separately. Startup ≤20 s. These are software metrics, not Quest FPS or optical latency. |
+| S12 Evidence/policies | Accounted latest-slot replacements require original identity/time/order evidence; unexplained drops and healthy action/ACK loss fail. Scoped death-terminal evidence and selected health/input/display/planning exceptions remain binding in the [detail map](docs/DECISIONS_INDEX.md#decision-ee516bb0344f). They never renew motion authority or original freshness. A selected atomic handoff may preserve an intact grab already admitted by the owner using provably overlapping original TRUE-state witnesses, including unchanged tracking/grip across that exact grab identity while its client ACK is in flight. It creates no grab or motion authority; prior expiry/loss/Stop/reset fences remain irreversible. An already-live Disable-Y hold may retain continuity only for a fresh same-edge/identity successor in the current complete owned-ingress batch whose original source/proof overlaps and whose native receipt precedes the previous Y expiry. Prior cancellation/native expiry/loss/Stop/reset remains irreversible. This does not extend collision-recovery Y or its original200ms gate. [Decision](docs/DECISIONS_INDEX.md#decision-8a951ceb88cb). Selected G4 may evict checked older originals after independent online validation and durable source-bound summaries, retaining a60s raw-history target and freezing on failure; [retention limits and tradeoff](docs/DECISIONS_INDEX.md#decision-32318fc0aeab) are binding. A separate [90s recording comparison](docs/DECISIONS_INDEX.md#decision-c8848d606ae1) uses the same512MiB raw/64MiB summary bounds and does not qualify formal G4. |
+| S13 Ordinary control transport | Ordinary HTTP control requests and feedback polls, plus ordered-WebSocket receipt and credit waits, use 250 ms. Newest input and priority Stop remain independent of stalled ordinary traffic; queues stay bounded without catch-up. Priority Stop and clock confirmation retain150ms. The explicit cloud-push profile permits350ms for authenticated WebSocket connection startup only; legacy profiles retain150ms. No input is admitted before ready. [Startup/stream decision](docs/DECISIONS_INDEX.md#decision-fbf61c7946b1). Unknown delivery never confirms an ACK or renews original input/freshness. The selected cloud comparison may encode each original pose history once, without a second copy of its newest pose. Its explicit compact wire form must reconstruct the identical strict native window and preserve every original byte/time/order and existing queue, credit and packet limits. Legacy wire decoding remains available. [Selection](docs/DECISIONS_INDEX.md#decision-bdcedf54cbf4). The selected cloud comparison permits131,072bytes of pending serialized request bodies, retaining8credits,32,767bytes per message and65,536bytes of socket buffering. Other profiles retain65,536pending bytes. FIFO/mixed batching, original history/freshness, receipt deadlines and independent Stop stay unchanged. [Decision](docs/DECISIONS_INDEX.md#decision-f6b6c456ecfd). [Selected scope and tests](docs/DECISIONS_INDEX.md#decision-87851335fa90). Exact positive Enable ACKs may reconcile the already-authoritative owner state until500ms from their original source, with matching identity/generation and no superseding Stop/reset; this never renews200ms motion intent or acquires an arm. [Selection](docs/DECISIONS_INDEX.md#decision-eda21d3d5bda). |
+
+**Approved prospective higher-latency MuJoCo profile; implementation and qualification pending:**
+ordinary original motion intent ≤400ms; presented capture ≤1000ms; ordinary request/receipt
+and Enable-confirmation waits ≤1000ms; authenticated connection startup ≤2000ms.
+Only an explicitly selected profile overrides the corresponding defaults above; admission requires qualification;
+apply its S01 budgets consistently to asynchronous results and park presentation deadlines.
+Retain original timestamps/proof expiry, all identity fences and the200ms held-Y recovery rule.
+Local feedback250ms, received-Stop65ms, joint/body limits and20s park stay unchanged.
+This proposed profile specifies 80ms collision coverage, stricter than the current
+120ms S05 default; it is not implemented or qualified. The collision monitor's
+separate 80ms new-epoch establishment cap is not the ordinary coverage budget.
+Declare network delivery/Stop-confirmation budgets separately; longer receipt waits never extend motion authority.
+Qualify S06 input discontinuities separately from ordinary tracking lag; no rejection-threshold increase is selected.
+Declare route-specific S08/S11 bitrate/display targets separately from the S01 image-age protection.
+
+The selected cloud comparison profile returns authoritative ACKs through the
+existing ordered control stream: at most16 originals of1200bytes per receipt,
+within32767bytes, using the existing128-entry queue and one ACK consumer. HTTP
+feedback polling remains independent; legacy profiles keep their ACK route.
+Original request/receipt age, identity, order, Stop and motion gates remain.
+After stream retirement, independent priority Stop still executes but ACK
+confirmation requires a fresh session; there is no fallback consumer. Selection
+is not qualification.
+[Proposal and comparison](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
+
+The cohosted MuJoCo comparison may carry the complete control plane through the
+existing owned IPC endpoints in the existing native worker: actions/priority
+Stop, ACKs, arm intents, four-timestamp clock and measured feedback. Select either
+this route or SDK data delivery per session, never both. Preserve common strict
+packet validation, single producers/consumers, existing bounded queues, separate
+priority handling, original times/uncertain clocks, generation/retirement/death
+fences and owner authority. Owned-endpoint provenance must be explicit; it cannot
+claim SDK peer/callback delivery. RGB remains on the existing SDK media path;
+relevant dependency loss still fences control. No new control process, queue,
+retry, timer or authority exception is selected. Requalification is required.
+[Selection and comparison](docs/DECISIONS_INDEX.md#decision-141e5d2aa9c0).
+
+The selected passive [timing observations](docs/DECISIONS_INDEX.md#decision-ef09df2c0463) refine R21/S12 diagnostics: bounded original ingress phase wall/thread/process CPU and identity-bound worker publication observations use existing record/progress mechanisms. They supply no motion authority, renew no timestamps and add no timer, queue or control wait. Missing/torn/unmatched observations stay unavailable. All acceptance bounds remain unchanged.
+
+Rolling-only archive diagnostics may retain bounded process-local phase timings
+and original stream/prefix counters in the existing terminal manifest. They add
+no queue, timer, wait, durable acknowledgment or health/control authority. Missing
+observations remain unavailable; exact stage labels must not claim an unmeasured
+compression/fsync split. [Selection](docs/DECISIONS_INDEX.md#decision-f6753c1b5915).
+
+R21/S12 prospectively select one bounded completed-cycle original in place of
+duplicate preview/completed offers, preserving completed fields and explicit
+failure incompleteness. The next selected G4 actual may add bounded browser
+memory scalars through its existing test connection, without control authority
+or a new periodic task. [Scope, bounds and tradeoffs](docs/DECISIONS_INDEX.md#decision-6b43753eac9d).
+
+Selected G4 may retain original render-stage timings with completed draws>=50ms:
+at most32intervals per draw, with hook/clock/overflow availability. These fields
+count within existing recording caps and grant no authority. This replaces the
+continuous pause trace and its separate10MiB allowance; original display/error
+checks and all acceptance limits remain. [Scope](docs/DECISIONS_INDEX.md#decision-d87ad0c5a64b).
+
+Selected rolling G4 uses512bounded journal-recording slots to absorb the observed
+backlog; defaults and nonrolling profiles remain. Durable ACK ordering and all
+loss, freshness, motion and resource limits stay binding. This adds recording
+headroom, not a no-overflow guarantee. [Decision](docs/DECISIONS_INDEX.md#decision-999bfc6efa1c).
+
+For subsequent rolling G4, R21/S12 select the existing lossless raw owner mode
+(per-record zlib1 without outerXZ), retaining journalXZ and all original/retention
+bounds. Resource observations traverse bounded child lists across all observed
+tasks and report churn/missing provenance explicitly; original resource caps and
+sampled, non-atomic scope remain. [Evidence and qualification](docs/DECISIONS_INDEX.md#decision-818e4359576d).
+
+## Acceptance criteria
+
+All applicable checks must pass for the exact declared artifact and contract.
+Missing evidence is Incomplete. Verification identity follows the selected tests
+and readers. Reuse a passing result only when the source, configuration,
+dependencies and criteria relevant to its declared coverage remain unchanged.
+Re-run affected checks after a fix; unknown impact requires broader testing.
+Never relabel a failed historical run or automatically restart unaffected checks.
+
+Cold disabled checks permit only exact measured, freshly proved passive nominal
+rebases under the selected policy, with continuous measured rest and zero
+force/authority/command derivatives. The [prospective reader/reuse decision](docs/DECISIONS_INDEX.md#decision-97134ebd2227)
+binds this correction; all original intervals, startup bounds and gate counts remain.
+
+| Gate | Evidence required |
+| --- | --- |
+| G0 | Labelled core regression including six approved F10 substitutions, plus affected subsystem groups. Selected-body preflight when model, plant, planning or configuration changes. Full regression for broad changes or uncertain impact; no blanket frozen-suite restart. [Selection policy](docs/DECISIONS_INDEX.md#decision-ef5dcdf2d2ad). |
+| G1 | One realistic 32-second whole-body MuJoCo course, plus focused target-rejection, joint-constraint, modeled/inter-arm collision and local Hold/SoftStop probes. Verify existing operator controls, original freshness, timing, media and cleanup. Reuse matching unaffected evidence. Historical stopping-envelope, reserve, tracking/derivative certification and guaranteed-stop clauses are not current gates; preserve their original reports. [Current testing scope](TESTS.md). |
+| G2 | Actual Quest controls, eye assignment, alignment, comfort and operator observations. |
+| G3 | A declared impaired/remote cloud route with its measured behavior. |
+| G4 | 30 fresh cold starts plus separately declared repetition/endurance checks. |
+| G5 | Physical commissioning excluded from this authorization. |
+
+Shared immutable decoding may remove repeated work while retaining independent
+reader assertions, original reports/receipts and failure/corruption checks.
+The selected Enable transition may retain only captured TRUE health across its
+exact identity change, bounded by original500ms and the existing original-overlap
+policy; it creates no motion/grab authority and never renews200ms source expiry.
+[Scope and tests](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
+Current G4 prospectively selects [bounded rolling evidence](docs/DECISIONS_INDEX.md#decision-32318fc0aeab): validate every original online before eviction, retain source-bound summaries and recent originals, and freeze failures. This weakens later raw replay of older intervals; counts, duration and control limits remain unchanged. The [full-original mode](docs/DECISIONS_INDEX.md#decision-3f62ceac1d4f) remains available for its historical scope. Producer loss, incomplete validation/commits or capacity exhaustion still fail acceptance. For G4 terminal collection, explicitly bounded authenticated [receipt-only requests](docs/DECISIONS_INDEX.md#decision-fc77e61a23b3) may collect original ACKs after input stops; they carry no input or motion reference and cannot renew authority. Its one-second [resource history](docs/DECISIONS_INDEX.md#decision-834efa5bac60) permits at most7,382 observations over the declared owner/grace window; existing coverage and process/thread limits stay binding. The prospective [G4 memory budget](docs/DECISIONS_INDEX.md#decision-a01ea2894397) permits at most6GiB summed attributed-process RSS for new full-MuJoCo G4/recording diagnostics;64processes and512threads remain binding. Earlier3GiB and5GiB runs retain their failures. This allows1GiB more RSS than the prior profile; it is not a memory-leak repair or a physical deployment budget.
+The nominal repeated G4 stimulus prospectively uses [torso-coherent arm targets](docs/DECISIONS_INDEX.md#decision-e55ae0d4ca98), retaining real-scale arm-relative excursion/speed, full torso/base/head motion, all continuity criteria and rejection tests. This qualifies that declared feasible-motion pattern, not continuous pursuit of every fixed-world target at every torso height.
+Coverage and commands are in [TESTS.md](TESTS.md); detailed cases remain in
+[TEST_MATRIX.md](docs/DECISIONS_INDEX.md#decision-a867599e7453). Current campaign selection
+is in [CURRENT_CAMPAIGN.json](docs/DECISIONS_INDEX.md#decision-2acde4afe58a).
+Final G1 admission requires the applicable coverage above. The later user-authorized attended development preview may run before G1; it starts disabled and supplies no G1/G2 verdict.
+
+For R21/R22 feedback-gap diagnosis, retain original payload identity and stage-local times at the existing owner/native/gateway/stream boundaries in bounded nonblocking journals. Repeated feedback never gains freshness; no new control or scheduling authority is introduced. [Diagnostic selection](docs/DECISIONS_INDEX.md#decision-63fb4a3f42c0).
+
+## Exclusions and unresolved decisions
+
+- Current scope excludes physical SDK/CAN/motor/real-camera ownership, depth maps,
+  operator-side robot geometry and reliance on a shared host clock.
+- MuJoCo cannot qualify physical dynamics, calibration, hardware Stop, optical
+  latency or WAN behavior. Hands stay unavailable until separately qualified.
+- Y/X/B, head pitch, base axes and direct-stick base/torso driving are resolved choices. Remaining future
+  choices are the final UI/client, declared cloud route/budgets, and physical
+  camera/SDK/hand commissioning profiles; none reopens current control bindings.
+
+[Two-cycle continuity decision](docs/DECISIONS_INDEX.md#decision-1d70a4725c57) records the authorized prospective revision and unchanged safety bounds.
+
+[Decision provenance, superseded rules and compatibility](docs/DECISIONS_INDEX.md#decision-ee516bb0344f)
+remain separate from this concise contract. Existing frozen campaigns retain
+their original requirement inputs and verdicts.
+
+[Basic collision detection and direct torso control decision](docs/DECISIONS_INDEX.md#decision-f62380a2d187) records the user-approved revision, its limits and affected verification. It supersedes certificate-based collision admission for the current minimal path; historical contracts and verdicts remain unchanged.
+
+## Useful future features, not current requirements
+
+- Stopping envelopes incorporating reaction delay, braking distance, tracking error
+  and model uncertainty, with demonstrated Hold stopping-time/distance bounds.
+- Collision-free validation of a complete motion or braking path, and live obstacle
+  avoidance from camera depth.
+- A qualified hardware-stop path through the eventual robot SDK/driver. MuJoCo
+  software Stop does not implement or qualify the Flexiv hardware-stop path.
+- Explicit collision enforcement in every future operating mode and a qualified
+  stop policy for collision-checker exceptions. Current teleop reports its actual
+  checker-exception behavior; it does not claim those stronger guarantees.
+
+The October27 user separately authorizes SO101 hardware software/commissioning preparation for Skyblue at08:30EDT, governed by [SO101 requirements](docs/DECISIONS_INDEX.md#decision-b3cebf5cda38). This does not transfer Feather G0–G4 evidence or authorize physical Feather operation.

@@ -1,0 +1,18 @@
+// Dedicated motor-off pixel observer; sends no control samples or Enable.
+import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
+const [out,url='http://127.0.0.1:17890/']=process.argv.slice(2);
+if(!out||!/^http:\/\/(127\.0\.0\.1|localhost):17890\/?$/.test(url))throw Error('New output and declared loopback route required');
+const {chromium}=await import(process.env.TELEOP_PLAYWRIGHT_MODULE||'/home/alessandro/teleop-rebuild-2026-10-16/teleop-v2/operator/preview/node_modules/playwright/index.mjs');
+fs.mkdirSync(out,{recursive:true});let browser,result={schema:'browser-image-detail-evidence-v2',verdict:'Incomplete',rows:[],presentation_rows:[]};
+try{
+ browser=await chromium.launch({headless:true,executablePath:process.env.TELEOP_CHROMIUM||'/home/alessandro/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',args:['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--disable-vulkan-surface','--disable-gpu-compositing']});
+ const page=await browser.newPage({viewport:{width:1280,height:800}});await page.goto(url);await page.waitForFunction(()=>globalThis.teleopCamera?.frames>=3&&teleopCamera.view.proof,null,{timeout:20000});
+ await page.evaluate(()=>{const a=teleopCamera;globalThis.pixelPresentations=[];for(const m of ['renderDesktop','renderXR']){const original=a.view[m].bind(a.view);a.view[m]=(...args)=>{const draw=original(...args);if(draw.displayed&&[120,130,140].includes(draw.reference.frame_id)){queueMicrotask(()=>{if(pixelPresentations.length>=128)throw Error('Bounded pixel draw observer overflow');const cp=a.view.proof;pixelPresentations.push({original_ns:a.nsNow(),shown:structuredClone(a.shown),clock_proof:cp?Object.fromEntries(['epoch','lower','upper','drift','established','expires'].map(k=>[k,String(cp[k])])):null});});}return draw;};}});
+ const snapshot=()=>page.evaluate(()=>{const a=teleopCamera,cp=a.view.proof;return {original_ns:a.nsNow(),clock_proof:cp?Object.fromEntries(['epoch','lower','upper','drift','established','expires'].map(k=>[k,String(cp[k])])):null,image:a.imageDetail,shown:a.shown,state:a.control.snapshot(),frameHistory:a.drainFrameHistory(256),http:a.http.drainHistory(2048),clocks:a.clocks,errors:a.errors};});
+ const deadline=performance.now()+15000;while(performance.now()<deadline){const row=await snapshot();result.rows.push(row);if(row.state.enabled||row.state.granted.length||row.errors.length||row.image?.overflow||row.image?.failures)throw Error('Motor-off pixel observation failed');if(row.image?.complete)break;await new Promise(r=>setTimeout(r,25));}
+ result.terminal=await snapshot();if(!result.terminal.image?.complete)throw Error('Bounded original pixel samples incomplete');await new Promise(r=>setTimeout(r,100));result.presentation_rows=await page.evaluate(()=>pixelPresentations);
+ for(const id of [120,130,140]){const sample=await page.evaluate(id=>teleopCamera.imageDetailSample(id),id);const bytes=Buffer.from(sample.base64,'base64');if(crypto.createHash('sha256').update(bytes).digest('hex')!==sample.rgba_sha256)throw Error('Browser pixel digest');fs.writeFileSync(path.join(out,'browser-'+id+'.rgba'),bytes,{flag:'wx'});}
+ result.verdict='Pass browser pixel capture component';
+}catch(error){result.error=String(error);}
+finally{if(browser){await browser.close();result.browser_closed=true;}else result.browser_closed=true;fs.writeFileSync(path.join(out,'browser-image-detail.json'),JSON.stringify(result,(_,v)=>typeof v==='bigint'?String(v):v,2)+'\n',{flag:'wx'});}
+console.log(JSON.stringify({verdict:result.verdict,error:result.error}));process.exitCode=result.verdict.startsWith('Pass')?0:1;

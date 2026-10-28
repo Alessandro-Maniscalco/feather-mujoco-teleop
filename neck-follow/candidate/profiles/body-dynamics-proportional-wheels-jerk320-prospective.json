@@ -1,0 +1,28 @@
+{
+  "schema": "body-dynamics-limits-v1",
+  "qualification": "PROSPECTIVE_NOT_RUNTIME_AUTHORITY",
+  "wheels": {
+    "velocity_rad_s": 10.47,
+    "acceleration_rad_s2": 30.0,
+    "jerk_rad_s3": 320.0,
+    "effort_nm": 5.5,
+    "reference_velocity_rad_s": 5.5,
+    "reference_acceleration_rad_s2": 4.0,
+    "reference_jerk_rad_s3": 40.0,
+    "tracking_velocity_rad_s": 0.15,
+    "max_brake_time_s": 2.0,
+    "max_brake_travel_rad": 6.0,
+    "brake_policy": "proportional_twist_v1"
+  },
+  "root": {
+    "linear_velocity_m_s": 0.3,
+    "linear_acceleration_m_s2": 0.8,
+    "linear_jerk_m_s3": 16.0,
+    "angular_velocity_rad_s": 0.6,
+    "angular_acceleration_rad_s2": 3.0,
+    "angular_jerk_rad_s3": 60.0,
+    "max_brake_time_s": 2.0,
+    "max_linear_brake_travel_m": 0.3,
+    "max_angular_brake_travel_rad": 1.0
+  }
+}

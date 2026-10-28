@@ -1,0 +1,89 @@
+{
+  "files": [
+    [
+      "normal-teleop-owner40-work50-ceiling65-cloudpush-startup350-v1-prospective.json",
+      "4f54a5857357250eb9df20d2b6d223f63ede1e5c6a483431e6ad8cc0cf5a0167"
+    ],
+    [
+      "body-motion-owner40-v070-prospective.json",
+      "d1e6e37a7ecca2d86ae7ee80f3d2617efb39ff177686073062712756b9a8f7f1"
+    ],
+    [
+      "body-dynamics-proportional-wheels-jerk480-root120-linear24-prospective.json",
+      "3e6b73f6e1c6c1199d3e840be8a1ea510f8f0e39a154152ebbcaf4e106d78978"
+    ]
+  ],
+  "initial_qpos": [
+    3.9120753152413185e-06,
+    -9.325181155818755e-08,
+    3.738096859015763e-05,
+    0.9999999611300647,
+    -6.135516042685633e-06,
+    -0.0002787511675236339,
+    -1.0382751379451552e-07,
+    3.604724335908169e-05,
+    -2.490045947594537e-06,
+    -5.4227911693821065e-05,
+    1.6977705566622214e-06,
+    -0.2999256532996268,
+    7.086350339854203e-10,
+    1.3613567682908225,
+    -3.57025262175075e-05,
+    -0.14999262457940643,
+    6.007870134374886e-07,
+    0.10001358764944823,
+    -4.9223697897002674e-08,
+    2.293849510025742e-07,
+    -1.142983985611993e-06,
+    3.526079250950924e-05,
+    0.15000859399451352,
+    1.018718052001985e-06,
+    -0.10001327159071949,
+    6.329412703302932e-08,
+    2.5012107284651244e-07,
+    -1.116753165686805e-06,
+    5.085838333961353e-05,
+    6.32310120841664e-06
+  ],
+  "park_position": [
+    0.0,
+    0.15,
+    0.0,
+    -0.1,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.15,
+    0.0,
+    0.1,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    1.361356816555577,
+    -0.3,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "controls": {
+    "forward_m_s": 0.25,
+    "yaw_rad_s": 0.4,
+    "lift_m_s": 0.02,
+    "deadzone": 0.15,
+    "binding": "direct-stick-robot-relative-v1"
+  },
+  "root_errors": [
+    0.0002,
+    0.0006
+  ],
+  "guard_backend": "native_numeric_v1",
+  "arm_control_policy": "ik_position_v1",
+  "park_activation_cycles": 4,
+  "root_pose_error_policy": "fixed_world_floor_v1",
+  "disabled_hold_policy": "proved_passive_hold_v1",
+  "scheduling_policy": "end_cycle_complete_batch_v1",
+  "enable_proof_policy": "stationary_16ms_20ms_v1",
+  "actuation_timing_policy": "observed_control_interval_v2"
+}

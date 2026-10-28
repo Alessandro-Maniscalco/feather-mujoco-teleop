@@ -1,0 +1,11 @@
+# Portable launch in the staging copy
+
+**Goal:** Run the existing bounded MuJoCo preview from an installed checkout without a fixed developer home directory.
+
+This prospective staging change implements the existing R08 process ownership and cleanup behavior. The currently running Python interpreter launches each owned Python process; the selected candidate still provides its code and profiles. Pass the launcher's PATH through both systemd boundaries and resolve the LiveKit executable by its standard `livekit-server` name on that PATH; load Three.js from the selected candidate's locked local Node installation. Build the driver with `CC` or `cc` resolved on PATH and retain the existing source, dependency and binary checks. A missing executable or assets must fail startup rather than select files from a different checkout. Executable selection depends on the launching user's PATH; it is not a binary-content pin.
+
+No lifecycle, authority, collision, Stop, freshness, physics, motion-limit or resource rule changes. Keep the existing systemd scope, finite lifetime and cleanup. Executable selection is no longer tied to a candidate-private `.venv`; both parent and owner must therefore use the environment that launched the preview. Record that staged-copy results do not inherit the historical qualification.
+
+Verify generated commands, import identity, missing-dependency behavior and browser-asset binding with focused tests. Where available, exercise a finite headless preview and owned-process cleanup independently. The original workspace and its G4-pinned source are unchanged.
+
+The owned-service helper must import the selected checkout's lifetime module even when another package is installed or appears on `PYTHONPATH`. Before creating an owned route, resolve the server to an absolute executable, report its selected path and SHA256, and fail clearly if it is absent. For default browser assets, require the installed Three.js version to match the candidate's lockfile and reject a vendor directory resolving outside that candidate. Check browser assets before starting the rendering and network workers. An explicit historical `vendor_root` remains supported. These checks are startup provenance, not continuous binary integrity or route qualification.

@@ -1,0 +1,12 @@
+{
+  "schema": "minimal-attended-diagnostic-retention-v1",
+  "session_seconds": 900,
+  "originals_quota_bytes": 1073741824,
+  "journals_quota_bytes": 536870912,
+  "browser_retained_allowance_bytes": 134217728,
+  "metadata_allowance_bytes": 16777216,
+  "reserve_bytes": 8589934592,
+  "safety_bytes": 16777216,
+  "final_g1_admission": false,
+  "final_g2_admission": false
+}

@@ -1,0 +1,30 @@
+"""Exact intentional hand/floor pairs; physical contacts remain unchanged."""
+import mujoco
+import numpy as np
+
+HAND_FLOOR_POLICY = 'distal_hand_floor_v1'
+HAND_BODIES = ('left_wrist_pitch_link_1', 'right_wrist_pitch_link_1')
+
+
+def hand_floor_enabled(configuration):
+    policy = getattr(configuration, 'hand_floor_contact_policy', 'forbidden_v1')
+    if policy not in ('forbidden_v1', HAND_FLOOR_POLICY):
+        raise ValueError('explicit_hand_floor_contact_policy_required')
+    return policy == HAND_FLOOR_POLICY
+
+
+def retained_collision_pairs(model, first, second, *, allow_hand_floor_contact):
+    """Keep every pair except the declared distal bodies against named floor."""
+    if type(allow_hand_floor_contact) is not bool:
+        raise ValueError('explicit_hand_floor_contact_permission_required')
+    first, second = np.asarray(first), np.asarray(second)
+    keep = np.ones(first.shape, dtype=bool)
+    if not allow_hand_floor_contact:
+        return keep
+    floor = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, 'floor')
+    hands = [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name) for name in HAND_BODIES]
+    if (floor < 0 or min(hands) < 0 or model.geom_bodyid[floor] != 0 or
+            model.geom_type[floor] != mujoco.mjtGeom.mjGEOM_PLANE):
+        raise ValueError('named_floor_and_distal_hand_geometry_required')
+    return ~(((first == floor) & np.isin(model.geom_bodyid[second], hands)) |
+             ((second == floor) & np.isin(model.geom_bodyid[first], hands)))

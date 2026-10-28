@@ -1,0 +1,18 @@
+{
+  "schema": "minimal-g4-retention-v2",
+  "motion_seconds": 7200,
+  "session_seconds": 7350,
+  "originals_quota_bytes": 6442450944,
+  "journals_quota_bytes": 1342177280,
+  "browser_uncompressed_limit_bytes": 12884901888,
+  "browser_retained_allowance_bytes": 1342177280,
+  "metadata_allowance_bytes": 16777216,
+  "reserve_bytes": 8589934592,
+  "safety_bytes": 16777216,
+  "originals_compression": "xz",
+  "format": "original-TV2R-XZ-zlib0-TV2J-XZ-zlib0-gzip6-browser-v4",
+  "complete_originals_required": true,
+  "final_g4_admission": false,
+  "journals_compression": "xz",
+  "browser_gzip_level": 6
+}
