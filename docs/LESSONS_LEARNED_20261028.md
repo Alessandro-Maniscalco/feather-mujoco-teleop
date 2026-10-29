@@ -35,7 +35,7 @@
 - When relocating a browser script, bind and test its full import chain. Copying the readiness helper alone left its relative control-wire decoder unresolved. Recheck both source and generated helper bytes before and after a run.
 - Preserve 64-bit wire times as integers. JavaScript Number parsing can lose original timestamp precision; test boundaries beyond 2^53 using the shared typed decoder.
 - Separate refused pre-transport attempts from accepted actions and ACKs. Account the exact original sequence, identity and disposition; do not infer receipt, rebase time or grant authority. A retry of the same B action is not a new action.
-- After a broad external review, send only exact changed code and the enclosing guards needed for the next question. Repeated full-context maximum-effort requests consumed time and quota without a verdict. A silent or interrupted review is not approval. Distinguish historical source pins from later qualification-only files before comparing hashes.
+- After a broad external review, send only exact changed code and the enclosing guards needed for the next question. Include the actual call/branch: saying a loop “skips intervening_edge” was misread as omitting a guard, while the code rejects a candidate when that guard is true. Repeated full-context maximum-effort requests consumed time and quota without a verdict. A silent or interrupted review is not approval. Distinguish historical source pins from later qualification-only files before comparing hashes.
 
 ## SO101 and physical readiness
 
