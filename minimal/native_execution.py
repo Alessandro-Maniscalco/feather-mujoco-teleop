@@ -131,8 +131,11 @@ class NativeExecution:
     d.signal(1<<g);self.sent[g]=versions[g];continue
    packed=np.zeros((23,64));meta=np.zeros(37,np.int64);self.sequence+=1
    try:packed[IX[g]]=self.export(r,g)
-   except Exception:
-    rt.body.brake(NAMES[g])if g<5 else rt.wheels.brake();d.signal(1<<g);continue
+   except Exception as error:
+    rt.body.brake(NAMES[g])if g<5 else rt.wheels.brake();d.signal(1<<g)
+    rt.events.append(dict(kind='native_programme_rejected',group=NAMES[g],stage='export',sequence=self.sequence,
+      deadline_ns=r.deadline_ns,now_ns=time.monotonic_ns(),error=type(error).__name__))
+    continue
    parking=bool(rt.operations.parking and g<5 and rt.sources[NAMES[g]]is None and r.deadline_ns==rt.operations.operation.deadline_ns)
    src=rt.sources[NAMES[g]]if g<5 else rt.wheel_source;old=self.sources[g];self.sources[g]=src;health,video=self.feedback()
    budget=(0 if parking else rt.budgets[NAMES[g]]if g<5 else rt.wheel_budget)
@@ -142,6 +145,8 @@ class NativeExecution:
     self.sources[g]=old
     if g<5:rt.sources[NAMES[g]]=old;rt.body.brake(NAMES[g])
     else:rt.wheel_source=old;rt.wheels.brake()
+    rt.events.append(dict(kind='native_programme_rejected',group=NAMES[g],stage='install',sequence=self.sequence,
+      deadline_ns=r.deadline_ns,now_ns=time.monotonic_ns(),rejected=int(rejected),meta=tuple(int(v)for v in meta[g*6:g*6+6])))
    self.sent[g]=rt.body._revisions[NAMES[g]]if g<5 else rt.wheels.revision
   health,video=self.feedback();d.lib.driver_health(d.ctx,health.ctypes.data,video)
  def sync(self,values,metadata):

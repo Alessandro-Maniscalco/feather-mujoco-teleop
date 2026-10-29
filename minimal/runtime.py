@@ -315,7 +315,7 @@ class MinimalRuntime:
         # Record the physical modifier even with grips pressed. This alone
         # grants no Enable, calibration, acquisition or movement.
         return bool(action.pressed and self.plant.support_enabled and
-            (self.collision_recovery or self.collision_hold is not None or
+            (self.collision_recovery or (self.collision_hold is not None and not self._collision_check().accepted) or
                 not self.supervisor.operator_enabled and any(c.grip_pressed for c in self.supervisor.channels.values())))
 
     def _record_prepare_failure(self,error,where):
@@ -670,9 +670,9 @@ class MinimalRuntime:
             if request.kind=="enable":
                 self.collision_hold=None
                 body,wheels=self.operations.hold_origin
-                self.body=TargetBodyReferences(body,self.body_profile,enforce_brake_envelope=False)
+                self.body=TargetBodyReferences(body,self.body_profile,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
                 wheel_limits=replace(self.dynamics.wheels,brake_policy="independent_axis_v1")
-                self.wheels=TargetWheelReferences(wheels,wheel_limits,enforce_brake_envelope=False)
+                self.wheels=TargetWheelReferences(wheels,wheel_limits,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
                 self.sources={n:None for n in GROUPS};self.arm_intents={n:None for n in ("left","right")}
                 self.wheel_source=None
                 if self.collision_monitor is not None:
@@ -752,7 +752,8 @@ class MinimalRuntime:
                 _,intent,submitted,deadline=pending; self.pending.pop(side,None)
                 now=time.monotonic_ns()
                 latest=s.channels[side].latest
-                valid=(result.error is None and type(result.payload) is dict and now<deadline and result.finished_ns<deadline and result.payload.get("accepted") is True and
+                valid=(result.error is None and type(result.payload) is dict and type(result.deadline_ns)is int and result.deadline_ns==deadline and
+                    type(result.started_ns)is int and type(result.finished_ns)is int and submitted<=result.started_ns<=result.finished_ns<=now and result.finished_ns<deadline and result.payload.get("accepted") is True and
                     s._intent_reason(intent,now) is None and latest is not None and
                     intent.sequence<=latest.sequence and intent.source.original<=latest.source.original and
                     result.payload.get("configuration")==self.configuration.identity and result.payload.get("model")==self.model.identity)

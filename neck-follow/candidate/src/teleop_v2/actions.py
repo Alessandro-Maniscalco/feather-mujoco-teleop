@@ -781,22 +781,66 @@ class ActionDispatcher:
         if (not s.connected or action.robot_id != s.robot_id or action.participant_id != authenticated_participant or
             action.participant_id != s.owner or action.stamp.session_epoch != s.session_epoch):
             return None
+        # R19 permits only a current authenticated permission-removing Stop or
+        # original B press when its clock proof or input lifetime is unusable.
+        # The exception never establishes state/lease/order or reset continuity.
+        def unqualified(reason):
+            if priority_action(action):
+                if action.clock_epoch != s.source_clock_epoch:
+                    return self._ack(action,now_ns,False,'clock_epoch')
+                # A lost ACK may be retried after its original proof/lifetime.
+                # Return only the identical original receipt while its complete
+                # post-Stop state is still current; this grants no authority.
+                stream=self._stream(action)
+                cached=self._acks.get((stream,action.sequence))
+                if s.stop_latched and cached is not None and cached[0]==parsed.fingerprint:
+                    old=cached[1]
+                    current=self._ack(action,now_ns,old.accepted,old.reason)
+                    cursor=self._cursors.get(stream)
+                    if (old.accepted and old.reason=='stopped' and old.stamp==current.stamp and
+                            old.grab_generations==current.grab_generations and
+                            (cursor is None or cursor.sequence<=action.sequence)):
+                        return old
+                if (action.stamp.stop_generation != s.stop_generation or
+                        action.stamp.config_hash != s.config_hash or action.stamp.model_hash != s.model_hash or
+                        action.stamp.scene_revision != s.scene_revision):
+                    if action.action_type == 'b' and s.stop_latched:
+                        self._cancel_b_continuity()
+                    return self._ack(action,now_ns,False,'action_generation')
+            if not s.stop_latched and priority_action(action):
+                self._cancel_b_continuity()
+                if action.action_type == 'stop':
+                    # Sequence reuse after reset must not alias the supervisor's
+                    # bounded action cache from an earlier Stop generation.
+                    identity=(s.session_epoch,s.source_clock_epoch,str(s.stop_generation),self._stream(action),str(action.sequence))
+                    server_action_id = 'wire-r19-'+hashlib.sha256('|'.join(identity).encode()).hexdigest()
+                    accepted=s.stop(server_action_id,action.participant_id,s.session_epoch,now_ns) and s.stop_latched
+                else:
+                    s.button_b(True,action.participant_id,s.session_epoch,now_ns)
+                    accepted=s.stop_latched
+                ack=self._ack(action,now_ns,accepted,'stopped' if accepted else reason)
+                if accepted:
+                    return self._remember((self._stream(action),action.sequence),parsed.fingerprint,ack)
+                return ack
+            return self._ack(action,now_ns,False,reason)
+
         if type(proof) is not ClockProof:
-            # A current authenticated request has a terminal negative receipt
-            # even before clock qualification. It cannot alter any input lease.
-            return self._ack(action,now_ns,False,"clock_proof")
+            # No unqualified request may alter an input lease.
+            return unqualified("clock_proof")
         if action.clock_epoch != proof.clock_epoch or action.clock_epoch != s.source_clock_epoch:
-            return self._ack(action,now_ns,False,"clock_epoch")
+            return unqualified("clock_epoch")
         if (s.source_clock_rate_bound_ppm is not None and
                 proof.drift_ppm > s.source_clock_rate_bound_ppm):
-            return self._ack(action,now_ns,False,'clock_rate_bound')
+            return unqualified('clock_rate_bound')
         try:
             source = proof.map(action.source_time_ns,now_ns)
         except ValueError:
+            if not proof.established_ns <= now_ns <= proof.expires_ns:
+                return unqualified("clock_proof")
             return self._ack(action,now_ns,False,"clock_proof")
         lifetime=self.supervisor.latency_profile.input_ns
         if not source.valid(now_ns,s.source_clock_epoch) or source.upper_age(now_ns) >= lifetime:
-            return self._ack(action,now_ns,False,"action_expired")
+            return unqualified("action_expired")
         if not self._ingress_batch_active:self.tick(now_ns)
         stream = self._stream(action)
         key = (stream,action.sequence)

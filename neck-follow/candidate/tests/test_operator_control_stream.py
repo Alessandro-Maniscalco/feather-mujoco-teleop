@@ -149,7 +149,7 @@ def test_actual_javascript_transport_crosses_loopback_library_and_gateway(monkey
  with endpoint(monkeypatch,control=c)as state:
   # Match the generated fixture bundle just as browser_assets does; adapter and
   # wire module bytes are exact proposed source. No plant/browser/GPU is started.
-  for name in ['control-http.mjs','control-wire.mjs']:
+  for name in ['control-http.mjs','control-wire.mjs','latency-profile.mjs']:
    (tmp_path/name).write_bytes((ROOT/'operator/camera'/name).read_bytes())
   (tmp_path/'client-build.mjs').write_text('export const CLIENT_BUNDLE='+json.dumps(state['headers']['X-Teleop-Client-Bundle'])+';export const CLIENT_PROTOCOL='+json.dumps(state['headers']['X-Teleop-Client-Protocol'])+';')
   script=tmp_path/'integration.mjs'

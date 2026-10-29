@@ -85,3 +85,7 @@ minimal/test_rhoda_targets.py
 minimal/test_rhoda_runtime.py
 minimal/test_rhoda_readback.py
 neck-follow/candidate/tests/test_admission_integrity.py
+minimal/test_native_rejection_events.py
+minimal/test_opus_owner_review.py
+neck-follow/candidate/tests/test_late_stop_r19.py
+neck-follow/candidate/tests/test_unqualified_action_receipt.py

@@ -49,7 +49,10 @@ def staged(monkeypatch,tmp_path):
     runtime.at_rest=lambda n:True
     runtime.step=lambda **kw:dict(fake_metric=1)
     runtime.close=lambda:close('workers',dict(exit_code=0))
-    module('runtime',configuration=lambda *a:stage('configuration',cfg),MinimalRuntime=lambda *a,**kw:stage('runtime',runtime))
+    def configuration(*args,latency_profile_name):
+        assert latency_profile_name=='local-v1'
+        return stage('configuration',cfg)
+    module('runtime',configuration=configuration,MinimalRuntime=lambda *a,**kw:stage('runtime',runtime))
     records=NS(event_drops=9,substep=lambda *a:None,cycle=lambda *a:None,trace=NS(record=lambda row:True))
     records.close=lambda:close('records',dict(complete=True))
     module('records',MINIMAL_MOTION_POLICIES={'fake-policy'},MinimalRecords=lambda *a:stage('records',records),
