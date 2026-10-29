@@ -167,7 +167,7 @@ class MinimalRuntime:
     def dispatcher(self,select):
         if self.actions is not None: raise ValueError("one_owned_dispatcher")
         self.actions=ActionDispatcher(self.supervisor,select=select,head_handler=self.head.accept,
-            body_handler=self.accept_body,operation_handler=self.request_operation,y_state_handler=self._observe_recovery_y,grab_handler=self._begin_grab,
+            body_handler=self.accept_body,body_fence_handler=self._body_health_loss,operation_handler=self.request_operation,y_state_handler=self._observe_recovery_y,grab_handler=self._begin_grab,
             final_transaction_handler=self._final_transaction,
             park_health_handler=(self._park_health_continuity if
                 self.profile.raw.get("park_health_continuity_policy")=="captured_true_edges_original_200ms_v1" else None),
@@ -181,6 +181,15 @@ class MinimalRuntime:
             y_release_policy=self.profile.raw.get("y_release_policy"),
             y_hold_policy=self.profile.raw.get("y_hold_policy"))
         return self.actions
+
+    def _body_health_loss(self,channel,now_ns):
+        # Expired TRUE handoffs can restore the same edge in this batch; the
+        # existing finite modes must observe the intervening loss immediately.
+        self.body_inputs.withdraw(channel)
+        if self.collision_recovery:self._end_collision_recovery(now_ns)
+        if self.operations.parking:
+            self.operations.abort('park_authority_or_health_lost',now_ns)
+            self.body.brake();self.wheels.brake()
 
     def _continuity(self):
         return tuple(self.actions._cursors[n].edge_generation if self.actions and n in self.actions._cursors else 0

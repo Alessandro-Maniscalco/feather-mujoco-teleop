@@ -91,7 +91,7 @@ Each stick first needs a centered observation in the current authority; subseque
 deflection drives its assigned motion without a click. Authority/tracking loss
 fences this arming, so Enable, reset or reconnect with a deflected stick cannot
 restart base or torso motion. Centering the corresponding stick brakes it.
-Ordinary command expiry brakes without erasing that neutral observation by itself;
+Complete owned batches preserve prior neutral arming only across proved original-health continuity; genuine health gaps retain their loss fences. [Batch-handoff decision](docs/OPUS_REVIEW_DECISIONS_20261029.md). Ordinary command expiry brakes without erasing that neutral observation by itself;
 a new fresh ordered sample may resume only while the same authority remains valid.
 [Fresh-input transition decision](docs/DECISIONS_INDEX.md#decision-03232bed86d9).
 

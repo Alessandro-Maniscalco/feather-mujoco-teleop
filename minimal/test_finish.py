@@ -31,7 +31,7 @@ def test_tick_discards_reused_witness_after_a_lease_invalidates_its_grab(rig):
  stale=lambda cursor:replace(cursor,source=replace(cursor.source,earliest_ns=old,latest_ns=old,original_ns=old,proof_expires_ns=old+1_000_000_000))
  edges={stream:(cursor.edge_generation,cursor.edge_source_ns)for stream,cursor in a._leases.items()}
  edges['grip:left']=(grip.edge_generation+1,grip.edge_source_ns)
- a._intent_state_witnesses={'left':(intent,edges)}
+ a._intent_state_witnesses={'left':(intent,edges,now)}
  a._leases={'focus:global':focus,'grip:left':stale(grip),'tracking:left':stale(tracking)}
  assert rt.supervisor.channels['left'].grabbed and rt.supervisor.channels['left'].tracked
  a.tick(now)

@@ -171,7 +171,7 @@ class BodyRuntime:
     def dispatcher(self,select):
         if self.actions is not None:raise ValueError('one_owned_action_dispatcher_required')
         self.actions=ActionDispatcher(self.supervisor,select=select,head_handler=self.head.accept,
-            body_handler=self.accept_body,operation_handler=self.request_operation,
+            body_handler=self.accept_body,body_fence_handler=self._body_health_loss,operation_handler=self.request_operation,
             park_health_handler=(self._park_health_continuity if
                 self.profile.raw.get('park_health_continuity_policy')=='captured_true_edges_original_200ms_v1'else None),
             state_witness_policy=self.profile.raw.get('operator_state_witness_policy'),
@@ -188,6 +188,14 @@ class BodyRuntime:
         self._retire('operator_dispatcher_retired')
         self.body.brake();self.wheels.brake();self.head.withdraw();self.body_inputs.withdraw()
         self.base.withdraw();self._base_source_checked=None;self.actions=None
+
+    def _body_health_loss(self,channel,now_ns):
+        self.body_inputs.withdraw(channel)
+        if self.operations.parking:
+            self.operations.abort('park_authority_or_health_lost',now_ns)
+            self.body.brake();self.wheels.brake();self._retire('park_completed_or_aborted')
+            self._record(dict(kind='body_operation_ended',phase=self.operations.phase,reason=self.operations.reason,
+                now_ns=now_ns,operation=self.operations.operation,support_enabled=self.plant.support_enabled))
 
     def _continuity(self):
         if self.actions is None:return(0,0,0)

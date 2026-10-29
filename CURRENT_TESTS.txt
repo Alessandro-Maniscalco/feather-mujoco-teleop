@@ -90,3 +90,5 @@ minimal/test_opus_owner_review.py
 neck-follow/candidate/tests/test_late_stop_r19.py
 neck-follow/candidate/tests/test_unqualified_action_receipt.py
 minimal/test_enable_coverage_reason.py
+neck-follow/candidate/tests/test_owned_body_handoff.py
+minimal/test_owned_body_mode_fences.py
