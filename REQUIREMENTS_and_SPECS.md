@@ -307,7 +307,7 @@ The October27 user separately authorizes SO101 hardware software/commissioning p
 
 ## Experimental WAN qualification
 
-R21/R22 and G3 additionally require [Manila–California measurements and replay](docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md): report protocol-specific RTT, defined jitter and loss unloaded/loaded; exercise simultaneous arms/head/base/torso, Stop, disconnect and fresh recovery with both commands and returning video affected. Distinguish geographic measurements, assumed replay conditions, software presentation and optical latency. Missing geographic/load evidence remains Incomplete; local G2/G4 acceptance is unchanged.
+R21/R22 and G3 follow the user-selected [no-account measured-sample evaluation](docs/MEASURED_WAN_REPLAY_20261028.md): use the retained measured network samples in declared bidirectional local replays with simultaneous arms/head/base/torso, Stop, disconnect and fresh recovery. Report original RTT/jitter/probe outcomes separately from assumed cadence, directional split/capacity, application response and software presentation. Actual geographic video-loaded/IP-loss evidence remains unmeasured and is not a blocker for this selected replay scope. Preserve prior evidence, local G2/G4 and explicit profile budgets; revise further limits only prospectively with observed failures and tradeoffs.
 
 The explicit `wan-mujoco-v1` MuJoCo profile overrides only these budgets:
 

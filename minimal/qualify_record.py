@@ -358,6 +358,16 @@ def check_status(checks):
     return 'Pass'
 
 
+def pre_stop_cycle_pair(t,finals,received):
+    """Choose fresh complete cycles before Stop could affect measured motion."""
+    if type(received)is not int or received<0:return None
+    pre=finals[t[finals]<received]
+    if len(pre)<2:return None
+    first,last=map(int,pre[-2:])
+    if not 0<t[last]-t[first]<=100_000_000 or not 0<received-t[last]<=100_000_000:return None
+    return first,last
+
+
 def lifecycle_checks(samples,actions,browser,markers,plant,body,dynamics,relative):
     checks={};detail={};t=np.array([r['original_ns'] for r in samples],dtype=np.int64);sim=np.array([r['simulation_time_s'] for r in samples]);measured=np.array([r['body_measured'] for r in samples]);reference=np.array([r['body_reference'] for r in samples]);wheels=np.array([r['wheel_measured'] for r in samples]);wr=np.array([r['wheel_reference'] for r in samples]);phases=np.array([r['operation']['phase'] for r in samples]);flags=[r['flags'] for r in samples]
     parsed=[]
@@ -408,9 +418,11 @@ def lifecycle_checks(samples,actions,browser,markers,plant,body,dynamics,relativ
         False if len(t) and t[-1]>=received+65_000_000 else None)
     checks['final_Stop_latched']=flags[-1]['stop_latched'];checks['Stop_support_retained']=all(f['owner_support_enabled'] for f in flags[idx:]);checks['no_pursuit_after_Stop']=all(a['mode']!='pursuit' for r in samples[idx:] for a in r['authority'])
     checks['Stop_motion_at_most6s']=int(markers['b_pressed']['original_ns'])-int(markers['stop_motion_start']['original_ns'])<=6_000_000_000
-    finals=np.flatnonzero(np.r_[np.diff([r['owner_cycle_index'] for r in samples])!=0,True]);pre=finals[t[finals]<dispatch];moving_speeds={}
-    for k,side in enumerate(SIDES):moving_speeds[side]=float(np.linalg.norm(relative[pre[-1],k]-relative[pre[-2],k])/((t[pre[-1]]-t[pre[-2]])/1e9)) if len(pre)>=2 else 0.
-    checks['both_arms_moving100mm_s_before_Stop']=all(v>=.1 for v in moving_speeds.values());checks['base_moving150mm_s_before_Stop']=float(np.linalg.norm(samples[before]['qvel'][:3]))>=.15;checks['torso_moving_before_Stop']=abs(measured[before,1,16])>.001
+    finals=np.flatnonzero(np.r_[np.diff([r['owner_cycle_index'] for r in samples])!=0,True]);pair=pre_stop_cycle_pair(t,finals,received);moving_speeds={}
+    for k,side in enumerate(SIDES):moving_speeds[side]=float(np.linalg.norm(relative[pair[1],k]-relative[pair[0],k])/((t[pair[1]]-t[pair[0]])/1e9)) if pair is not None else None
+    checks['both_arms_moving100mm_s_before_Stop']=all(v>=.1 for v in moving_speeds.values()) if pair is not None else None
+    checks['base_moving150mm_s_before_Stop']=float(np.linalg.norm(samples[pair[1]]['qvel'][:3]))>=.15 if pair is not None else None
+    checks['torso_moving_before_Stop']=abs(measured[pair[1],1,16])>.001 if pair is not None else None
     rest={}
     for name,indices in (('left',slice(0,7)),('right',slice(7,14)),('head',slice(14,16)),('torso',slice(16,17)),('steering',slice(17,20))):
         quiet=(np.max(abs(measured[:,1,indices]),axis=1)<=.002)&(np.max(abs(measured[:,2,indices]),axis=1)<=.2)&(np.max(abs(reference[:,1:3,indices]),axis=(1,2))<=1e-9)&(t>=dispatch)
@@ -420,7 +432,7 @@ def lifecycle_checks(samples,actions,browser,markers,plant,body,dynamics,relativ
     accepted=continuous_window(t,sim,quiet,.1,dispatch+round(dynamics.wheels.max_brake_time_s*1e9));checks['wheel_Stop_brake_time_travel100ms_rest']=accepted is not None and bool(np.max(abs(wheels[before:,0]-wheels[before,0]))<=dynamics.wheels.max_brake_travel_rad+1e-8)
     velocity=np.array([r['qvel'][:6] for r in samples]);acceleration=np.array([r['qacc'][:6] for r in samples]);quiet=(np.max(abs(velocity),axis=1)<=.002)&(np.max(abs(acceleration),axis=1)<=.2)&(t>=dispatch);accepted=continuous_window(t,sim,quiet,.1,dispatch+round(dynamics.root.max_brake_time_s*1e9));position=np.array([r['qpos'][:3] for r in samples]);checks['root_Stop_brake_time_travel100ms_rest']=accepted is not None and float(np.max(np.linalg.norm(position[before:]-position[before],axis=1)))<=dynamics.root.max_linear_brake_travel_m+1e-8
     orientation=np.array([r['qpos'][3:7] for r in samples]);angular_travel=2*np.arccos(np.clip(abs(orientation[before:]@orientation[before]),0,1));checks['root_Stop_angular_travel']=bool(max(angular_travel)<=dynamics.root.max_angular_brake_travel_rad+1e-8)
-    detail['Stop']=dict(received_ns=received,dispatch_started_ns=dispatch,stop_generation=stop_generation,session_epoch=session,first_flag_ns=None if not stop_flags else int(t[stop_flags[0]]),moving_TCP_speed_m_s=moving_speeds,groups=rest)
+    detail['Stop']=dict(received_ns=received,dispatch_started_ns=dispatch,stop_generation=stop_generation,session_epoch=session,first_flag_ns=None if not stop_flags else int(t[stop_flags[0]]),moving_TCP_speed_m_s=moving_speeds,moving_velocity_basis='two_complete_cycles_before_native_receipt',moving_original_ns=None if pair is None else [int(t[i])for i in pair],groups=rest)
     return checks,detail
 
 

@@ -73,6 +73,7 @@ neck-follow/candidate/tests/test_enable_health_handoff.py
 neck-follow/candidate/tests/test_stream_ack_return.py
 minimal/test_retained_context.py
 minimal/test_reader_stop_receipt.py
+minimal/test_reader_pre_stop_motion.py
 minimal/test_hold_rollback_counterexample.py
 minimal/test_async_lifecycle.py
 minimal/test_async_lifecycle_control.py

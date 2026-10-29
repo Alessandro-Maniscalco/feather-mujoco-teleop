@@ -2,6 +2,8 @@
 
 **Goal:** Qualify actual declared network conditions and resulting whole-body teleoperation without conflating network and visible response.
 
+**Current task:** The user subsequently selected [measured-sample replay without cloud accounts](MEASURED_WAN_REPLAY_20261028.md). Controlled geographic access is no longer a prerequisite for that selected scope. The measurements, earlier decisions and limitations below remain preserved.
+
 The user authorizes actual Manila–California RTT, jitter and packet-loss measurement, unloaded and under realistic video traffic, followed by simultaneous arm/head/base/torso motion with Stop, disconnect and recovery. Root may revise latency requirements prospectively with evidence and explicit tradeoffs; old results keep their original rules.
 
 Record endpoints, provider/region or site-location provenance, timestamps, protocol, packet sizes, sample counts/duration, mean/p50/p95/p99 RTT, defined jitter, loss/reordering and timeouts. Distinguish ICMP/TCP/application measurements and public-probe baselines from controlled endpoint traffic. No average or percentile from an inaccessible or unmeasured loaded path may be reported. Per-direction delay needs bounded clock evidence; RTT/2 is only an explicit replay assumption.
