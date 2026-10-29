@@ -14,8 +14,11 @@ minimal/test_browser_rejoin.py
 minimal/test_rejoin_health_cause.py
 minimal/test_rejoin_redundant_stop.py
 minimal/test_rejoin_mujoco_stop.py
+minimal/test_rejoin_latency_profile.py
 minimal/test_reset_blocker_feedback.py
 minimal/test_reset_fences.py
+minimal/test_reset_y_recovery.py
+minimal/test_recovery_input_loss.py
 minimal/test_native_constructor_cleanup.py
 minimal/test_native_finish.py
 minimal/test_owner_cleanup_independent.py
@@ -23,6 +26,7 @@ minimal/test_owner_cleanup_interrupt.py
 minimal/test_preview_inprogress_receipt.py
 minimal/test_preview_partial_startup.py
 minimal/test_recent_tail.py
+minimal/test_g4_bundle_closure.py
 minimal/test_transaction_rearm.py
 minimal/test_transaction_final.py
 minimal/test_transaction_commit.py
@@ -98,3 +102,7 @@ neck-follow/candidate/tests/test_latency_profile.py
 neck-follow/candidate/tests/test_wan500_profile.py
 minimal/test_wan_continuity_selection.py
 neck-follow/candidate/tests/test_body_stamp_handoff.py
+minimal/test_rhoda_periodic_collision_regression.py
+minimal/test_rhoda_probe_receipts_regression.py
+minimal/test_rhoda_collision_exceptions.py
+minimal/test_g34_rhoda.py

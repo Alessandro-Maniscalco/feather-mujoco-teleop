@@ -66,6 +66,8 @@ R21 recent-history clarification: a bounded debug window continues retaining the
 
 R08/R19/R28 presentation isolation: optional status/hint drawing errors must not prevent original XR button/pose acquisition or priority B Stop emission. Retain bounded error evidence and retract that frame's presentation authority; collision Hold cannot rearm. [Confirmed hint defect and repair scope](docs/COLLISION_HOLD_VIEW_FIX_20261029.md).
 
+R19/R20 recovery clarification: the required fresh Y release/press is scoped to current authority and input-health continuity; a heartbeat cannot revive a gesture from before loss/reset. Genuine fresh grip presses remain acquisition, without another Y gesture. [Owner and readback corrections](docs/OWNER_RECOVERY_AND_READER_FIXES_20261029.md).
+
 ## Specs: selected operator controls
 
 | Input | Action |

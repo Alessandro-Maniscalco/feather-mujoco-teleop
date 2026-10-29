@@ -136,6 +136,9 @@ class MinimalRuntime:
         self._observe(initial.original)
         self.collision_hold=None
         self.collision_recovery=False;self.recovery_y_edge=None;self.recovery_context=None;self.recovery_continuity=None;self.recovery_blocked_y_edge=None
+        # Held-Y recovery needs a Y press observed after a release in the current
+        # session/Stop/reset authority; a pre-Stop/pre-reset hold cannot re-enable.
+        self._recovery_y_release_seen=None;self.recovery_y_fresh_press=None
         self.collision_monitor=None;self.collision_coverage=None;self.collision_submitted_revision=-1
         self.collision_sample=None;self.collision_checks=0
         self.collision_max_wall_gap_ns=0;self.collision_max_simulation_gap_s=0.
@@ -314,7 +317,16 @@ class MinimalRuntime:
 
     def _recovery_y_source(self,now_ns):return self._recovery_state_source('y:global',now_ns)
 
+    def _recovery_y_authority(self):
+        # Grip rises acquire an arm; other existing input-loss revisions fence Y.
+        s=self.supervisor
+        return (*self._recovery_context(),s._reset_serial,s.input_loss_revision-s._input_grip_rises)
+
     def _observe_recovery_y(self,action,source,now_ns):
+        authority=self._recovery_y_authority()
+        if not action.pressed:self._recovery_y_release_seen=(authority,action.edge_generation)
+        elif self._recovery_y_release_seen==(authority,action.edge_generation-1):
+            self.recovery_y_fresh_press=(authority,(action.edge_generation,action.edge_source_ns))
         if self.collision_recovery:
             # Validate the PREVIOUS accepted lease before renewal/release.
             if not action.pressed:
@@ -350,6 +362,7 @@ class MinimalRuntime:
         # One explicit original physical Y hold; a lost recovery gesture cannot
         # be resurrected by a later TRUE sample or another grip.
         if (edge==self.recovery_blocked_y_edge or self.faults or
+                self.recovery_y_fresh_press!=(self._recovery_y_authority(),edge) or
                 not self.plant.support_enabled or self.operations.parking or
                 not self.actions._fresh_state('y:global',True,now_ns) or
                 not self.actions._operation_eligible(now_ns)):

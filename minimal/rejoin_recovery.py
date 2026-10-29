@@ -179,7 +179,8 @@ class MinimalRejoinRecovery:
         self.new_session = 'data-session-' + uuid4().hex
         s.revise(now_ns, source_clock_epoch=self.new_clock)
         s.set_health(now_ns, clock_valid=False)
-        r.body_inputs = BodyInputGate(r.configuration.controls, self.new_clock)
+        r.body_inputs = BodyInputGate(r.configuration.controls, self.new_clock,
+            latency_profile_name=s.latency_profile.name)
         if not s.connect(self.owner, self.new_session, now_ns, authenticated=True):
             self.phase = 'blocked'; return None
         self.phase = 'starting'

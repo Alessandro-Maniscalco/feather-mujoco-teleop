@@ -40,13 +40,13 @@ def original_gate(limit=120_000_000,horizon_age=100_000_000,declared=True):
     checked=dict(identity='epoch:1',snapshot=dict(revision=1,sample_ns=sample,
         qpos_sha256=hashlib.sha256(q.astype('<f8').tobytes()).hexdigest()),
         started_ns=sample+100,finished_ns=sample+1000,received_ns=sample+2000,
-        coverage_deadline_ns=sample+limit,result=dict(accepted=True,snapshot='measured'))
+        coverage_deadline_ns=sample+limit,result=dict(accepted=True,reason='clear',snapshot='measured'))
     meta=dict(latest_checked=checked,monitor_epoch='epoch',first_failure=None,latched_reason=None,
         model_identity='model',configuration_identity='config')
     if declared:meta['max_coverage_age_ns']=limit
     gate=dict(first_revision=1,final_revision=2,original_ns=sample+3000,
         coverage_deadline_ns=sample+limit,
-        coverage=dict(hold=False,sample_ns=sample,revision=1,coverage_deadline_ns=sample+limit),
+        coverage=dict(hold=False,sample_ns=sample,revision=1,coverage_deadline_ns=sample+limit,result=checked['result']),
         monitor=meta)
     return [original,row],{2:(1,sample,sample+horizon_age-2_000_000)},[gate]
 

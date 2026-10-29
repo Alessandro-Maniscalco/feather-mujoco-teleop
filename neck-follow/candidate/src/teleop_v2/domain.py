@@ -365,6 +365,7 @@ class Supervisor:
         self.coupled_revision = 0
         # A restored boolean must not erase an observed input-health loss.
         self.input_loss_revision = 0
+        self._input_grip_rises = 0
         self.connected = self.calibrated = self.stop_latched = False
         if type(require_enable) is not bool:
             raise ValueError('explicit_enable_policy_required')
@@ -828,6 +829,7 @@ class Supervisor:
         rising = pressed and not c.grip_pressed
         if rising:
             self.input_loss_revision += 1
+            self._input_grip_rises += 1
         c.grip_pressed = pressed
         if not pressed:
             if c.grabbed:

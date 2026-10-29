@@ -80,9 +80,9 @@ def async_fixture():
  row=dict(physics_revision=2,original_ns=sample+45_000_000,qpos=q,authority=[dict(mode='pursuit')])
  snapshot=dict(revision=1,sample_ns=sample,qpos_sha256=hashlib.sha256(q.astype('<f8').tobytes()).hexdigest())
  checked=dict(identity='epoch:1',snapshot=snapshot,started_ns=sample+100,finished_ns=sample+1000,received_ns=sample+2000,
-  coverage_deadline_ns=sample+80_000_000,result=dict(accepted=True,snapshot='measured'))
+  coverage_deadline_ns=sample+80_000_000,result=dict(accepted=True,reason='clear',snapshot='measured'))
  gate=dict(first_revision=1,final_revision=2,original_ns=sample+3000,coverage_deadline_ns=sample+80_000_000,
-  coverage=dict(hold=False,sample_ns=sample,revision=1,coverage_deadline_ns=sample+80_000_000),
+  coverage=dict(hold=False,sample_ns=sample,revision=1,coverage_deadline_ns=sample+80_000_000,result=checked['result']),
   monitor=dict(latest_checked=checked,monitor_epoch='epoch',first_failure=None,latched_reason=None,model_identity='model',configuration_identity='config'))
  return [original,row],{2:(1,sample,sample+40_000_000)},[gate]
 

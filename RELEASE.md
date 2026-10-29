@@ -10,6 +10,8 @@ The valid held/unheld-Y collision-recovery hints previously threw before XR acqu
 
 The bounded recent diagnostic window now updates after optional recorder refusal/exception while retaining loss and incomplete verdicts (21focused checks). Route cleanup independently records ordinary browser/proxy termination errors and continues other owned cleanup (19focused checks); stale route-helper mocks and two display imports were also corrected. These scoped checks do not qualify newG1/G3/G4; exact final-source qualification follows the independent full-tool review. Earlier failures and original recordings remain external and unchanged.
 
+The owner now rejects held-Y reuse across Stop/reset, session/scene revision and input-health loss while preserving fresh-grip order. Rejoin retains the selected WAN profile, and collision/probe readers reject incomplete or inconsistent coverage. Root affected checks passed61owner/reset cases,123reader cases (one unavailable historical fixture skipped),4profile/expiry cases, plus73earlierrejoin and28real-bundle checks. Groups overlap and are not summed. [Behavior and evidence scope](docs/OWNER_RECOVERY_AND_READER_FIXES_20261029.md). Formal final-source qualification remains pending.
+
 ## Current follow-up
 
 Confirmed fixes address stale positive recovery ACKs, delayed authenticated Stop, clear-geometry Enable, IK completion-versus-poll timing, original input health handoffs and retained per-profile lifetimes. No additional executing smoother, command queue or motion-safety certificate was added. [Decisions](docs/OPUS_REVIEW_DECISIONS_20261029.md) explain the exact behavior and tradeoffs.

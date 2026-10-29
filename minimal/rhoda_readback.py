@@ -110,16 +110,34 @@ def interval_checks(samples,boundaries,events,expected_model=None,expected_confi
    if not good and len(failures)<64:failures.append(dict(revision=revision,group=a['group'],fence_ns=fence,authority=a))
  checks['every_original_interval_has_exact_boundary']=len(boundaries)==len(samples) and len(byrev)==len(samples)
  checks['all_original_boundaries_and_feedback250ms']=bool(valid and all(valid));checks['every_authorized_interval_original'+str(input_lifetime_ns//1_000_000)+'ms']=bool(fresh and all(fresh))
- collisions=[e for e in events if e.get('kind')=='minimal_collision_sample'];collision_by_revision={e['revision']:e for e in collisions};seen=set();bound=[]
- for r in samples:
-  if not r['flags']['owner_support_enabled'] or r['owner_cycle_index'] in seen:continue
-  seen.add(r['owner_cycle_index']);before=byrev.get(r['physics_revision']);e=None if before is None else collision_by_revision.get(before[0]);bound.append(e is not None and e['sample_ns']==before[1] and e['checked_ns']<=before[2] and type(e['result']['accepted']) is bool)
+ collisions=[e for e in events if e.get('kind')=='minimal_collision_sample'];collision_by_revision={e['revision']:e for e in collisions};seen=set()
  gates=[e.get('event',e) for e in events if e.get('event',e).get('kind')=='collision_gate']
+ supported=[r for r in samples if r['flags']['owner_support_enabled']]
+ seen={r['owner_cycle_index'] for r in supported}
  async_detail=None
  if gates:
   bound,async_detail=async_collision_checks(samples,byrev,gates,expected_model,expected_configuration)
- checks['periodic_collision_original_sample_binding']=bool(bound and all(bound))
+ else:
+  # No monitor gate can substantiate an asynchronous pursuit interval. Hold
+  # needs no clear coverage; an ordinary synchronous sample does.
+  monitor=any('monitor' in e or 'coverage' in e for e in collisions);bound=[];cycle_sample={}
+  for r in supported:
+   cycle=r['owner_cycle_index']
+   if cycle in cycle_sample:continue
+   before=byrev.get(r['physics_revision']);e=None if before is None else collision_by_revision.get(before[0])
+   cycle_sample[cycle]=(e,before)
+  for r in samples:
+   if not any(a['mode']=='pursuit' for a in r['authority']):continue
+   e,first=cycle_sample.get(r['owner_cycle_index'],(None,None));boundary=byrev.get(r['physics_revision'])
+   good=bool(not monitor and e is not None and first is not None and boundary is not None and
+    e.get('sample_ns')==first[1] and e.get('sample_ns')<=e.get('checked_ns',-1)<=first[2] and
+    e.get('result',{}).get('accepted') is True and e.get('result',{}).get('reason')=='clear' and e.get('result',{}).get('snapshot')=='measured' and
+    0<=boundary[2]+DT-e['sample_ns']<120_000_000)
+   bound.append(good)
+  async_detail=dict(policy='no_gate_originals',monitor_samples_present=monitor,ordinary_pursuit_intervals=len(bound),coverage_applicable=bool(bound),missing_monitor_gate_for_pursuit=bool(monitor and bound))
+ checks['periodic_collision_original_sample_binding']=False if not seen or any(x is False for x in bound) else None if any(x is None for x in bound) else True
  return checks,dict(boundaries=len(boundaries),collision_samples=len(collisions),supported_cycles=len(seen),freshness_failures=failures,async_collision=async_detail)
+
 
 def async_collision_checks(samples,boundaries,gates,expected_model=None,expected_configuration=None):
  table={r['physics_revision']:r for r in samples};byrev={};validated=[];ages=[];limits=set()
@@ -135,7 +153,20 @@ def async_collision_checks(samples,boundaries,gates,expected_model=None,expected
   if not any(a['mode']=='pursuit' for a in row['authority']):continue
   gate=byrev.get(row['physics_revision']);boundary=boundaries.get(row['physics_revision']);okay=False
   if gate is not None and boundary is not None:
-   monitor=gate['monitor'];coverage=gate['coverage'];checked=monitor.get('latest_checked');fence=boundary[2]
+   fence=boundary[2]
+   if gate.get('collision_recovery') is True:
+    # This only binds the recorded owner's held-Y deadline, not an independent
+    # proof of gesture admission, focus/tracking or full recovery qualification.
+    source=gate.get('recovery_y_source');fields=('earliest_ns','latest_ns','proof_expires_ns')
+    if type(source)is dict and all(type(source.get(k)) is int for k in fields):
+     deadline=min(source['earliest_ns']+200_000_000,source['proof_expires_ns'])
+     okay=bool(source['earliest_ns']<=source['latest_ns']<=gate['original_ns']<=fence and
+      gate['coverage_deadline_ns']==deadline and fence+DT<deadline and
+      type(source.get('clock_epoch'))is str and bool(source['clock_epoch']))
+    # A producer assertion plus time is not an independent Y-edge/grab join.
+    # Keep plausible recovery explicitly incomplete, never an ordinary Pass.
+    validated.append(None if okay else False);continue
+   monitor=gate['monitor'];coverage=gate['coverage'];checked=monitor.get('latest_checked')
    if checked is not None:
     snapshot=checked['snapshot'];original=table.get(snapshot['revision'])
     limit=monitor.get('max_coverage_age_ns',80_000_000);deadline=snapshot['sample_ns']+limit
@@ -144,15 +175,15 @@ def async_collision_checks(samples,boundaries,gates,expected_model=None,expected
       np.isfinite(original['qpos']).all() and hashlib.sha256(np.asarray(original['qpos'],dtype='<f8').tobytes()).hexdigest()==snapshot['qpos_sha256'] and
       original['physics_revision']<=boundary[0] and snapshot['sample_ns']<=checked['started_ns']<=checked['finished_ns']<=checked['received_ns']<=gate['original_ns']<=fence and
       identity.split(':')[0]==monitor['monitor_epoch'] and monitor['first_failure']is None and monitor['latched_reason']is None and
-      checked['result']['accepted']is True and checked['result']['snapshot']=='measured' and
-      coverage['hold']is False and coverage['sample_ns']==snapshot['sample_ns'] and coverage['revision']==snapshot['revision'] and
+      checked['result']['accepted']is True and checked['result'].get('reason')=='clear' and checked['result']['snapshot']=='measured' and
+      coverage['hold']is False and coverage.get('result')==checked['result'] and coverage['sample_ns']==snapshot['sample_ns'] and coverage['revision']==snapshot['revision'] and
       gate['coverage_deadline_ns']==coverage['coverage_deadline_ns']==checked['coverage_deadline_ns']==deadline and 0<=age<limit and
       (expected_model is None or monitor['model_identity']==expected_model) and
       (expected_configuration is None or monitor['configuration_identity']==expected_configuration))
   validated.append(okay)
  return validated,dict(policy='latest_measured_original_declared_age',coverage_age_ceiling_ns=120_000_000,
       declared_coverage_ages_ns=sorted(limits),historical_absent_declaration_ns=80_000_000,
-      native_blocks=len(gates),pursuit_intervals=len(validated),
+      native_blocks=len(gates),pursuit_intervals=len(validated),unjoined_recovery_intervals=sum(x is None for x in validated),
      max_original_horizon_age_ns=max(ages)if ages else None,collision_free_guarantee=False)
 
 def rest_observation(samples,begin_ns,indices,reference_indices=None):
@@ -279,6 +310,9 @@ def read(directory,candidate,course_path,browser_directory,*,historical=False,pr
  tc,details['timing']=timing_checks(samples,cycles,close,configuration(candidate).load()[0].raw);checks.update(tc);target,details['target_rejections']=target_observations(samples,events,expected,input_lifetime_ns=timing.input_ns);checks.update(target)
  collision,details['collision_response']=collision_response(samples,events,plant if probe else joint_context.get('plant'),expect=expect_collision,inter_arm=expect_inter_arm);checks.update(collision)
  checks['owned_close_rest_cleanup']=close.get('rest_at_close') is True and close.get('cleanup_errors')==[]
+ if probe:
+  records=close.get('minimal_records',close.get('qualification_records'))
+  checks['complete_original_owner_evidence_receipts']=bool(type(records)is dict and records.get('complete') is True and records.get('event_loss') is False and records.get('event_drops')==0 and close.get('evidence_incomplete') is False)
  descriptor=[s for s in inventory['stream_descriptors'].values() if s['metadata'].get('encoding')==('complete-body-physics-fixed-layout-wan-v1' if latency_profile_name!='local-v1' else 'complete-body-physics-fixed-layout-v1')];policy=bool(descriptor and all(s['metadata'].get('motion_policy')==configuration(candidate).motion_policy for s in descriptor));source_exact=bool(manifest['source_files_sha256']) and all(Path(p).is_file() and sha(p)==h for p,h in manifest['source_files_sha256'].items())
  guard_pinned=any(p.endswith('/minimal/rhoda_guard.py') for p in manifest['source_files_sha256']);target_pinned=any(p.endswith('/src/teleop_v2/target_rejection.py') for p in manifest['source_files_sha256'])
  if not historical:checks['current_source_binding']=source_exact;checks['current_Rhoda_guard_policy']=policy;checks['current_guard_and_target_sources_pinned']=guard_pinned and target_pinned

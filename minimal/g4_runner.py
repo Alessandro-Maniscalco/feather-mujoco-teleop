@@ -12,6 +12,15 @@ THREE_VENDOR=Path('/home/alessandro/teleop-rebuild-2026-10-16/teleop-v2/operator
 PLAYWRIGHT_DEFAULT=Path('/home/alessandro/teleop-rebuild-2026-10-16/teleop-v2/operator/preview/node_modules/playwright/index.mjs')
 CHROMIUM_DEFAULT=Path('/home/alessandro/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome')
 OWNER_WAIT_GRACE_S=g4.OWNER_WAIT_GRACE_S
+BROWSER_ASSET_ROUTES=frozenset(('/', '/app.mjs', '/rgb-view.mjs', '/rgb-packet.mjs', '/stereo-display.mjs',
+    '/worker-rgb-decoder.mjs', '/rgb-decode-worker.mjs', '/avc-packet.mjs', '/image-detail-capture.mjs',
+    '/control-wire.mjs', '/controller-mapping.mjs', '/control-client.mjs', '/control-http.mjs',
+    '/control-owner.mjs', '/xr-input.mjs', '/bounded-history.mjs', '/latency-profile.mjs',
+    '/vendor/three.module.js', '/vendor/three.core.js', '/client-build.mjs'))
+
+def verify_browser_asset_closure(assets):
+    pins.need(type(assets)is dict and set(assets)==BROWSER_ASSET_ROUTES,
+        'exact_20_asset_browser_module_closure_required')
 
 def write_new(path,value):
     with Path(path).open('x') as stream:
@@ -225,8 +234,7 @@ def prepare(*,candidate,minimal,cold_audit,output,owner_cpu,rolling=False,diagno
     browser_dependencies=complete_browser_dependency_binding(environment,minimal)
     vendor_root=vendor_root_binding(environment)
     assets,asset_identity=load_served_assets(candidate,vendor_root)
-    pins.need(len(assets)==19 and '/bounded-history.mjs' in assets,
-        'exact_19_asset_browser_module_closure_required')
+    verify_browser_asset_closure(assets)
     vendor_files=[dict(path=str((vendor_root/name).resolve(strict=True)),
         sha256=pins.digest((vendor_root/name).resolve(strict=True)))
         for name in ('three.module.js','three.core.js')]
