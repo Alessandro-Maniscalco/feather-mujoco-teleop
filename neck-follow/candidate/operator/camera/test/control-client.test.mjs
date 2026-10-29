@@ -12,13 +12,14 @@ const zero={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<1e-12,`${a} != ${b}`));
 
 class Harness {
-  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false){
+  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false,latencyProfile=null){
     this.child=spawn(process.env.TELEOP_PYTHON??root+'.venv/bin/python',['-B',fileURLToPath(new URL('./native-authority.py',import.meta.url)),...(requiresEnable?['--enable-workflow']:[]),...(bodyControls?['--body-controls']:[]),...(bodyControls==='direct'?['--direct-sticks']:[]),...(streaming?['--streaming']:[]),...(lifecycleFeedback?['--lifecycle-feedback']:[]),...(recoveryGrab?['--recovery-grab']:[])],{stdio:['pipe','pipe','inherit']});
     this.lines=createInterface({input:this.child.stdout})[Symbol.asyncIterator]();
     t.after(async()=>{this.client?.close();this.child.stdin.end();await new Promise(resolve=>this.child.once('exit',resolve));});
     this.row=await this.rpc({kind:'snapshot'});this.now=BigInt(this.row.now);this.actions=[];this.intents=[];
     this.proof=new ClockProof({epoch:this.row.bootstrap.robot_clock_epoch,localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'100000000000',driftPpm:0});
     if(heartbeat!==null)this.row.bootstrap.state_heartbeat_ns=heartbeat;
+    if(latencyProfile!==null)this.row.bootstrap.latency_profile=latencyProfile;
     if(numericalSamples){this.row.bootstrap.numerical_history_policy='acquired_grab_pose_samples_v2';
       this.row.bootstrap.intent_window_policy='original_browser_intent_window_v1';}
     if(streaming)this.row.bootstrap.input_authority_policy='acquired_input_frame_witness_v1';
@@ -44,7 +45,7 @@ class Harness {
     const outgoing=this.actions.splice(0),received=[];
     for(const p of outgoing){const row=await this.rpc({kind:'dispatch',bytes:Buffer.from(p.bytes).toString('base64')});
       if(row.ack){const bytes=new Uint8Array(Buffer.from(row.ack,'base64'));received.push({bytes,action:decodeAction(p.bytes),...row});
-        if(ack)this.client.receiveAck('simulator',bytes,this.now,this.proof);}}
+        if(ack){const accepted=this.client.receiveAck('simulator',bytes,this.now,this.proof);const action=decodeAction(p.bytes);if(accepted&&action.action_type==='y'&&action.payload.pressed)this.lastYLease=action.source_time_ns;}}}
     return received;
   }
   async step({ack=true,present=true,ns=17_000_000}={}){
@@ -995,8 +996,8 @@ test('direct sticks carry no-click torso bytes and independent neutral/expiry fe
  assert.equal(row.body.forward_m_s,0);assert.equal(row.body.lift_m_s,0);
 });
 
-async function recoveryFixture(t){
- const h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true);
+async function recoveryFixture(t,profile=null,heartbeat=null){
+ const h=await new Harness().start(t,heartbeat,null,true,false,false,false,false,true,false,true,profile);
  await h.step();h.input.y=true;await h.step();assert.equal(h.client.snapshot().enabled,true);
  h.input.y=false;await h.step();assert.ok(h.client.requestCalibrate(h.now));await h.dispatch();
  await h.rpc({kind:'collision_hold'});await h.step();
@@ -1019,6 +1020,41 @@ test('held-Y direct recovery acquires from collision Hold through exact owner AC
  assert.equal(h.client.snapshot().enabled,true);assert.equal(h.client.calibrated,true);
  assert.deepEqual(h.client.snapshot().granted,['left']);
 });
+for(const profile of ['local-v1','wan-mujoco-v1'])for(const age of [199_999_999n,200_000_000n])
+test(`${profile}: recovery grab ACK requires original Y lease younger than 200ms at ${age}ns`,async t=>{
+ const h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);assert.equal(decodeAck(row.bytes).reason,'recovery_grab_acknowledged');
+ assert.equal(typeof h.lastYLease,'bigint');const receipt=h.lastYLease+age;assert.ok(receipt>=h.now);h.now=receipt;
+ const accepted=h.client.receiveAck('simulator',row.bytes,h.now,h.proof);assert.equal(accepted,age<200_000_000n);
+ assert.equal(h.client.snapshot().enabled,accepted);assert.equal(h.client.calibrated,accepted);assert.deepEqual(h.client.snapshot().granted,accepted?['left']:[]);
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1'])
+test(`${profile}: same-edge renewed Y lease permits a fresh recovery ACK`,async t=>{
+ const h=await recoveryFixture(t,profile,'50000000'),old=h.lastYLease;const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);
+ await h.step({ns:100_000_000});assert.ok(h.lastYLease>old,'renewal must have its own acknowledged original source');
+ h.now=old+200_000_000n;assert.ok(h.now>=h.lastYLease);assert.ok(h.now-h.lastYLease<200_000_000n);
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),true);assert.deepEqual(h.client.snapshot().granted,['left']);
+});
+for(const profile of ['local-v1','wan-mujoco-v1'])for(const loss of ['release','grip','focus','stop','controller'])
+test(`${profile}: ${loss} fences pending recovery ACK`,async t=>{
+ const h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);
+ if(loss==='release'){h.input.y=false;await h.step();}
+ if(loss==='grip'){h.input.controllers.left.grip=false;await h.step();}
+ if(loss==='focus'){h.input.focus=false;await h.step();}
+ if(loss==='stop'){h.client.requestStop(h.now);}
+ if(loss==='controller'){
+  // Reordered callback: receipt predates the latest acquired controller pose.
+  const receipt=h.now+50_000_000n;await h.step({ack:false,ns:100_000_000});h.now=receipt;
+ }
+ const before=h.client.snapshot(),calibrated=h.client.calibrated;
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.enabled,before.enabled);assert.equal(h.client.calibrated,calibrated);
+ assert.deepEqual(after.granted,before.granted);assert.deepEqual(after.stamp,before.stamp);assert.deepEqual(after.grabGenerations,before.grabGenerations);
+});
+
 test('Y release fences a pending recovery grab ACK',async t=>{
  const h=await recoveryFixture(t);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
  const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);

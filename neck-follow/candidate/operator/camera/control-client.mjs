@@ -403,6 +403,18 @@ export class ControlClient {
     if(ack.action_type==='begin_grab'&&ack.accepted&&!sameRef(ack.reference,a.payload.presented_frame.reference)){
       this.counts.rejected++;return false;
     }
+    // A recovery ACK cannot change local authority unless its original held-Y
+    // and current acquired grip/controller are still intact at this receipt.
+    if(a.action_type==='begin_grab'&&ack.accepted&&ack.reason==='recovery_grab_acknowledged'){
+      const grip=this.#states.get('grip:'+ack.channel),controller=this.#poses[ack.channel];
+      if(p.recovery!==true||this.bootstrap.collision_recovery_policy!=='held_y_grab_simulation_v2'||this.#stop||
+        !this.#freshState('y','global',true,received,NS)||this.#states.get('y:global')?.edge_generation!==p.recoveryY?.edge_generation||
+        this.#states.get('y:global')?.edge_source_ns!==p.recoveryY?.edge_source_ns||!grip?.pressed||!controller||
+        received<controller.source||received-controller.source>=this.#latencyProfile.input||
+        a.payload.selection.grip_edge_generation!==grip.edge_generation||a.payload.selection.grip_edge_source_ns!==grip.edge_source_ns){
+        this.#pending.delete(ack.action_id);this.counts.rejected++;return false;
+      }
+    }
     this.#pending.delete(ack.action_id);
     for(const [kind,p] of this.#urgent)if(p.action.action_id===ack.action_id)this.#urgent.delete(kind);
     if(a.action_type==='b'&&a.payload.pressed){
@@ -455,15 +467,10 @@ export class ControlClient {
     if(desired&&a.payload.pressed===desired.pressed&&a.payload.edge_generation===desired.edge_generation&&a.payload.edge_source_ns===desired.edge_source_ns)
       this.#leases.set(key,{...a.payload,source:a.source_time_ns});
     if(a.action_type==='begin_grab'){
-      if(ack.reason==='recovery_grab_acknowledged'){
-        if(p.recovery!==true||this.bootstrap.collision_recovery_policy!=='held_y_grab_simulation_v2'||this.#stop||
-          !this.#freshState('y','global',true,received)||this.#states.get('y:global')?.edge_generation!==p.recoveryY?.edge_generation||
-          this.#states.get('y:global')?.edge_source_ns!==p.recoveryY?.edge_source_ns)return false;
-        this.#enabled=true;this.calibrated=true;
-      }
       const side=a.channel,grip=this.#states.get('grip:'+side),controller=this.#poses[side];
       if(!grip?.pressed||!controller||received<controller.source||received-controller.source>=this.#latencyProfile.input||
         a.payload.selection.grip_edge_generation!==grip.edge_generation||a.payload.selection.grip_edge_source_ns!==grip.edge_source_ns)return false;
+      if(ack.reason==='recovery_grab_acknowledged'){this.#enabled=true;this.calibrated=true;}
       // This grip edge has acquired. Pending feedback may pause authority,
       // but cannot make the same held edge eligible for another grab.
       this.#released[side]=false;
