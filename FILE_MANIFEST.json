@@ -14,12 +14,12 @@
       "sha256": "a6633c85e238e80259b5a2ede64f7eab8855545c2dec7acdbce490a3b8ece0a7"
     },
     "RELEASE.md": {
-      "bytes": 8858,
-      "sha256": "8ce88007cf9904c9f870c9d372fa7869d8cd4fbaed86f32526ef38e9a8918a57"
+      "bytes": 9289,
+      "sha256": "77a980a05b13a5280b1c12a7eafdbb8946f963d3b37f0ca53b92b76806258c00"
     },
     "REQUIREMENTS_and_SPECS.md": {
-      "bytes": 46647,
-      "sha256": "9dbd90e9268dd371c2b05c8ddb0fe6182c3d7eb45117bcfa825d194e7a4466e1"
+      "bytes": 47238,
+      "sha256": "54d68bab5ff133b4e1a823170202979c860580f414d25cd91c041e6c0a827e4a"
     },
     "STRUCTURE.md": {
       "bytes": 2067,
@@ -58,8 +58,12 @@
       "sha256": "81f7facf60bff2fcdc84ddeed04145863730acf1817b8be9768722887c1f9484"
     },
     "docs/LESSONS_LEARNED_20261028.md": {
-      "bytes": 9744,
-      "sha256": "9343e30ef621fe45da94184a4d82578fc211049a19952134ad69608d0ce2c449"
+      "bytes": 10750,
+      "sha256": "178aebac5f7baccba0187356e784a37bab7fbb6f91c70ce702d07721498e3ac6"
+    },
+    "docs/LOCAL_STREAM_MARGIN_AND_G4_CONTINUATION_20261029.md": {
+      "bytes": 3870,
+      "sha256": "45b0f832678a619a942084236078207cfe8b69763db34309860c4516940ded08"
     },
     "docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md": {
       "bytes": 13212,
@@ -1022,8 +1026,8 @@
       "sha256": "084849bb89bdd9cd0f6ec0ed7b3e77cd30fba90d6b1f692e317bfe5f9ad705c9"
     },
     "neck-follow/candidate/operator/camera/control-http.mjs": {
-      "bytes": 27277,
-      "sha256": "61d861c2f99163970110f0b73e52a935ec9fa766a7d19582f915307422b8c174"
+      "bytes": 27278,
+      "sha256": "cd7a1c0f56e7c003b59cbea244aba1bb8ad7eda18f8caafd9ef1667e3fa9f6a7"
     },
     "neck-follow/candidate/operator/camera/control-owner.mjs": {
       "bytes": 5414,
@@ -1050,8 +1054,8 @@
       "sha256": "1fdb81b7f886a87fad10f4211fe6d225014dde6f3e55c21ff649875ea6d43bdb"
     },
     "neck-follow/candidate/operator/camera/latency-profile.mjs": {
-      "bytes": 720,
-      "sha256": "10b2d6d01ae7a6bb1ba38b85c8accc8ac35f2e4597e735ca7e91906c2a0a73ea"
+      "bytes": 721,
+      "sha256": "528ed6291cf925e84ec51a9229fc15ebbeee756071e688868e56b3a3944413bb"
     },
     "neck-follow/candidate/operator/camera/rgb-decode-worker.mjs": {
       "bytes": 1229,
@@ -1086,8 +1090,8 @@
       "sha256": "c39c710614a403bb32112d0e49a2f75519f917104a116e9fd585e1a9c059816e"
     },
     "neck-follow/candidate/operator/camera/test/cloud-pending-body-budget.test.mjs": {
-      "bytes": 9341,
-      "sha256": "2df5180fce2f3f8fd4671133f067be13162843ff9bcd2e3b238f9ac3db6b2eb8"
+      "bytes": 9344,
+      "sha256": "60aa0b448f7c9949aa222a8510e0b0af42fb31c39d53d7f57f4d12496644f92e"
     },
     "neck-follow/candidate/operator/camera/test/cloud-transport.test.mjs": {
       "bytes": 3593,
@@ -1102,8 +1106,8 @@
       "sha256": "758d4f69107aa068aba06cffc36c3dbaf309df77ab1048de5677cedfa5ee5f45"
     },
     "neck-follow/candidate/operator/camera/test/control-client.test.mjs": {
-      "bytes": 115823,
-      "sha256": "caae7900d5b51dde617e65c3c75b963091cdf6f8d671156276c88f2cbafc58a7"
+      "bytes": 117668,
+      "sha256": "a4a9124485a0d1f7a303fb12cf68d6aab7b91c27c6b074951313cef630d972f4"
     },
     "neck-follow/candidate/operator/camera/test/control-http-capacity.test.mjs": {
       "bytes": 9617,
@@ -1122,20 +1126,20 @@
       "sha256": "94a2617b5927222ae61daff79680842daba048b8549a8b211eefc80e0247f277"
     },
     "neck-follow/candidate/operator/camera/test/control-ordinary-margin.test.mjs": {
-      "bytes": 8162,
-      "sha256": "303b98026a2e88fbb2b6376f4df37f1635938a5908b3dc80a1d7cd1aa379393b"
+      "bytes": 8177,
+      "sha256": "736ee7745bb53fccef3bab89d10083928851b00e713f109f215a71456399c7f4"
     },
     "neck-follow/candidate/operator/camera/test/control-owner.test.mjs": {
       "bytes": 8467,
       "sha256": "69c2707ea7a1a16398c5470f21494829498fb4e07bcbdc2cdd3ee20aa4a79350"
     },
     "neck-follow/candidate/operator/camera/test/control-stream-credit.test.mjs": {
-      "bytes": 7238,
-      "sha256": "dc83c29d928a1dc15a8e42be50d7c2a9faf37a55bb97223793385777c1b90b64"
+      "bytes": 7240,
+      "sha256": "b1cb17b60dc9abc0200e4739a4327ff29829b3441709aa9fc8230d1981fdd88b"
     },
     "neck-follow/candidate/operator/camera/test/control-stream.test.mjs": {
-      "bytes": 8434,
-      "sha256": "b5aa88b89a8965e4b289c85feacd83f09f767977b49cfb0b4e7d5f819d76f4b9"
+      "bytes": 8439,
+      "sha256": "bd563e9b4ca6ec6715c27220c58a57f8a98858a66b726e6267749aeda4fde881"
     },
     "neck-follow/candidate/operator/camera/test/control-wire.test.mjs": {
       "bytes": 4009,
@@ -1194,8 +1198,8 @@
       "sha256": "5f4184754f17136814a005dc24c2dda53cb29071f7b7d5983424421fa5953b10"
     },
     "neck-follow/candidate/operator/camera/test/latency-profile.test.mjs": {
-      "bytes": 2973,
-      "sha256": "f81230b94b036a793a57a387be0a2e5c0d9bca51331fd0fef1f7d4f8081e6abb"
+      "bytes": 3946,
+      "sha256": "2db629aa311cb5dfb6c384e853c3e1722ad7737148378107761dfb073bc7926d"
     },
     "neck-follow/candidate/operator/camera/test/lifecycle-ui.test.mjs": {
       "bytes": 8823,
@@ -1858,8 +1862,8 @@
       "sha256": "d67ec5e14a1d215c6099ed38f58d8b7e8f134e6d04a8525460c73050106d0fbc"
     },
     "neck-follow/candidate/src/teleop_v2/latency_profile.py": {
-      "bytes": 1028,
-      "sha256": "fc62c9fd56ebbb6bba4ae1c23f34610172a9bebd8bef5f42f8c70f1e4a109887"
+      "bytes": 1029,
+      "sha256": "2b6ba5d0459e69bb6fd1c0836b60c5b4fdd8de0a33920f2225bf5f8d3c9e6073"
     },
     "neck-follow/candidate/src/teleop_v2/lifetime.py": {
       "bytes": 15153,
@@ -2950,8 +2954,8 @@
       "sha256": "4114028b555aab57cfd24b11c8972c215ce4042f6b867a1d8c802c7377e6a2e3"
     },
     "neck-follow/candidate/tests/test_latency_profile.py": {
-      "bytes": 11194,
-      "sha256": "dee4f75756c6b8757e0af7437b89d2982a366430672df7a60d36712dae407e97"
+      "bytes": 11322,
+      "sha256": "dd2b38815f92e89ca51c7f6e5b72006ba974d8cc96fc0dbf3f772b062ff9b526"
     },
     "neck-follow/candidate/tests/test_latest_notice.py": {
       "bytes": 3608,

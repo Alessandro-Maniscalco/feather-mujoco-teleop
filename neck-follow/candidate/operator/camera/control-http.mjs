@@ -10,7 +10,7 @@ const base64=bytes=>btoa(String.fromCharCode(...bytes));
 const bytes=text=>Uint8Array.from(atob(text),x=>x.charCodeAt(0));
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Approved S13 ordinary receipt margin; never a motion lease or robot ACK.
-export const ORDINARY_CONTROL_TIMEOUT_MS=250;
+export const ORDINARY_CONTROL_TIMEOUT_MS=1000;
 // One ordered lane with finite original offers. Receipts never gate the next
 // submission. Temporary credit pressure waits before dequeue; expired or
 // invalid transport closes without retrying or redating original input.

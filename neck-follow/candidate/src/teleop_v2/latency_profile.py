@@ -17,7 +17,7 @@ class LatencyProfile:
     collision_ns: int = 120_000_000
     endpoint_fit_ns: int = 350_000_000
 
-_LOCAL = LatencyProfile('local-v1',200_000_000,500_000_000,250_000_000,250,150)
+_LOCAL = LatencyProfile('local-v1',200_000_000,500_000_000,250_000_000,1000,150)
 _WAN = LatencyProfile('wan-mujoco-v1',400_000_000,1_000_000_000,1_000_000_000,1000,2000,endpoint_fit_ns=500_000_000)
 _WAN2 = LatencyProfile('wan-mujoco-v2',500_000_000,1_000_000_000,1_000_000_000,1000,2000,endpoint_fit_ns=500_000_000)
 

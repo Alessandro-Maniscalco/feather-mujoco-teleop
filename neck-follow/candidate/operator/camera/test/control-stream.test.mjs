@@ -53,7 +53,7 @@ test('stalled ordinary receipts leave independent HTTP Stop and polling usable',
 test('eight unknown offers are bounded and ninth waits until the original receipt deadline',async()=>{
  const f=fixture();try{
   const ws=await f.open();for(let n=0;n<9;n++){f.http.sendAction(packet('body'));await flush();}
-  assert.equal(ws.sent.length,9);assert.equal(ws.closed,false);assert.equal(f.http.snapshot().pendingActions,1);await sleep(270);assert.equal(ws.closed,true);assert.ok(f.failures.length>=1);
+  assert.equal(ws.sent.length,9);assert.equal(ws.closed,false);assert.equal(f.http.snapshot().pendingActions,1);await sleep(1020);assert.equal(ws.closed,true);assert.ok(f.failures.length>=1);
   assert.equal(f.http.snapshot().delivered,0);assert.equal(f.http.sendAction(packet('body')),false);assert.equal(f.http.sendIntent(packet('intent')),false);
   assert.equal(f.http.history.filter(r=>r.kind==='delivery-failure').length,8);
   assert.equal(f.http.history.filter(r=>r.kind==='offer-receipt').length,0);assert.equal(f.posts.length,0);assert.equal(f.sockets.length,1);
@@ -64,7 +64,7 @@ test('eight unknown offers are bounded and ninth waits until the original receip
 for(const mode of ['buffer','order','shape','death'])test('stream '+mode+' failure preserves unknown exact originals and fences ordinary only',async()=>{
  const f=fixture();try{
   const ws=await f.open();f.http.sendAction(packet('body'));await flush();
-  if(mode==='buffer'){ws.bufferedAmount=65536;f.http.sendAction(packet('head'));await flush();assert.equal(ws.closed,false);await sleep(270);}
+  if(mode==='buffer'){ws.bufferedAmount=65536;f.http.sendAction(packet('head'));await flush();assert.equal(ws.closed,false);await sleep(1020);}
   if(mode==='order')f.receipt(ws,2,[true]);
   if(mode==='shape')f.receipt(ws,1,[1]);
   if(mode==='death')ws.onclose();
@@ -74,9 +74,9 @@ for(const mode of ['buffer','order','shape','death'])test('stream '+mode+' failu
  }finally{f.http.close();}
 });
 
-test('250ms unconfirmed receipt deadline closes and cannot extend original input authority',async()=>{
+test('1000ms unconfirmed receipt deadline closes and cannot extend original input authority',async()=>{
  const f=fixture();try{
-  const ws=await f.open();f.http.sendAction(packet('body'));await flush();await sleep(270);
+  const ws=await f.open();f.http.sendAction(packet('body'));await flush();await sleep(1020);
   assert.equal(ws.closed,true);assert.equal(f.http.snapshot().delivered,0);assert.equal(f.sockets.length,1);
   assert.ok(f.http.history.some(r=>r.kind==='delivery-failure'&&r.disposition==='unconfirmed_stream_delivery'));
  }finally{f.http.close();}
@@ -117,7 +117,7 @@ test('pending original bytes and socket bytes stay bounded independently of pack
    await flush();peak=Math.max(peak,f.http.snapshot().stream.pendingBytes);
    assert.ok(f.http.snapshot().stream.pendingBytes<=65536);
   }
-  assert.equal(ws.closed,false);assert.ok(f.http.snapshot().pendingActions<=32);assert.ok(f.http.snapshot().rejected>0);await sleep(270);
+  assert.equal(ws.closed,false);assert.ok(f.http.snapshot().pendingActions<=32);assert.ok(f.http.snapshot().rejected>0);await sleep(1020);
   assert.equal(ws.closed,true);assert.ok(peak>0);assert.ok(ws.sent.slice(1).every(x=>JSON.stringify(x).length<=32767));
   assert.equal(f.http.snapshot().stream.pendingOffers,0);assert.equal(f.http.snapshot().stream.pendingBytes,0);
  }finally{f.http.close();}

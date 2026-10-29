@@ -74,9 +74,9 @@ test('priority Stop passes during exact byte-credit wait and cannot make ordinar
  }finally{f.http.close();}
 });
 
-test('a genuine250ms receipt stall still fences once, retains unsent originals and never reconnects',async()=>{
+test('a genuine1000ms receipt stall still fences once, retains unsent originals and never reconnects',async()=>{
  const f=fixture();try{
-  const ws=await f.open();for(const row of captured.requests)await f.offer(row);await sleep(270);
+  const ws=await f.open();for(const row of captured.requests)await f.offer(row);await sleep(1020);
   assert.equal(ws.closed,true);assert.equal(f.http.snapshot().ordinaryTransport.failed,true);assert.equal(f.failures.length,1);
   assert.match(f.failures[0],/Unconfirmed control stream receipt/);assert.equal(f.http.snapshot().delivered,0);
   assert.equal(f.http.history.filter(r=>r.kind==='delivery-failure').length,5);assert.equal(f.http.snapshot().pendingActions,2);

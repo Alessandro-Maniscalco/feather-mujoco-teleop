@@ -11,7 +11,7 @@ from queue import Queue
 
 def test_explicit_profile_is_immutable_and_local_defaults_do_not_change():
  local=latency_profile();wan=latency_profile('wan-mujoco-v1');wan2=latency_profile('wan-mujoco-v2')
- assert (local.input_ns,local.video_ns,local.receipt_ms)==(200*MS,500*MS,250)
+ assert (local.input_ns,local.video_ns,local.operator_status_ns,local.receipt_ms,local.startup_ms,local.held_y_ns,local.feedback_ns,local.collision_ns)==(200*MS,500*MS,250*MS,1000,150,200*MS,250*MS,120*MS)
  assert (wan.input_ns,wan.video_ns,wan.receipt_ms,wan.startup_ms)==(400*MS,1000*MS,1000,2000)
  assert (wan.held_y_ns,wan.feedback_ns,wan.collision_ns)==(200*MS,250*MS,120*MS)
  assert (wan2.input_ns,wan2.video_ns,wan2.receipt_ms,wan2.startup_ms,wan2.held_y_ns,wan2.feedback_ns,wan2.collision_ns,wan2.endpoint_fit_ns)==(500*MS,1000*MS,1000,2000,200*MS,250*MS,120*MS,500*MS)

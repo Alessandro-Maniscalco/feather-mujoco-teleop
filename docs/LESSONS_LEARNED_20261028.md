@@ -14,6 +14,10 @@
 
 ## Testing and evidence
 
+- Exercise the actual callback, client and display contract with both controllers visible during collision Hold. An unrecognized hint aborted XR acquisition/rendering and hid short Stop presses; UI status errors must remain isolated from input, frame drawing and robot authority. Offline callback proof is distinct from optical wearer confirmation.
+- Join each transport boundary separately: owner acceptance, native ACK receive, gateway queue/write and browser raw ACK. A successful socket write does not prove browser receipt. Event-loop timers are nominal budgets; late receipts never renew original input. Preserve unknown delivery instead of weakening the reader.
+- Preflight the exact sealed reader/source pairing and strict regular-file constraints before long actuals. Hashes through a symlink and successful imports did not exercise the launcher guard. Test command-line restoration as well as its function: the actual restore exposed a journal argument collision after correct byte restoration.
+
 - Separate a usability revision from a repair. A16.4% slowdown result against15% can justify a prospective20% experimental WAN allowance under delegated authority, but never improved-motion claims or rewriting the old failure. Retain dip, eligibility and all unrelated gates; reassess retained originals instead of repeating unchanged motion.
 - Validate rejected attempts as carefully as delivered actions: original source≤local refusal≤containing observation, exact source clock/authority, a shared grip/release edge stream and matching original request/ACK. A future-source mutation exposed a reader gap that passing real runs did not reveal. Keep byte accounting independent of an unrelated motion verdict.
 

@@ -4,7 +4,7 @@ import {ControlHttp,confirmClock} from '../control-http.mjs';
 import {CapturedStereo,ClockProof} from '../rgb-view.mjs';
 
 test('explicit profiles preserve local defaults and reject incoherent startup',()=>{
- assert.equal(latencyProfile().input,200_000_000n);
+ assert.deepEqual([latencyProfile().input,latencyProfile().video,latencyProfile().status,latencyProfile().receiptMs,latencyProfile().priorityMs,latencyProfile().clockMs],[200_000_000n,500_000_000n,250_000_000n,1000,150,150]);
  assert.equal(latencyProfile('wan-mujoco-v1').input,400_000_000n);
  assert.equal(latencyProfile('wan-mujoco-v2').input,500_000_000n);
  assert.equal(latencyProfile('wan-mujoco-v2').clockIdleMs,50);
@@ -40,4 +40,13 @@ test('selected capture expiry never re-dates an original frame or extends proof'
  assert.equal(f.validUntilNs('1700000000',proof,1_000_000_000n),2_000_000_000n);
  assert.equal(f.usable('2000000000',proof,1_000_000_000n),false);
  assert.throws(()=>f.usable('1700000000',proof,2_000_000_000n));
+});
+
+test('local receipt-only stream drain offers no motion or action input',async()=>{
+ let ws;const http=new ControlHttp({sessionEpoch:'fixture',ordinaryLanes:1,ackReturnPolicy:'ordered-stream-receipts-v1',streamFactory:()=>ws={bufferedAmount:0,sent:[],send(value){this.sent.push(JSON.parse(value));},close(){}},fetcher:()=>new Promise(()=>{})});
+ try{
+  http.start();ws.onopen();ws.onmessage({data:'{"ready":true}'});await Promise.resolve();await Promise.resolve();
+  assert.equal(await http.requestReceipts(),true);assert.deepEqual(ws.sent.at(-1).packets,[]);assert.equal(http.snapshot().offered,0);
+  ws.onmessage({data:JSON.stringify({request_id:1,offered:[],feedback:null,acks:[]})});assert.equal(http.snapshot().delivered,0);assert.equal(http.snapshot().offered,0);
+ }finally{http.close();}
 });

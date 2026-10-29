@@ -22,7 +22,7 @@ function rig(){
   receipt(id,offered=[true]){ws.onmessage({data:JSON.stringify({request_id:id,offered})});},
   fetcher,close(){http.close();globalThis.setTimeout=saved.setTimeout;globalThis.clearTimeout=saved.clearTimeout;Object.defineProperty(globalThis,'performance',saved.performance);AbortSignal.timeout=saved.timeout;}};
 }
-test('ordinary250 budget does not reproduce original150 watchdog; action ACK is not an offer receipt',async()=>{
+test('ordinary1000 budget does not reproduce original150 watchdog; action ACK is not an offer receipt',async()=>{
  const f=rig();try{await f.open();f.http.sendAction(presentation);await flush();
   assert.equal(original.watchdog_elapsed_ns,184700000);assert.equal(original.ack8_elapsed_ns,208200000);assert.equal(original.offer8_receipt_observed,false);
   assert.equal(original.client_native_join.length,8);assert.ok(original.client_native_join.every(x=>x.native.ack.accepted&&x.native.ack.reason==='presentation_applied'));
@@ -33,51 +33,51 @@ test('ordinary250 budget does not reproduce original150 watchdog; action ACK is 
   await f.jump(208.2);assert.equal(f.http.snapshot().delivered,0);f.receipt(1);assert.equal(f.http.snapshot().delivered,1);
  }finally{f.close();}
 });
-for(const arrival of [249,249.999])test('genuine ordered receipt before250 remains exact: '+arrival,async()=>{
+for(const arrival of [999,999.999])test('genuine ordered receipt before1000 remains exact: '+arrival,async()=>{
  const f=rig();try{await f.open();f.http.sendAction(presentation);await flush();await f.jump(arrival);assert.equal(f.ws.closed,false);
   assert.deepEqual(f.ws.sent[1].packets,original.failure.packets);f.receipt(1);assert.equal(f.http.snapshot().delivered,1);assert.equal(f.failures.length,0);
-  await f.jump(300);assert.equal(f.failures.length,0);
+  await f.jump(1100);assert.equal(f.failures.length,0);
  }finally{f.close();}
 });
-test('at250 unknown delivery fences once, rejects late receipt and never automatically rearms',async()=>{
- const f=rig();try{await f.open();f.http.sendAction(presentation);await flush();await f.jump(250);
+test('at1000 unknown delivery fences once, rejects late receipt and never automatically rearms',async()=>{
+ const f=rig();try{await f.open();f.http.sendAction(presentation);await flush();await f.jump(1000);
   assert.equal(f.ws.closed,true);assert.equal(f.failures.length,1);assert.equal(f.http.snapshot().delivered,0);
   f.receipt(1);assert.equal(f.http.snapshot().delivered,0);assert.equal(f.http.sendAction(presentation),false);
   assert.equal(f.http.history.filter(x=>x.kind==='delivery-failure').length,1);
-  await f.jump(500);assert.equal(f.failures.length,1);assert.equal(f.ws.sent.length,2);
+  await f.jump(1500);assert.equal(f.failures.length,1);assert.equal(f.ws.sent.length,2);
   assert.equal(f.http.sendAction(stop,true),true);await flush();assert.equal(f.posts[0].path,'/priority');
   assert.equal(f.posts[0].signal.selectedTimeout,150);assert.equal(f.http.snapshot().ordinaryTransport.failed,true);
  }finally{f.close();}
 });
-test('ordinary250 receipt wait never gates newest input or changes its original bytes at200ms',async()=>{
+test('ordinary1000 receipt wait never gates newest input or changes its original bytes at200ms',async()=>{
  const f=rig();try{await f.open();f.http.sendAction(presentation);await flush();await f.jump(200);
   assert.equal(f.http.snapshot().delivered,0);assert.equal(f.http.sendAction(presentation),true);await flush();
   assert.equal(f.ws.sent.length,3);assert.deepEqual(f.ws.sent[2].packets,original.failure.packets);
   f.receipt(1);f.receipt(2);assert.equal(f.http.snapshot().delivered,2);
  }finally{f.close();}
 });
-test('ordinary250 preserves8-offer/byte/FIFO bounds and independent150 Stop',async()=>{
+test('ordinary1000 preserves8-offer/byte/FIFO bounds and independent150 Stop',async()=>{
  const f=rig();try{await f.open();for(let n=0;n<9;n++){assert.equal(f.http.sendAction(presentation),true);await flush();}
   assert.equal(f.http.snapshot().stream.pendingOffers,8);assert.equal(f.http.snapshot().pendingActions,1);assert.ok(f.http.snapshot().stream.pendingBytes<=65536);
   await f.jump(200);assert.equal(f.ws.closed,false);f.http.sendAction(stop,true);await flush();
   assert.equal(f.posts[0].signal.selectedTimeout,150);assert.equal(f.http.snapshot().delivered,1);
-  await f.jump(250);assert.equal(f.failures.length,1);assert.equal(f.http.history.filter(x=>x.kind==='delivery-failure').length,8);
+  await f.jump(1000);assert.equal(f.failures.length,1);assert.equal(f.http.history.filter(x=>x.kind==='delivery-failure').length,8);
   assert.equal(f.http.snapshot().pendingActions,1);assert.equal(f.http.snapshot().stream.pendingOffers,0);
  }finally{f.close();}
 });
-test('ordinary credit wait selects250 without removing the original unsent action',async()=>{
+test('ordinary credit wait selects1000 without removing the original unsent action',async()=>{
  const f=rig();try{await f.open();f.ws.bufferedAmount=65536;f.http.sendAction(presentation);await flush();
   assert.equal(f.ws.sent.length,1);assert.equal(f.http.snapshot().pendingActions,1);
-  assert.ok([...f.timers.values()].some(x=>x.ms===250));await f.jump(249);assert.equal(f.ws.closed,false);
-  await f.jump(250);assert.equal(f.ws.closed,true);assert.equal(f.http.snapshot().pendingActions,1);assert.equal(f.http.snapshot().delivered,0);
+  assert.ok([...f.timers.values()].some(x=>x.ms===1000));await f.jump(999);assert.equal(f.ws.closed,false);
+  await f.jump(1000);assert.equal(f.ws.closed,true);assert.equal(f.http.snapshot().pendingActions,1);assert.equal(f.http.snapshot().delivered,0);
  }finally{f.close();}
 });
-test('HTTP ordinary POST/poll select250 while priority and clock confirmation remain150',async()=>{
+test('HTTP ordinary POST/poll select1000 while priority and clock confirmation remain150',async()=>{
  const f=rig();let h;try{
   h=new ControlHttp({ordinaryLanes:1,sessionEpoch:'exact-current-session',fetcher:f.fetcher});h.start();await flush();
   h.sendAction(presentation);h.sendAction(stop,true);await flush();
   const selected=(path,method)=>f.signals.find(x=>x.path===path&&x.method===method)?.ms;
-  assert.equal(selected('/control','GET'),250);assert.equal(selected('/control','POST'),250);assert.equal(selected('/priority','POST'),150);
+  assert.equal(selected('/control','GET'),1000);assert.equal(selected('/control','POST'),1000);assert.equal(selected('/priority','POST'),150);
   await confirmClock({nonce:'original-nonce'},1n,'original-clock',()=>2n,{fetcher:f.fetcher,sessionEpoch:'exact-current-session'});
   assert.equal(selected('/clock-confirm','POST'),150);
  }finally{h?.close();f.close();}

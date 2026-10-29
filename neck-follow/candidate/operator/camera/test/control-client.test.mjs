@@ -1453,3 +1453,23 @@ test(`wan-mujoco-v2: ordinary tracking ACK expires at ${age}ns`,async t=>{
  h.now=row.action.source_time_ns+age;
  assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),age<500_000_000n);
 });
+
+test('local 1000ms ordinary wait: late Enable ACK cannot renew expired input authority',async t=>{
+ const h=await new Harness().start(t,null,null,true);await h.step();h.input.y=true;
+ const rows=await h.step({ack:false}),enabled=rows.find(r=>decodeAck(r.bytes).reason==='enable_acknowledged');assert.ok(enabled);
+ h.row=await h.rpc({kind:'advance',ns:201_000_000});h.now=BigInt(h.row.now);
+ h.client.receiveAck('simulator',enabled.bytes,h.now,h.proof);
+ assert.equal(h.client.calibrated,false);assert.equal(h.client.selectionReady('left',h.now),false);assert.equal(h.client.authority('left',h.now),null);assert.equal(h.client.goal('left',h.now),null);assert.deepEqual(h.client.snapshot().granted,[]);
+});
+test('local 1000ms ordinary wait: Enable ACK at 500ms remains expired',async t=>{
+ const h=await new Harness().start(t,null,null,true);await h.step();h.input.y=true;
+ const rows=await h.step({ack:false}),enabled=rows.find(r=>decodeAck(r.bytes).reason==='enable_acknowledged');assert.ok(enabled);
+ h.row=await h.rpc({kind:'advance',ns:500_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveAck('simulator',enabled.bytes,h.now,h.proof),false);assert.equal(h.client.snapshot().enabled,false);assert.equal(h.client.authority('left',h.now),null);
+});
+test('local 1000ms ordinary wait: tracking ACK after 200ms cannot refresh original input',async t=>{
+ const h=await new Harness().start(t,null,null,true);const rows=await h.step({ack:false});
+ const tracking=rows.find(r=>r.action.action_type==='tracking'&&r.action.channel==='left');assert.ok(tracking);
+ h.row=await h.rpc({kind:'advance',ns:201_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveAck('simulator',tracking.bytes,h.now,h.proof),false);assert.equal(h.client.selectionReady('left',h.now),false);assert.equal(h.client.authority('left',h.now),null);
+});
