@@ -464,15 +464,17 @@ try {
   // Stop new source acquisitions before archiving the final ACK receipts.
   await page.evaluate(() => { qualification.stopped = true; clearTimeout(qualification.timer); qualification.closeRequestBases?.(); qualification.closeRenderStages?.(); });
   await observe();
-  const drainEnd = performance.now() + 1000;
+  const drainMs = 3000;
+  const drainEnd = performance.now() + drainMs;
   let drained = false;
   do {
     const row = await observe();
     if (terminalEvidenceDrained(row.http_transport, actionEvidence)) { drained = true; break; }
+    if (performance.now() >= drainEnd) break;
     await page.evaluate(() => teleopCamera.http.requestReceipts());
-    await sleep(100);
+    await sleep(Math.min(100, Math.max(0, drainEnd - performance.now())));
   } while (performance.now() < drainEnd);
-  if (!drained) throw Error('terminal_receipts_not_drained_within_1000ms');
+  if (!drained) throw Error(`terminal_receipts_not_drained_within_${drainMs}ms`);
   await mark('end');
   const final = await observe(true);
   const grabs = Object.fromEntries(['left', 'right'].map(side => [side, grabAck(side).length]));

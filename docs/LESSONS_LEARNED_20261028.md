@@ -54,3 +54,10 @@
 - Persist the statistics needed by an acceptance gate. Evicted per-cycle work values made the combined p99 unrecoverable; local percentiles cannot be averaged. A future recorder can retain bounded mergeable timing evidence, but this release makes no combined percentile claim.
 - Preflight the actual private snapshot’s complete owner manifest, including transitive documents. Preparation and an owner-start receipt did not establish readiness; the omitted requirements file caused a zero-motion setup failure.
 - Use the pinned interpreter and fail-fast orchestration. Distinguish local pending retirement from original ACK delivery, setup errors from plant faults, and microbenchmark savings from whole-cycle improvements. Preserve failures instead of rerunning until green.
+
+## Collision-Hold follow-up
+
+- Exercise the actual producer, display and XR callback together. A valid recovery hint missing from a display allowlist could abort both input and drawing before a unit-isolated display test noticed it. Presentation failures must not block original Stop acquisition; failed presentation evidence must remain invalid.
+- Separate native acceptance, operator receipt and raw browser ACK proof. Socket-write success does not establish delivery; a later receipt never renews original motion input. Size qualification collection separately from transport patience, and preserve unknown delivery.
+- Validate the full manifest builder and relative imports in the actual isolated layout. A sealed canonical candidate did not supply the overlay-relative camera path; preserve that zero-motion setup failure and test the exact reference before retrying. Compare relocation-sensitive identities from their original fields rather than ignoring changed hashes.
+- Give maximum-effort external review enough bounded time to finish, and resume useful context instead of repeatedly creating hash-only sessions. Record tool access, findings and terminal results separately. A timeout or written interim finding is not completed approval.

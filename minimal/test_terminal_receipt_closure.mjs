@@ -23,10 +23,10 @@ function fixture({deliver=true,retire=true,valid=true,throwRequest=false}={}){
  return {page,observe,wait,get:()=>({now,pending,accepted,rejected,requests,inflight,received,sentInputs})};
 }
 function clean(){delete globalThis.qualification;delete globalThis.teleopCamera;}
-test('expired or retired pending0 does not stop before original delayed receipt',async()=>{const f=fixture();try{const r=await drain(f.page,f.observe,f.wait);assert.equal(r.initialPending,1);assert.equal(r.last.state.pending,0);assert.equal(r.settled,true);assert.equal(r.confirmedReceiptRequest,true);assert.deepEqual(f.get().received,['original-ack-id']);assert.equal(f.get().sentInputs,1);assert.ok(f.get().now>=125);}finally{clean();}});
-test('pending0 and completed empty response with withheld ACK stays incomplete',async()=>{const f=fixture({deliver:false});try{const r=await drain(f.page,f.observe,f.wait);assert.equal(r.last.state.pending,0);assert.equal(r.confirmedReceiptRequest,true);assert.equal(r.settled,false);assert.equal(r.attempts,5);assert.deepEqual(f.get().received,[]);assert.equal(f.get().sentInputs,1);}finally{clean();}});
-test('invalid receipt response cannot confirm completion',async()=>{const f=fixture({valid:false});try{const r=await drain(f.page,f.observe,f.wait);assert.equal(r.confirmedReceiptRequest,false);assert.equal(r.attempts,5);assert.equal(f.get().sentInputs,1);}finally{clean();}});
-test('thrown request is reported and no ACK fabricated',async()=>{const f=fixture({throwRequest:true});try{const r=await drain(f.page,f.observe,f.wait);assert.match(r.error,/request failed/);assert.equal(r.settled,false);assert.deepEqual(f.get().received,[]);}finally{clean();}});
+test('expired or retired pending0 does not stop before original delayed receipt',async()=>{const f=fixture();try{const r=await drain(f.page,f.observe,f.wait,{now:()=>f.get().now});assert.equal(r.initialPending,1);assert.equal(r.last.state.pending,0);assert.equal(r.settled,true);assert.equal(r.confirmedReceiptRequest,true);assert.deepEqual(f.get().received,['original-ack-id']);assert.equal(f.get().sentInputs,1);assert.ok(f.get().now>=125);}finally{clean();}});
+test('pending0 and completed empty response with withheld ACK stays incomplete',async()=>{const f=fixture({deliver:false});try{const r=await drain(f.page,f.observe,f.wait,{now:()=>f.get().now});assert.equal(r.last.state.pending,0);assert.equal(r.confirmedReceiptRequest,true);assert.equal(r.settled,false);assert.equal(r.attempts,40);assert.deepEqual(f.get().received,[]);assert.equal(f.get().sentInputs,1);}finally{clean();}});
+test('invalid receipt response cannot confirm completion',async()=>{const f=fixture({valid:false});try{const r=await drain(f.page,f.observe,f.wait,{now:()=>f.get().now});assert.equal(r.confirmedReceiptRequest,false);assert.equal(r.attempts,40);assert.equal(f.get().sentInputs,1);}finally{clean();}});
+test('thrown request is reported and no ACK fabricated',async()=>{const f=fixture({throwRequest:true});try{const r=await drain(f.page,f.observe,f.wait,{now:()=>f.get().now});assert.match(r.error,/request failed/);assert.equal(r.settled,false);assert.deepEqual(f.get().received,[]);}finally{clean();}});
 test('missing transport baseline cannot be called complete',async()=>{const timer=setTimeout(()=>{},10000);globalThis.qualification={timer};globalThis.teleopCamera={http:{}};try{const r=await drain({evaluate:async f=>f()},async()=>({state:{pending:0},http_transport:{}}),async()=>{});assert.match(r.error,/baseline unavailable/);assert.equal(r.confirmedReceiptRequest,false);assert.equal(r.settled,false);}finally{clean();}});
 
 test('WAN passive drain waits for initial backlog, then proves a new empty receipt',async()=>{
@@ -34,6 +34,6 @@ test('WAN passive drain waits for initial backlog, then proves a new empty recei
  const wait=async ms=>{elapsed+=ms;await f.wait(ms);};
  const original=globalThis.teleopCamera.http.requestReceipts;
  globalThis.teleopCamera.http.requestReceipts=async()=>elapsed<600?false:original();
- try{const r=await drain(f.page,f.observe,wait,{maxAttempts:24,finalWaitMs:1000});assert.equal(r.settled,true);assert.equal(r.confirmedReceiptRequest,true);assert.ok(elapsed>=725);assert.equal(f.get().sentInputs,1);}
+ try{const r=await drain(f.page,f.observe,wait,{now:()=>f.get().now});assert.equal(r.settled,true);assert.equal(r.confirmedReceiptRequest,true);assert.ok(elapsed>=725);assert.equal(f.get().sentInputs,1);}
  finally{clean();}
 });

@@ -10,16 +10,16 @@
       "sha256": "7cdd17a72020af7e4b5f61171af30ae15bc8a431319eb618a02e8a709ec59b1d"
     },
     "README.md": {
-      "bytes": 5479,
-      "sha256": "a6633c85e238e80259b5a2ede64f7eab8855545c2dec7acdbce490a3b8ece0a7"
+      "bytes": 5590,
+      "sha256": "d8e6b79c9c2addf1450e73ecaaddb2e70bc94bdbff4b79b353c896769d5dbbfc"
     },
     "RELEASE.md": {
-      "bytes": 9289,
-      "sha256": "77a980a05b13a5280b1c12a7eafdbb8946f963d3b37f0ca53b92b76806258c00"
+      "bytes": 5317,
+      "sha256": "74c7d43e04dcea511a405d16690cd2b4e7789f86f5ecb070b510e4e4d0affb4b"
     },
     "REQUIREMENTS_and_SPECS.md": {
-      "bytes": 47238,
-      "sha256": "54d68bab5ff133b4e1a823170202979c860580f414d25cd91c041e6c0a827e4a"
+      "bytes": 47912,
+      "sha256": "c6b36a043ed0c35ea1af3a9a89d0da0efe7c287c8993b6107579faef6a038a91"
     },
     "STRUCTURE.md": {
       "bytes": 2067,
@@ -57,13 +57,17 @@
       "bytes": 2190,
       "sha256": "81f7facf60bff2fcdc84ddeed04145863730acf1817b8be9768722887c1f9484"
     },
+    "docs/HOW_IT_WORKS.md": {
+      "bytes": 8747,
+      "sha256": "0905ba283316e4792ea920a60311d418c03305c808af6666aceb598905f60a72"
+    },
     "docs/LESSONS_LEARNED_20261028.md": {
-      "bytes": 10750,
-      "sha256": "178aebac5f7baccba0187356e784a37bab7fbb6f91c70ce702d07721498e3ac6"
+      "bytes": 12000,
+      "sha256": "5186346f64b7e4819385eaf9fc01a0bf6b66b1dff5dfeaad498a6e31716d106c"
     },
     "docs/LOCAL_STREAM_MARGIN_AND_G4_CONTINUATION_20261029.md": {
-      "bytes": 3870,
-      "sha256": "45b0f832678a619a942084236078207cfe8b69763db34309860c4516940ded08"
+      "bytes": 4430,
+      "sha256": "2ce970a6d3dd3c9da7c0b0095254fbc6094da716b7ccf6418e25086aacacf02a"
     },
     "docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md": {
       "bytes": 13212,
@@ -84,6 +88,10 @@
     "docs/PORTABLE_LAUNCH_DECISION_20261028.md": {
       "bytes": 2274,
       "sha256": "87623c7ee865c3b214ce6b0e2af718c9a362c5144819805f9195b1f774450f05"
+    },
+    "docs/QUALIFICATION_EVIDENCE_SCOPE_20261029.md": {
+      "bytes": 2464,
+      "sha256": "2f13608e16828da7d000a8bbb77aef16a65a3a576c0490ed76c80e00beac1ccd"
     },
     "docs/RECENT_DIAGNOSTIC_HISTORY_20261029.md": {
       "bytes": 1325,
@@ -226,8 +234,8 @@
       "sha256": "3f41ec9c570044761a21eb715d72d5d39b28e471438a6524196d997c06454604"
     },
     "minimal/g4_browser.mjs": {
-      "bytes": 35060,
-      "sha256": "f6d08a71bcc7c4fc3acef581b9b0eeaadc44cdfa701ae30e10252d28f1bebebb"
+      "bytes": 35192,
+      "sha256": "aab5ef8ad34a1181930e1f52ce6ee30a6ec4c3bb334cb0bd050476c317a32de6"
     },
     "minimal/g4_browser_support.mjs": {
       "bytes": 23316,
@@ -318,8 +326,8 @@
       "sha256": "8d179fb1d58a7ac8937dd148d94310633f0734632df76cc2ed6740dc1d143b2a"
     },
     "minimal/qualification_browser.mjs": {
-      "bytes": 19651,
-      "sha256": "67bee182beebcf0b9cc6503a303891b1f66df105b485f075e465848713f52533"
+      "bytes": 19451,
+      "sha256": "e78887f8d8bf47228fa8962920f95a05a918cb99e811cc315a616bc07a686d04"
     },
     "minimal/qualification_course.py": {
       "bytes": 5706,
@@ -446,8 +454,8 @@
       "sha256": "26240f5bddabd3771b10e749d3b701bf6c38607f6dc8e0ce3ea9c22093a719e0"
     },
     "minimal/test_browser_course_setup.py": {
-      "bytes": 2457,
-      "sha256": "81dc0b37bf2e9ddaef40c5b6c519916844682eac905729fdec029df4530170ad"
+      "bytes": 2796,
+      "sha256": "fb86ec2b9515e1fc705c6619fddc40c0d4b5b13cbd13a34aebbec9dbb843f293"
     },
     "minimal/test_browser_rejoin.py": {
       "bytes": 8266,
@@ -673,6 +681,10 @@
       "bytes": 2132,
       "sha256": "d36577ef8a0c3b51fa74d2b85e15fa11f625762242fdb6448b7bdf0429517e23"
     },
+    "minimal/test_g4_terminal_drain.mjs": {
+      "bytes": 6171,
+      "sha256": "4723f40aaefef1dfd7966c28d20359abca83e89cde455d7add55e05efeb6f02d"
+    },
     "minimal/test_g4_timing_scope.py": {
       "bytes": 5892,
       "sha256": "66e7584ab319f1f4b862c71ddeb66f08969a7d1775c51cadc7cbbdc878d01c66"
@@ -806,8 +818,8 @@
       "sha256": "4c259134c10759ec3098d51a967f4852680cf566a3559e0e7ac5fee72b4e3fb7"
     },
     "minimal/test_qualification_terminal_drain.mjs": {
-      "bytes": 7174,
-      "sha256": "0217c8cc0a55b8aba057289522f5b00f5b3c65fc84ce6f615fdcdcab3b75b683"
+      "bytes": 6621,
+      "sha256": "030d8d41990e62a3712336f09a735bb0db348fba62f85ac5c12811d4dc47b3eb"
     },
     "minimal/test_quest_health.py": {
       "bytes": 1530,
@@ -958,8 +970,8 @@
       "sha256": "a9d1b85af1b467061a9d581a884bfdf7c87711311cdef34fe8f7a65c17282a15"
     },
     "minimal/test_terminal_receipt_closure.mjs": {
-      "bytes": 4265,
-      "sha256": "7036dcf9d66e3d180ce940ae3bca6547c1c4695fd25708a49e2e627f542bfccc"
+      "bytes": 4343,
+      "sha256": "788e4dec480288c46c24726d5ea7acb9e24ade8f80692a4503d6bf74a80deca7"
     },
     "minimal/test_timing_path.py": {
       "bytes": 2202,
@@ -1234,8 +1246,8 @@
       "sha256": "7b272510788afb9608d1b0d6079d67eb6d8cbf3fed16388bea29fe4833688f25"
     },
     "neck-follow/candidate/operator/camera/test/stream-ack-return.test.mjs": {
-      "bytes": 11354,
-      "sha256": "f7d3166a10867f21d95b3a793bdce1dfb410634fb945d9173b7ba0dae90465ce"
+      "bytes": 11355,
+      "sha256": "be80c0d4e929ace61070a0318a7f2eed2a3c0c9b0f6d2d075487dc7e2d1f3702"
     },
     "neck-follow/candidate/operator/camera/test/worker-rgb-decoder.test.mjs": {
       "bytes": 4019,
@@ -3762,8 +3774,8 @@
       "sha256": "bcfacf4a07bd9c44cfe7c0f126da2141ab8c1bcceffb4edb1586067d620e1ff6"
     },
     "run-current-tests.sh": {
-      "bytes": 3734,
-      "sha256": "8c61a26abbb9cc80aa2f02d6ab366c03561115c31bbec0a4e9ffd5d9e25c931c"
+      "bytes": 3787,
+      "sha256": "77e484f33a8b80b026759a9612aca0146fec7e12d365d1632bd4d9fff5160b33"
     },
     "test_bootstrap_decisions.py": {
       "bytes": 1609,

@@ -12,6 +12,10 @@ These are event-loop timeout budgets, **not hard real-time browser completion gu
 
 Before integration require the minimal Python/JS profile diff, affected transport/client/native tests for late/stale ACKs, expiry, Stop, receipt-only drain and bounded queues, plus a short source-bound simulation. Old250ms results and the failed G4 remain immutable. This is a margin qualification; it does not identify or repair the original scheduling stall.
 
+## Qualification receipt collection
+
+Prospectively permit a finite3000ms terminal receipt-only drain after input stops in the new local qualification and G4 continuation. The old local250ms and G4 1000ms collection loops can cut off evidence while a1000ms ordinary wait is unresolved. Derive and pin the qualification-only helper/call change; never alter production input, health or lease time. Collect exact original ACKs only, keep queues bounded, and retain Incomplete on exhaustion or missing delivery. Test delayed and missing receipts, identity/order and zero emitted input; this does not regrade the old missing ACK.
+
 ## Conditional segmented continuation
 
 The135 passing windows cover original source[0,4050)s; the failed tail is excluded. A105-window/3150s suffix may be selected **only after** independent checkpoint/chunk, original ACK/event, resource and external-dependency proof, and a reviewed proof that the only executing delta is the more permissive ordinary timeout. Changes to other active behavior require a new applicability decision. Earlier successful traffic must retain its original identities, loss results and source timestamps; missing evidence is not credited.
@@ -20,4 +24,4 @@ Preserve240windows/7200moving seconds,100 planned acquisitions per arm and50 tra
 
 This extends the earlier storage-only segmented selection prospectively to this source-bound stream interruption. It **weakens the unsegmented timing-evidence guarantee**: use each prefix window's recorded maxima/local percentiles, complete suffix-cycle p99≤50ms and100ms work/start maxima. Do not claim a combined exact p99, uninterrupted two-hour operation or uninterrupted memory/leak result. Audit each segment's original resource coverage and caps separately; never fabricate cross-gap samples. Do not silently regrade the old failure.
 
-[Original ACK investigation](../qualification/evidence/opus-full-access-20261029/g4-ack-investigation-159/REPORT.md), [prefix review](../qualification/evidence/opus-full-access-20261029/g4-prefix-reuse-review-159/REPORT.md). Implementation, prefix admission and remaining qualification are pending.
+Detailed original ACK investigation, source seals, failed runs and prefix/suffix reviews remain in the private `opus-full-access-20261029` qualification archive. See [current release evidence](../RELEASE.md) for admission and limits.

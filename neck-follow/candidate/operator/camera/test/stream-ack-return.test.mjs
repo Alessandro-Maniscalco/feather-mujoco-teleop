@@ -101,7 +101,7 @@ test('HTTP poll cannot race selected ACK consumer and feedback poll remains inde
 });
 
 test('timeout and retirement never admit late ACKs; independent priority Stop remains usable',async()=>{
- const f=fixture();try{await f.open();await f.offer();await sleep(275);assert.equal(f.ws.closed,true);f.receipt();assert.equal(f.received.length,0);
+ const f=fixture();try{await f.open();await f.offer();await sleep(1025);assert.equal(f.ws.closed,true);f.receipt();assert.equal(f.received.length,0);
  assert.equal(f.http.sendAction(Uint8Array.from([1]),true),true);await flush();assert.deepEqual(f.posts,['/priority']);assert.equal(f.http.snapshot().delivered,1);
  }finally{f.http.close();}
  const g=fixture();await g.open();await g.offer();g.http.close();g.receipt();assert.equal(g.received.length,0);

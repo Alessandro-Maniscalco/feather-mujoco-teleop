@@ -4,6 +4,8 @@
 
 This export is prepared for a **private GitHub source-only handoff**. It contains simulation source, browser code, profiles and development tests. Robot model/collision assets, generated binaries, private recordings and historical fixtures stay external. The SO101 hardware owner is not included. The simulation starts disabled; sampled modeled collisions and local Hold do not guarantee collision-free motion or braking. Historical qualifications remain bound to their original artifacts. Software Stop depends on owner scheduling and is not a hardware emergency stop.
 
+[How it works](docs/HOW_IT_WORKS.md) explains the controls, local authority, collision monitoring and timing.
+
 [Release verification](RELEASE.md) records the tested implementation, measured local course and remaining operational scope.
 
 ## Start without robot assets
