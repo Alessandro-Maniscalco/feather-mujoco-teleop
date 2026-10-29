@@ -21,3 +21,51 @@ def test_wan_fraction_boundary_does_not_exempt_long_dips_or_missing_eligibility(
  intervals,course=fixture(n,bad)
  result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v1'))
  assert all(result['checks'].values()) is accepted
+
+@pytest.mark.parametrize('profile,limit',[
+ ('local-v1',.03),('wan-mujoco-v1',.15),('wan-mujoco-v2',.20)])
+def test_each_explicit_profile_selects_its_own_fraction(profile,limit):
+ assert continuity_fraction_for(profile)==limit
+
+
+def test_wan_v2_twenty_percent_boundary_is_inclusive_but_one_ns_more_fails():
+ intervals,course=fixture(20,{2,7,12,17})
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert result['eligible_ns']==2_000_000_000
+ assert result['below20pct_ns']==400_000_000
+ assert result['checks']['low_speed_fraction_at_most20pct']
+ assert all(result['checks'].values())
+ intervals[2]['wall_ns']+=1
+ intervals[0]['wall_ns']-=1
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert result['eligible_ns']==2_000_000_000
+ assert result['below20pct_ns']==400_000_001
+ assert not result['checks']['low_speed_fraction_at_most20pct']
+ for profile in ('local-v1','wan-mujoco-v1'):
+  result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for(profile))
+  assert not all(result['checks'].values())
+
+
+def test_wan_v2_long_dip_limit_is_inclusive_and_independent_of_fraction():
+ intervals,course=fixture(20,{2,3,4})
+ intervals[4]['wall_ns']=50_000_000
+ intervals[0]['wall_ns']=150_000_000
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert result['longest_below20pct_ns']==250_000_000
+ assert all(result['checks'].values())
+ intervals[4]['wall_ns']+=1
+ intervals[0]['wall_ns']-=1
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert result['checks']['low_speed_fraction_at_most20pct']
+ assert not result['checks']['low_speed_maximum250ms']
+
+
+def test_wan_v2_requires_two_seconds_of_eligible_original_time():
+ intervals,course=fixture(20,set())
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert all(result['checks'].values())
+ intervals[0]['wall_ns']-=1
+ result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for('wan-mujoco-v2'))
+ assert result['eligible_ns']==1_999_999_999
+ assert not result['checks']['eligible_at_least2s']
+ assert result['checks']['low_speed_fraction_at_most20pct']

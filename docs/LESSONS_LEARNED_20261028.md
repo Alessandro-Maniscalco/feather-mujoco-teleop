@@ -14,6 +14,9 @@
 
 ## Testing and evidence
 
+- Separate a usability revision from a repair. A16.4% slowdown result against15% can justify a prospective20% experimental WAN allowance under delegated authority, but never improved-motion claims or rewriting the old failure. Retain dip, eligibility and all unrelated gates; reassess retained originals instead of repeating unchanged motion.
+- Validate rejected attempts as carefully as delivered actions: original source≤local refusal≤containing observation, exact source clock/authority, a shared grip/release edge stream and matching original request/ACK. A future-source mutation exposed a reader gap that passing real runs did not reveal. Keep byte accounting independent of an unrelated motion verdict.
+
 - A test's readiness witness must fence observed loss even if transport refuses that sample. Pin the decoder actually imported by a helper, including when the selected candidate is in another directory. Reproduce failures first, then replay retained originals before scheduling another expensive actual.
 
 - Reproduce and isolate a failure before changing limits or rerunning a long campaign. V24 lost journal observations because the observer queue filled; this did not prove transport loss. Preserve the failed evidence and distinguish observer failures from robot behavior.

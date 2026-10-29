@@ -14,6 +14,7 @@
 - Prospective WANv2:500ms ordinary original input/state/B/reset/health continuity; preserve v1400ms and local200ms as separate names. The first current-source v1 replay had1.533/1.557ms conservative health gaps. V2 adds100ms silence-expiry allowance, without changing numeric limits, feedback, receivedStop, collision coverage, video or200ms held-Y recovery. It is not admitted before a fresh actual.
 - Transport restriction: expired same-edge health continuation without an owned native receipt is fail-closed. The selected cloudpush profile supplies that receipt; historical SDK-delivery profiles do not. Fresh raw health remains ordinary admission; S12 old-stamp grabs may survive while body arming is withdrawn. No SDK receipt is inferred.
 - Keep the existing200ms held-Y policy; WAN collision-escape usability is still unqualified. Do not silently widen it.
+- WAN-v2 continuity only: prospectively permit20% eligible low-speed time after the return-heavy original failed at16.37/16.34%. Keep250ms maximum dips,2s minimum eligibility, local3%, WAN-v115% and all other checks. This accepts brief slowing, not improved motion; preserve the original15%Fail and separate new-rules reassessment. [Evidence and tradeoff](WAN_CURRENT_COVERAGE_20261029.md).
 
 - S12 stream backpressure: permit only exactly accounted pre-transport refusal of replaceable state updates and redundant physical-edge heartbeats. New edges and accepted action/ACK traffic remain strict. [Criteria](#s12-stream-backpressure).
 

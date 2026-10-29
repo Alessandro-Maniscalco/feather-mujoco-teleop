@@ -247,7 +247,7 @@ def current_course_checks(normal_checks):
 
 def continuity_fraction_for(latency_profile_name):
  from teleop_v2.latency_profile import latency_profile
- return .15 if latency_profile(latency_profile_name).name!='local-v1' else .03
+ return {'local-v1':.03,'wan-mujoco-v1':.15,'wan-mujoco-v2':.20}[latency_profile(latency_profile_name).name]
 
 def read(directory,candidate,course_path,browser_directory,*,historical=False,probe=False,expected=(),expect_collision=False,expect_inter_arm=False,latency_profile_name="local-v1"):
  start=time.monotonic();directory=Path(directory);candidate=Path(candidate).resolve();sys.path[:0]=[str(candidate/'src'),str(candidate/'tools'),str(Path(__file__).parent)]
