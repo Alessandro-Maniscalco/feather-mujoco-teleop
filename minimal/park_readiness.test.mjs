@@ -53,3 +53,60 @@ test('high-uptime source and release retain exact nanosecond boundary',()=>{
  row.original_ns=String(base+1n+500000000n);assert.equal(p.ready(row),false);
  const p2=createParkReadiness(base+1n,'session','wan-mujoco-v2');p2.observe(row);assert.equal(p2.ready(row),false);
 });
+
+function healthPair(slot,pressed,source,id){
+ const template=fixture(),index=slot==='focus:global'?0:slot==='tracking:left'?2:4;
+ const action=JSON.parse(Buffer.from(template.http.rows[index].packet.bytes,'base64').toString('utf8'));
+ action.action_id=id;action.sequence=source;action.source_time_ns=BigInt(source);action.payload.pressed=pressed;action.payload.edge_generation=1;action.payload.edge_source_ns=BigInt(source);
+ const ack=JSON.parse(Buffer.from(template.http.rows[index+1].bytes,'base64').toString('utf8'));
+ ack.action_id=id;ack.sequence=source;
+ return [{kind:'offer-receipt',accepted:true,packet:{kind:'action',bytes:to64(action)}},{kind:'ack-receipt',sender:'simulator',clientAdmitted:true,bytes:to64(ack)}];
+}
+for(const slot of ['focus:global','tracking:left','tracking:right'])for(const path of ['accepted','refused-offer','local-refusal']){
+ test(`${slot} ${path} false fences a previous witness until newer acknowledged true`,()=>{
+  const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+  const [loss]=healthPair(slot,false,1200,'loss'+slot);if(path==='refused-offer')loss.accepted=false;if(path==='local-refusal'){loss.kind='local-action-rejection';delete loss.accepted;loss.reason='action_capacity';}
+  row.original_ns='1250';row.http.rows=[loss];p.observe(row);assert.equal(p.ready(row),false);
+  row.original_ns='1400';row.http.rows=healthPair(slot,true,1300,'new'+slot);p.observe(row);assert.equal(p.ready(row),true);
+ });
+}
+test('late positive ACK from before a tracking loss cannot restore readiness',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2'),late=row.http.rows[3];
+ row.http.rows.splice(3,1);p.observe(row);assert.equal(p.ready(row),false);
+ row.http.rows=[healthPair('tracking:left',false,1200,'loss')[0],late];row.original_ns='1250';p.observe(row);assert.equal(p.ready(row),false);
+ row.http.rows=healthPair('tracking:left',true,1300,'new');row.original_ns='1400';p.observe(row);assert.equal(p.ready(row),true);
+});
+for(const slot of ['focus:global','tracking:left','tracking:right'])test(`${slot} genuine sampled loss fences readiness even without a transport record`,()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+ const sample={source_ns:'1200',focus:true,controllers:{left:{tracked:true},right:{tracked:true}},state:{stamp:row.state.stamp}};
+ if(slot==='focus:global')sample.focus=false;else sample.controllers[slot.split(':')[1]].tracked=false;
+ row.samples=[sample];row.http.rows=[];row.original_ns='1250';p.observe(row);assert.equal(p.ready(row),false);
+ row.samples=[];row.http.rows=healthPair(slot,true,1300,'new');row.original_ns='1400';p.observe(row);assert.equal(p.ready(row),true);
+});
+test('older delayed positive ACK cannot replace newer witness',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);
+ const [older,olderAck]=healthPair('tracking:left',true,1200,'older');
+ row.http.rows=[older,...healthPair('focus:global',true,1300,'focus-new'),...healthPair('tracking:right',true,1300,'right-new'),...healthPair('tracking:left',true,1300,'newer')];p.observe(row);
+ row.http.rows=[olderAck];p.observe(row);row.original_ns='500001250';assert.equal(p.ready(row),true);
+});
+test('loss at same original time as positive witness remains fenced',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);
+ row.http.rows=[healthPair('tracking:left',false,1100,'equal-loss')[0]];p.observe(row);assert.equal(p.ready(row),false);
+});
+test('foreign-session or pre-release sampled loss does not fence',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);
+ row.http.rows=[];row.samples=[{source_ns:'1200',focus:false,state:{stamp:{session_epoch:'other'}}},{source_ns:'1000',focus:false,state:{stamp:{session_epoch:'session'}}}];
+ p.observe(row);assert.equal(p.ready(row),true);
+});
+test('sampled loss uses exact original time beyond Number safe integer',()=>{
+ const row=fixture(),base=9007199254740993n,p=createParkReadiness(base,'session','wan-mujoco-v2');
+ for(const r of row.http.rows.filter(r=>r.kind==='offer-receipt')){
+  const a=JSON.parse(Buffer.from(r.packet.bytes,'base64').toString('utf8'));a.source_time_ns=base+1n;a.payload.edge_source_ns=base;r.packet.bytes=to64(a);
+ }
+ row.original_ns=String(base+1n);p.observe(row);assert.equal(p.ready(row),true);
+ row.http.rows=[];row.samples=[{source_ns:String(base+2n),focus:false,state:{stamp:{session_epoch:'session'}}}];row.original_ns=String(base+2n);p.observe(row);assert.equal(p.ready(row),false);
+});
+test('a delayed older false cannot fence a newer acknowledged true',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+ row.http.rows=[healthPair('tracking:left',false,1050,'older-loss')[0]];p.observe(row);assert.equal(p.ready(row),true);
+});

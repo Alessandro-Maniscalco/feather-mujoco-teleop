@@ -21,6 +21,7 @@ def qualification_manifest(runtime,candidate,course):
     paths.update(base/'minimal'/name for name in ('runtime.py','collision.py','records.py','pacing.py','preview.py',
         'attended.py','configuration.json','qualification_course.py','qualification_browser.mjs','park_readiness.mjs','qualify_record.py',
         'arm_worker_recovery.py'))
+    paths.add(base/'neck-follow/candidate/operator/camera/control-wire.mjs')
     # The consolidated contract and historical digest catalog are release inputs.
     # Archived decision contents remain private and are not claimed as reproduced.
     paths.update((base/'minimal/rhoda_guard.py',base/'REQUIREMENTS_and_SPECS.md',

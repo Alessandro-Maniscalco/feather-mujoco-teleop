@@ -184,3 +184,19 @@ def test_fault_cursor_keeps_completed_prefix_and_incomplete_on_failure(failure):
     rec.cycle(metrics)
     assert rec.trace.attempts==(['0','1','1'] if failure=='exception' else ['0','1'])
     assert rec.fault_count==2 and rec.event_drops==1 and not rec.close()['complete']
+
+
+def test_manifest_pins_in_place_helper_decoder_with_another_candidate(tmp_path):
+    import hashlib
+    candidate=tmp_path/'other-candidate'
+    other=candidate/'operator/camera/control-wire.mjs';other.parent.mkdir(parents=True)
+    other.write_text('// distinct selected candidate decoder\n')
+    course=tmp_path/'course.json';course.write_text('{}\n');rt,*_=rig()
+    asset=tmp_path/'asset';asset.write_bytes(b'asset');digest=hashlib.sha256(asset.read_bytes()).hexdigest()
+    rt.configuration.files=tuple((str(asset),digest) for _ in range(3))
+    rt.model.manifest={'files':{str(asset):digest}}
+    manifest=qualification_manifest(rt,candidate,course)
+    executed=Path(__file__).resolve().parents[1]/'neck-follow/candidate/operator/camera/control-wire.mjs'
+    assert executed!=other
+    assert manifest['source_files_sha256'][str(other)]==hashlib.sha256(other.read_bytes()).hexdigest()
+    assert manifest['source_files_sha256'][str(executed)]==hashlib.sha256(executed.read_bytes()).hexdigest()
