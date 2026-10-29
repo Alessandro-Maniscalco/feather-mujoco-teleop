@@ -14,10 +14,11 @@ export function createParkReadiness(releaseNs,session,profile='local-v1') {
  const observe=row=>{
   // Acquisition is original evidence even when a closed/failed transport emits no packet.
   for(const sample of row.samples??[]){
-   if(sample.state?.stamp?.session_epoch!==session||typeof sample.source_ns!=='string'||!/^\d{1,19}$/.test(sample.source_ns))continue;
-   const source=BigInt(sample.source_ns);if(source<=release)continue;
-   if(sample.focus===false)fence(slots['focus:global'],source);
-   for(const side of ['left','right'])if(sample.controllers?.[side]?.tracked===false)fence(slots[`tracking:${side}`],source);
+   if(typeof sample?.source_ns!=='string'||!/^\d{1,19}$/.test(sample.source_ns))throw Error('invalid original sample time');
+   const source=BigInt(sample.source_ns);if(source>9223372036854775807n)throw Error('invalid original sample time');
+   if(source<=release)continue;
+   if(sample.focus!==true)fence(slots['focus:global'],source);
+   for(const side of ['left','right'])if(sample.controllers?.[side]?.tracked!==true)fence(slots[`tracking:${side}`],source);
   }
   for(const r of row.http?.rows??[]){
    if(!['offer-receipt','local-action-rejection'].includes(r.kind)||r.packet?.kind!=='action')continue;

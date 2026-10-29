@@ -93,9 +93,9 @@ test('loss at same original time as positive witness remains fenced',()=>{
  const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);
  row.http.rows=[healthPair('tracking:left',false,1100,'equal-loss')[0]];p.observe(row);assert.equal(p.ready(row),false);
 });
-test('foreign-session or pre-release sampled loss does not fence',()=>{
+test('pre-release sampled loss is ignored regardless of stamp',()=>{
  const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);
- row.http.rows=[];row.samples=[{source_ns:'1200',focus:false,state:{stamp:{session_epoch:'other'}}},{source_ns:'1000',focus:false,state:{stamp:{session_epoch:'session'}}}];
+ row.http.rows=[];row.samples=[{source_ns:'1000',focus:false,controllers:{left:{tracked:true},right:{tracked:true}}}];
  p.observe(row);assert.equal(p.ready(row),true);
 });
 test('sampled loss uses exact original time beyond Number safe integer',()=>{
@@ -109,4 +109,33 @@ test('sampled loss uses exact original time beyond Number safe integer',()=>{
 test('a delayed older false cannot fence a newer acknowledged true',()=>{
  const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
  row.http.rows=[healthPair('tracking:left',false,1050,'older-loss')[0]];p.observe(row);assert.equal(p.ready(row),true);
+});
+
+function capturedSample(){return {source_ns:'1200',focus:true,neutral:true,y:false,b:false,x:false,controllers:{left:{tracked:true},right:{tracked:true}},state:{stamp:{session_epoch:'session'}}};}
+for(const [name,mutate] of [
+ ['foreign session',s=>s.state.stamp.session_epoch='other'],
+ ['missing state',s=>delete s.state],
+ ['missing stamp',s=>delete s.state.stamp],
+])test(`${name} cannot hide a sampled loss`,()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+ const sample=capturedSample();sample.focus=false;mutate(sample);row.samples=[sample];row.http.rows=[];row.original_ns='1250';p.observe(row);assert.equal(p.ready(row),false);
+});
+for(const [name,mutate] of [
+ ['missing focus',s=>delete s.focus],['null focus',s=>s.focus=null],['nonboolean focus',s=>s.focus=1],
+ ['missing controllers',s=>delete s.controllers],['null controllers',s=>s.controllers=null],
+ ['missing left controller',s=>delete s.controllers.left],['null left controller',s=>s.controllers.left=null],
+ ['missing left tracked',s=>delete s.controllers.left.tracked],['null left tracked',s=>s.controllers.left.tracked=null],
+ ['missing right tracked',s=>delete s.controllers.right.tracked],['null right tracked',s=>s.controllers.right.tracked=null],
+])test(`${name} is not healthy`,()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+ const sample=capturedSample();mutate(sample);row.samples=[sample];row.http.rows=[];row.original_ns='1250';p.observe(row);assert.equal(p.ready(row),false);
+});
+for(const [name,value] of [['missing',undefined],['null',null],['number',1200],['bigint',1200n],['empty',''],['negative','-1'],['exponent','1e3'],['overflow','9223372036854775808']])test(`invalid ${name} original sample time throws`,()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);const sample=capturedSample();sample.source_ns=value;row.samples=[sample];row.http.rows=[];
+ assert.throws(()=>p.observe(row),/invalid original sample time/);
+});
+test('newer exact TRUE/ACK restores readiness after unknown sampled health',()=>{
+ const row=fixture(),p=createParkReadiness('1000','session','wan-mujoco-v2');p.observe(row);assert.equal(p.ready(row),true);
+ const sample=capturedSample();sample.controllers=null;row.samples=[sample];row.http.rows=[];row.original_ns='1250';p.observe(row);assert.equal(p.ready(row),false);
+ row.samples=[];row.http.rows=[...healthPair('tracking:left',true,1300,'left-new'),...healthPair('tracking:right',true,1300,'right-new')];row.original_ns='1400';p.observe(row);assert.equal(p.ready(row),true);
 });
