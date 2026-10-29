@@ -81,6 +81,7 @@ minimal/test_native_execution.py
 minimal/test_records.py
 minimal/test_g1_remaining.py
 minimal/test_route_execute.py
+minimal/test_park_readiness_binding.py
 minimal/test_rhoda_targets.py
 minimal/test_rhoda_runtime.py
 minimal/test_rhoda_readback.py

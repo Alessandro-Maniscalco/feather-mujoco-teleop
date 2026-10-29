@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import {createParkReadiness} from './park_readiness.mjs';
 const [out, coursePath, url='http://127.0.0.1:17890/'] = process.argv.slice(2);
 if(!out||!coursePath)throw Error('usage: qualification_browser.mjs NEW_OUTPUT COURSE [URL]');
 const course=JSON.parse(fs.readFileSync(coursePath,'utf8'));
@@ -64,6 +65,7 @@ const stream=fs.createWriteStream(path.join(out,'browser-originals.jsonl.gz'),{f
 let written=0;const write=row=>{const raw=JSON.stringify(row,(_,v)=>typeof v==='bigint'?String(v):v)+'\n';written+=Buffer.byteLength(raw);if(written>64*1024**2)throw Error('bounded_browser_originals_exceeded');zip.write(raw);};
 const browser=await chromium.launch({headless:true,executablePath:process.env.TELEOP_CHROMIUM||'/home/alessandro/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',args:['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--disable-vulkan-surface','--disable-gpu-compositing']});
 let courseAuthorityEstablished=false;
+let parkReadiness=null;
 const checkCourseAuthority=row=>{
  if(!courseAuthorityEstablished||row.phase!=='course')return;
  const missing=[];if(row.state.enabled!==true)missing.push('enabled');if(row.state.calibrated!==true)missing.push('calibrated');
@@ -136,7 +138,7 @@ try{
   };tick();
  });
  const observe=async()=>{const r=JSON.parse(await page.evaluate(()=>{const a=teleopCamera,p=qualification,cp=a.view.proof;return JSON.stringify({kind:'browser_snapshot',original_ns:a.nsNow(),phase:p.phase,state:a.control.snapshot(),frames:a.frames,shown:a.shown,capture:a.view.frame?.capture(),interaction:a.view.interactionReceipt,samples:p.samples.splice(0,512),markers:p.markers.splice(0,32),grant_bindings:p.bindings??[],attachment:a.session.bootstrap.attachment??[0,0,0],translation_gain:a.session.bootstrap.translation_gain??2,draws:p.draws.splice(0,512),captures:p.captures.splice(0,512),frameHistory:a.drainFrameHistory(512),frameRequests:a.drainFrameRequestHistory(512),http:a.http.drainHistory(2048),http_transport:a.http.snapshot(),clocks:a.clocks,sessions:a.sessions,errors:a.errors,probe_errors:p.errors,clock_proof:cp?{epoch:cp.epoch,lower:cp.lower,upper:cp.upper,established:cp.established,expires:cp.expires,drift:cp.drift}:null},(_,v)=>typeof v==='bigint'?String(v):v);}));const exchanges=r.clocks.exchanges;r.clocks={dropped:r.clocks.dropped,start:clocksDrained,exchanges:exchanges.slice(clocksDrained)};clocksDrained=exchanges.length;write(r);checkCourseAuthority(r);checkParkOperation(r);return r;};
- const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&await predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
+ const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();parkReadiness?.observe(row);if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&await predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
  const set=async fields=>page.evaluate(fields=>Object.assign(qualification,fields),fields);
  const mark=async name=>page.evaluate(name=>qualification.mark(name),name);
  const enable=async()=>{await set({y:false,enableRequested:false,grip:false,start:null,stopStart:null,anchors:{},grants:{},phase:'enable_released'});await pump(300);await set({enableRequested:true,phase:'enable_wait_ready'});await pump(3000,r=>r.state.enabled);await set({y:false,phase:'calibrating'});await pump(4000,r=>r.state.calibrated&&r.state.enabled);await pump(300);};
@@ -146,7 +148,7 @@ try{
  if(!courseAuthorityEstablished)throw Error('course_authority_baseline_required original_ns='+acquired.original_ns);
  await page.evaluate(()=>{qualification.phase='course';qualification.start=BigInt(teleopCamera.nsNow());qualification.mark('motion_start');});
  await pump(32000);await mark('motion_end');
- await set({start:null,grip:false,phase:'release'});await mark('release');await pump(2000,r=>r.state.granted.length===0&&r.state.feedback?.label==='Ready');
+ await set({start:null,grip:false,phase:'release'});const releaseInfo=await page.evaluate(()=>{qualification.mark('release');return {original_ns:qualification.markers.at(-1).original_ns.toString(),profile:teleopCamera.session.bootstrap.latency_profile??'local-v1'};});parkReadiness=createParkReadiness(releaseInfo.original_ns,acquired.state.stamp.session_epoch,releaseInfo.profile);await pump(2000,r=>parkReadiness.ready(r));await mark('park_health_ready');
  await set({y:true,phase:'park_gesture'});await pump(4000,parkAdmissionObserved);await mark('park_admission_observed');await set({y:false,phase:'parking'});await mark('park_y_released');await pump(20000,r=>r.state.feedback?.label==='Parked');await mark('parked');
  await enable();await acquire();await page.evaluate(()=>{qualification.phase='moving_stop';qualification.stopStart=BigInt(teleopCamera.nsNow());qualification.mark('stop_motion_start');});await pump(5500);
  await set({b:true,phase:'stop'});await mark('b_pressed');await pump(2000,r=>r.state.stopped);await set({b:false,stopStart:null,phase:'stopped'});await pump(1000);await mark('end');

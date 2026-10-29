@@ -60,7 +60,7 @@ def test_manifest_pins_current_guard_contract_and_recorder(tmp_path):
     rt.configuration.files=tuple((str(asset),__import__('hashlib').sha256(asset.read_bytes()).hexdigest()) for _ in range(3))
     rt.model.manifest={'files':{str(asset):__import__('hashlib').sha256(asset.read_bytes()).hexdigest()}}
     manifest=qualification_manifest(rt,candidate,course)
-    for path in (Path(__file__).with_name('rhoda_guard.py'),Path(__file__).with_name('records.py'),candidate.parents[1]/'REQUIREMENTS_and_SPECS.md'):
+    for path in (Path(__file__).with_name('rhoda_guard.py'),Path(__file__).with_name('records.py'),Path(__file__).with_name('park_readiness.mjs'),candidate/'operator/camera/control-wire.mjs',candidate.parents[1]/'REQUIREMENTS_and_SPECS.md'):
         assert manifest['source_files_sha256'][str(path)]==hashlib.sha256(path.read_bytes()).hexdigest()
     assert manifest['course_sha256']==hashlib.sha256(course.read_bytes()).hexdigest()
 

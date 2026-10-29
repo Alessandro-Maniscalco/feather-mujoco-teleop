@@ -19,7 +19,7 @@ def qualification_manifest(runtime,candidate,course):
     # Pin this workflow's executing/reading code, not unrelated cold/route
     # helpers, tests, or mutable attended-session directories.
     paths.update(base/'minimal'/name for name in ('runtime.py','collision.py','records.py','pacing.py','preview.py',
-        'attended.py','configuration.json','qualification_course.py','qualification_browser.mjs','qualify_record.py',
+        'attended.py','configuration.json','qualification_course.py','qualification_browser.mjs','park_readiness.mjs','qualify_record.py',
         'arm_worker_recovery.py'))
     # The consolidated contract and historical digest catalog are release inputs.
     # Archived decision contents remain private and are not claimed as reproduced.
