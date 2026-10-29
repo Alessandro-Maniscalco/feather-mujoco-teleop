@@ -14,7 +14,7 @@ Before integration require the minimal Python/JS profile diff, affected transpor
 
 ## Qualification receipt collection
 
-Prospectively permit a finite3000ms terminal receipt-only drain after input stops in the new local qualification and G4 continuation. The old local250ms and G4 1000ms collection loops can cut off evidence while a1000ms ordinary wait is unresolved. Derive and pin the qualification-only helper/call change; never alter production input, health or lease time. Collect exact original ACKs only, keep queues bounded, and retain Incomplete on exhaustion or missing delivery. Test delayed and missing receipts, identity/order and zero emitted input; this does not regrade the old missing ACK.
+Prospectively permit a finite3000ms terminal receipt-only drain after input stops in new qualification runs and the G4 continuation. The shared qualification helper uses this same budget for WAN selections; historical 2.8 s WAN collection remains attributed to its original source. The old local250ms and G4 1000ms collection loops can cut off evidence while a1000ms ordinary wait is unresolved. Derive and pin the qualification-only helper/call change; never alter production input, health or lease time. Collect exact original ACKs only, keep queues bounded, and retain Incomplete on exhaustion or missing delivery. Test delayed and missing receipts, identity/order and zero emitted input; this does not regrade the old missing ACK.
 
 ## Conditional segmented continuation
 
