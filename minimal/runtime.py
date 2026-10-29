@@ -182,10 +182,11 @@ class MinimalRuntime:
             y_hold_policy=self.profile.raw.get("y_hold_policy"))
         return self.actions
 
-    def _body_health_loss(self,channel,now_ns):
+    def _body_health_loss(self,channel,now_ns,*,arming_only=False):
         # Expired TRUE handoffs can restore the same edge in this batch; the
         # existing finite modes must observe the intervening loss immediately.
         self.body_inputs.withdraw(channel)
+        if arming_only:return
         if self.collision_recovery:self._end_collision_recovery(now_ns)
         if self.operations.parking:
             self.operations.abort('park_authority_or_health_lost',now_ns)

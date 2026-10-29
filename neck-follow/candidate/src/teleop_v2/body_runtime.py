@@ -189,8 +189,9 @@ class BodyRuntime:
         self.body.brake();self.wheels.brake();self.head.withdraw();self.body_inputs.withdraw()
         self.base.withdraw();self._base_source_checked=None;self.actions=None
 
-    def _body_health_loss(self,channel,now_ns):
+    def _body_health_loss(self,channel,now_ns,*,arming_only=False):
         self.body_inputs.withdraw(channel)
+        if arming_only:return
         if self.operations.parking:
             self.operations.abort('park_authority_or_health_lost',now_ns)
             self.body.brake();self.wheels.brake();self._retire('park_completed_or_aborted')

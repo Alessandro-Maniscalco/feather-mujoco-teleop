@@ -98,7 +98,7 @@ class TargetExecutor:
 
 class TargetBodyReferences:
     def __init__(self,state,profile,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
-        if input_lifetime_ns not in (200_000_000,400_000_000):raise ValueError('explicit_reference_lifetime_required')
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
         self.input_lifetime_ns=input_lifetime_ns
         self.profile=profile;self.epoch=uuid.uuid4().hex;self._step_index=0;self._now=-1
         self._refs={n:TargetExecutor(JointState.create(state.position[INDICES[n]],state.velocity[INDICES[n]],state.acceleration[INDICES[n]]),GroupProfile(profile,n),synchronize=n in("left","right"),enforce_brake_envelope=enforce_brake_envelope)for n in GROUPS}
@@ -163,7 +163,7 @@ class TargetBodyReferences:
 class WheelTargetExecutor:
     """One normalized scalar OTG preserves the selected proportional wheel law."""
     def __init__(self,state,limits,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
-        if input_lifetime_ns not in (200_000_000,400_000_000):raise ValueError('explicit_reference_lifetime_required')
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
         self.input_lifetime_ns=input_lifetime_ns
         self.enforce_brake_envelope=enforce_brake_envelope
         self.profile=limits;self.state=_frozen_state(JointState.create(state.position,state.velocity,state.acceleration))
@@ -230,7 +230,7 @@ class WheelTargetExecutor:
 class IndependentWheelTargetExecutor:
     """Persistent per-wheel velocity OTG for the active non-strict swerve path."""
     def __init__(self,state,limits,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
-        if input_lifetime_ns not in (200_000_000,400_000_000):raise ValueError('explicit_reference_lifetime_required')
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
         object.__setattr__(self,'input_lifetime_ns',input_lifetime_ns)
         if type(limits.brake_policy)is not str or limits.brake_policy!='independent_axis_v1':
             raise ValueError('independent_wheel_policy_required')

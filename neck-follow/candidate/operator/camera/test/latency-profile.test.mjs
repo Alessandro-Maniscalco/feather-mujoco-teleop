@@ -6,6 +6,10 @@ import {CapturedStereo,ClockProof} from '../rgb-view.mjs';
 test('explicit profiles preserve local defaults and reject incoherent startup',()=>{
  assert.equal(latencyProfile().input,200_000_000n);
  assert.equal(latencyProfile('wan-mujoco-v1').input,400_000_000n);
+ assert.equal(latencyProfile('wan-mujoco-v2').input,500_000_000n);
+ assert.equal(latencyProfile('wan-mujoco-v2').clockIdleMs,50);
+ assert.throws(()=>new ControlHttp({latencyProfileName:'wan-mujoco-v2',streamStartupTimeoutMs:350}));
+ const v2=new ControlHttp({latencyProfileName:'wan-mujoco-v2',streamStartupTimeoutMs:2000});v2.close();
  assert.throws(()=>latencyProfile('unknown'));
  assert.throws(()=>new ControlHttp({latencyProfileName:'wan-mujoco-v1',streamStartupTimeoutMs:350}));
  assert.throws(()=>new ControlHttp({streamStartupTimeoutMs:2000}));
@@ -20,6 +24,7 @@ test('clock waits honor selected deadline without changing clock or input',async
  const args=[{nonce:'n'},'1','epoch',()=>2n];
  await assert.rejects(confirmClock(...args,{fetcher}),/timed out/);
  await confirmClock(...args,{fetcher,latencyProfileName:'wan-mujoco-v1'});
+ await confirmClock(...args,{fetcher,latencyProfileName:'wan-mujoco-v2'});
 });
 
 test('selected capture expiry never re-dates an original frame or extends proof',()=>{

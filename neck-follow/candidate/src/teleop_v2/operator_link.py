@@ -164,7 +164,7 @@ class NativeOperatorLink:
                 received = _integer(v['browser_received_ns'], 'browser_received')
                 sent = _integer(v['browser_sent_ns'], 'browser_sent')
                 prior = self.challenges.pop(v['nonce'], None)
-                if prior is None or not 0 <= now_ns-prior[2] < (1_000_000_000 if self.latency_profile.name=='wan-mujoco-v1' else 500_000_000):
+                if prior is None or not 0 <= now_ns-prior[2] < (1_000_000_000 if self.latency_profile.name!='local-v1' else 500_000_000):
                     raise ValueError('clock_challenge_missing_or_expired')
                 exchange = ClockExchange(v['nonce'],self.browser_epoch,prior[2],received,sent,now_ns)
                 self.channels['clock_proofs'].put_nowait(exchange)

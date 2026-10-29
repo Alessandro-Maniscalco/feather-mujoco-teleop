@@ -19,7 +19,7 @@ class OrderedControlStream {
   constructor(factory,headers,onFailure,onFeedback,startupTimeoutMs=150,onAck,streamAcks=false,pendingBodyBytes=65536,profileName){
     this.#pendingBodyBytes=pendingBodyBytes;
     const profile=latencyProfile(profileName);this.#receiptMs=profile.receiptMs;
-    if(profile.name==='wan-mujoco-v1'?startupTimeoutMs!==2000:![150,350].includes(startupTimeoutMs))throw Error("Explicit startup-only deadline");
+    if(profile.name!=='local-v1'?startupTimeoutMs!==2000:![150,350].includes(startupTimeoutMs))throw Error("Explicit startup-only deadline");
     this.onFailure=onFailure;
     this.#ready=new Promise((resolve,reject)=>{this.#resolve=resolve;this.#reject=reject;});
     // start() owns this promise immediately, even before the first offer.
@@ -123,7 +123,7 @@ export class ControlHttp {
     if(![1,3].includes(ordinaryLanes))throw Error('Bounded ordinary HTTP lanes');
     if(streamFactory!==undefined&&(typeof streamFactory!=='function'||ordinaryLanes!==1))throw Error('One explicit ordinary stream');
     this.#profile=latencyProfile(latencyProfileName);
-    if(this.#profile.name==='wan-mujoco-v1'?streamStartupTimeoutMs!==2000:![150,350].includes(streamStartupTimeoutMs))throw Error("Explicit startup-only deadline");
+    if(this.#profile.name!=='local-v1'?streamStartupTimeoutMs!==2000:![150,350].includes(streamStartupTimeoutMs))throw Error("Explicit startup-only deadline");
     if(ackReturnPolicy!==undefined&&(ackReturnPolicy!=='ordered-stream-receipts-v1'||streamFactory===undefined))throw Error('Explicit stream ACK return policy');
     if(pendingBodyBytes!==undefined&&(pendingBodyBytes!==131072||streamFactory===undefined))throw Error('Explicit cloud stream pending body budget');
     this.#pendingBodyBytes=pendingBodyBytes??65536;

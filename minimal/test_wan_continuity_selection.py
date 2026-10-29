@@ -10,7 +10,7 @@ def fixture(n,bad):
 
 def test_selected_wan_allows_brief_ten_percent_while_local_still_rejects():
  intervals,course=fixture(20,{2,9})
- for profile,accepted in [('local-v1',False),('wan-mujoco-v1',True)]:
+ for profile,accepted in [('local-v1',False),('wan-mujoco-v1',True),('wan-mujoco-v2',True)]:
   result,_=continuity(intervals,course,'left',fraction_limit=continuity_fraction_for(profile))
   assert all(result['checks'].values()) is accepted
   assert result['longest_below20pct_ns']==100_000_000

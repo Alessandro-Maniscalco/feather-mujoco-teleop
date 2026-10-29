@@ -71,7 +71,7 @@ def rejoin_cleanup_errors(receipts):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--candidate',type=Path)
-    p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1',help='Explicit experimental route timing profile')
+    p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1','wan-mujoco-v2'),default='local-v1',help='Explicit experimental route timing profile')
     p.add_argument('--configuration',type=Path,help='Explicit hashed diagnostic configuration; default control configuration is unchanged')
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--seconds',type=int,default=90)

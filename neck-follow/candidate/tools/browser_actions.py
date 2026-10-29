@@ -120,7 +120,7 @@ class BrowserActions:
                 self.bootstrap['view_placement_policy']='gravity-centered-capture-v1'
         profile=getattr(runtime,'latency_profile',None)
         if profile is not None and profile.name!='local-v1':
-            if not self._body_owner or profile.name!='wan-mujoco-v1' or s.latency_profile!=profile:
+            if not self._body_owner or profile.name not in ('wan-mujoco-v1','wan-mujoco-v2') or s.latency_profile!=profile:
                 raise ValueError('explicit_matching_mujoco_latency_profile_required')
             self.bootstrap.update(latency_profile=profile.name,stream_startup_timeout_ms=profile.startup_ms,state_heartbeat_ns="50000000")
         self.selection=(DirectMeasuredSelection if direct else MeasuredSelection)(runtime,route.render.profile.identity)
@@ -197,6 +197,7 @@ class BrowserActions:
                 self.rows.append(dict(kind='action',received_ns=received,native_received_ns=event['received_ns'],
                     **({'control_provenance':event['control_provenance']}if 'control_provenance'in event else{}),
                     **({'y_hold_continuity':self.dispatcher.y_hold_continuity}if self.dispatcher.y_hold_continuity is not None else{}),
+                    **({'body_health_continuity':self.dispatcher.body_health_continuity}if getattr(self.dispatcher,'body_health_continuity',None) is not None else{}),
                     raw_hex=event['data'].hex(),ack=None if ack is None else asdict(ack),ack_offered=ack_offered,
                     clock_qualified=valid))
             actions_end=_timing_stamp()

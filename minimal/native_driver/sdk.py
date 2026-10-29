@@ -50,7 +50,7 @@ def prepare():
 
 class Driver:
  def __init__(self,plant,collision=True,initial_positions=None,*,input_lifetime_ns=200_000_000):
-  if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000):raise ValueError("explicit_native_input_lifetime_required")
+  if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError("explicit_native_input_lifetime_required")
   if collision:
    from collision import ModeledCollision
   self.p=plant;plant.observed_stages.validate();self.authority_generations=np.zeros(6,dtype=np.int64);self.collision=ModeledCollision(plant.model,plant.body_qids)if collision else None;self.collisions=[];self.history=[];self.sequence=0;self.program=None;self.wheel_basis=None;self.wheel_anchor=None

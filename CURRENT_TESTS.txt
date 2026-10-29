@@ -92,3 +92,7 @@ neck-follow/candidate/tests/test_unqualified_action_receipt.py
 minimal/test_enable_coverage_reason.py
 neck-follow/candidate/tests/test_owned_body_handoff.py
 minimal/test_owned_body_mode_fences.py
+neck-follow/candidate/tests/test_latency_profile.py
+neck-follow/candidate/tests/test_wan500_profile.py
+minimal/test_wan_continuity_selection.py
+neck-follow/candidate/tests/test_body_stamp_handoff.py

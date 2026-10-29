@@ -52,7 +52,7 @@ def load_originals(directory,*,latency_profile_name="local-v1"):
   if encoding in (SCHEMA,WAN_SCHEMA):
    need(encoding==wanted,'recorded_physics_latency_schema_mismatch')
    if encoding==WAN_SCHEMA:need(d['metadata'].get('latency_profile')==profile.name and d['metadata'].get('input_lifetime_ns')==profile.input_ns,'recorded_physics_latency_policy_mismatch')
-   samples.append(decode(raw,schema=wanted))
+   samples.append(decode(raw,schema=wanted,latency_profile_name=profile.name))
   elif d['name']=='browser-actions':actions.append(pickle.loads(raw))
   elif d['name']=='runtime-events':events.append(pickle.loads(raw))
   elif d['name']=='minimal-cycle-complete':cycles.append(pickle.loads(raw))
@@ -247,7 +247,7 @@ def current_course_checks(normal_checks):
 
 def continuity_fraction_for(latency_profile_name):
  from teleop_v2.latency_profile import latency_profile
- return .15 if latency_profile(latency_profile_name).name=='wan-mujoco-v1' else .03
+ return .15 if latency_profile(latency_profile_name).name!='local-v1' else .03
 
 def read(directory,candidate,course_path,browser_directory,*,historical=False,probe=False,expected=(),expect_collision=False,expect_inter_arm=False,latency_profile_name="local-v1"):
  start=time.monotonic();directory=Path(directory);candidate=Path(candidate).resolve();sys.path[:0]=[str(candidate/'src'),str(candidate/'tools'),str(Path(__file__).parent)]
@@ -279,7 +279,7 @@ def read(directory,candidate,course_path,browser_directory,*,historical=False,pr
  tc,details['timing']=timing_checks(samples,cycles,close,configuration(candidate).load()[0].raw);checks.update(tc);target,details['target_rejections']=target_observations(samples,events,expected,input_lifetime_ns=timing.input_ns);checks.update(target)
  collision,details['collision_response']=collision_response(samples,events,plant if probe else joint_context.get('plant'),expect=expect_collision,inter_arm=expect_inter_arm);checks.update(collision)
  checks['owned_close_rest_cleanup']=close.get('rest_at_close') is True and close.get('cleanup_errors')==[]
- descriptor=[s for s in inventory['stream_descriptors'].values() if s['metadata'].get('encoding')==('complete-body-physics-fixed-layout-wan-v1' if latency_profile_name=='wan-mujoco-v1' else 'complete-body-physics-fixed-layout-v1')];policy=bool(descriptor and all(s['metadata'].get('motion_policy')==configuration(candidate).motion_policy for s in descriptor));source_exact=bool(manifest['source_files_sha256']) and all(Path(p).is_file() and sha(p)==h for p,h in manifest['source_files_sha256'].items())
+ descriptor=[s for s in inventory['stream_descriptors'].values() if s['metadata'].get('encoding')==('complete-body-physics-fixed-layout-wan-v1' if latency_profile_name!='local-v1' else 'complete-body-physics-fixed-layout-v1')];policy=bool(descriptor and all(s['metadata'].get('motion_policy')==configuration(candidate).motion_policy for s in descriptor));source_exact=bool(manifest['source_files_sha256']) and all(Path(p).is_file() and sha(p)==h for p,h in manifest['source_files_sha256'].items())
  guard_pinned=any(p.endswith('/minimal/rhoda_guard.py') for p in manifest['source_files_sha256']);target_pinned=any(p.endswith('/src/teleop_v2/target_rejection.py') for p in manifest['source_files_sha256'])
  if not historical:checks['current_source_binding']=source_exact;checks['current_Rhoda_guard_policy']=policy;checks['current_guard_and_target_sources_pinned']=guard_pinned and target_pinned
  need(all(before[str(p)]==(p.stat().st_size,p.stat().st_mtime_ns) for p in files),'original_inputs_changed');failed=[k for k,v in checks.items() if v is not None and not bool(v)];incomplete=[k for k,v in checks.items() if v is None]
@@ -293,7 +293,7 @@ def read(directory,candidate,course_path,browser_directory,*,historical=False,pr
  return report
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory',type=Path);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--course',type=Path);p.add_argument('--browser',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1');p.add_argument('--historical',action='store_true');p.add_argument('--probe',action='store_true');p.add_argument('--expect-rejection',action='append',default=[]);p.add_argument('--expect-collision',action='store_true');p.add_argument('--expect-inter-arm-collision',action='store_true');a=p.parse_args();need(a.probe or a.course is not None and a.browser is not None,'course_browser_required_for_normal')
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory',type=Path);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--course',type=Path);p.add_argument('--browser',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1','wan-mujoco-v2'),default='local-v1');p.add_argument('--historical',action='store_true');p.add_argument('--probe',action='store_true');p.add_argument('--expect-rejection',action='append',default=[]);p.add_argument('--expect-collision',action='store_true');p.add_argument('--expect-inter-arm-collision',action='store_true');a=p.parse_args();need(a.probe or a.course is not None and a.browser is not None,'course_browser_required_for_normal')
  try:r=read(a.directory,a.candidate,a.course,a.browser,historical=a.historical,probe=a.probe,expected=a.expect_rejection,expect_collision=a.expect_collision,expect_inter_arm=a.expect_inter_arm_collision,latency_profile_name=a.latency_profile)
  except Exception as e:r=dict(schema='rhoda-current-original-readback-v1',verdict='Incomplete',error=type(e).__name__+': '+str(e),g1_admission=False)
  with a.output.open('x') as f:json.dump(r,f,indent=2);f.write('\n')

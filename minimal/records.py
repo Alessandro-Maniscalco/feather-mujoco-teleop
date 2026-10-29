@@ -70,8 +70,9 @@ class StreamMinimalPhysics:
         self.dtype=dtype_for(m.nq,m.nv,m.nu);self.row=np.zeros(1,dtype=self.dtype);self.sample=self.row[0]
         self.boundary=np.zeros(5,dtype='<i8');self.count=self.drops=self.guard_rejected=0;self.first_error=None
         profile=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')
-        if profile not in ('local-v1','wan-mujoco-v1'):raise ValueError('known_physics_latency_profile_required')
-        metadata=dict(**({'latency_profile':profile,'input_lifetime_ns':400_000_000} if profile=='wan-mujoco-v1' else {}),encoding=WAN_SCHEMA if profile=='wan-mujoco-v1' else SCHEMA,nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
+        from teleop_v2.latency_profile import latency_profile
+        timing=latency_profile(profile)
+        metadata=dict(**({'latency_profile':profile,'input_lifetime_ns':timing.input_ns} if profile!='local-v1' else {}),encoding=WAN_SCHEMA if profile!='local-v1' else SCHEMA,nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
             physics_period_ns=2_000_000,times=TIMES,flags=FLAGS,authority=AUTHORITY,operation=OPERATION,
             modes=MODES,phases=PHASES,groups=GROUPS,model=runtime.model.identity,configuration=runtime.configuration.identity,
             motion_policy=runtime.configuration.motion_policy,authority_timing='Exact pre-applied interval; measured vectors and acquisition time are post-interval originals.',

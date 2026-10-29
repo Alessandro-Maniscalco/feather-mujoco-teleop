@@ -10,10 +10,11 @@ from queue import Queue
 
 
 def test_explicit_profile_is_immutable_and_local_defaults_do_not_change():
- local=latency_profile();wan=latency_profile('wan-mujoco-v1')
+ local=latency_profile();wan=latency_profile('wan-mujoco-v1');wan2=latency_profile('wan-mujoco-v2')
  assert (local.input_ns,local.video_ns,local.receipt_ms)==(200*MS,500*MS,250)
  assert (wan.input_ns,wan.video_ns,wan.receipt_ms,wan.startup_ms)==(400*MS,1000*MS,1000,2000)
  assert (wan.held_y_ns,wan.feedback_ns,wan.collision_ns)==(200*MS,250*MS,120*MS)
+ assert (wan2.input_ns,wan2.video_ns,wan2.receipt_ms,wan2.startup_ms,wan2.held_y_ns,wan2.feedback_ns,wan2.collision_ns,wan2.endpoint_fit_ns)==(500*MS,1000*MS,1000,2000,200*MS,250*MS,120*MS,500*MS)
  with pytest.raises(ValueError):latency_profile('unknown')
  with pytest.raises(Exception):wan.input_ns=10**12
 
@@ -30,13 +31,13 @@ def test_runtime_profile_selection_checks_identity_before_loading_plant():
  with pytest.raises(ValueError,match='explicit_known_latency_profile_required'):
   MinimalRuntime(cfg)
 
-@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False)])
+@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False),('wan-mujoco-v2',499,True),('wan-mujoco-v2',500,False)])
 def test_original_source_age_has_strict_selected_boundary(profile,age,accepted):
  r=Rig(latency_profile_name=profile);r.acquire()
  source=SourceTime('xr',r.now-age*MS,r.now-age*MS,r.now+MS,original_ns=r.now-age*MS)
  assert r.s.submit_intent(r.intent(source=source),r.now) is accepted
 
-@pytest.mark.parametrize('profile,age,accepted',[('local-v1',500,False),('wan-mujoco-v1',999,True),('wan-mujoco-v1',1000,False)])
+@pytest.mark.parametrize('profile,age,accepted',[('local-v1',500,False),('wan-mujoco-v1',999,True),('wan-mujoco-v1',1000,False),('wan-mujoco-v2',999,True),('wan-mujoco-v2',1000,False)])
 def test_original_video_age_selected_boundary_without_refreshed_capture(profile,age,accepted):
  r=Rig(latency_profile_name=profile);r.acquire();frame=r.frame
  r.refresh(r.now+age*MS,frame=False)
@@ -59,7 +60,7 @@ def test_original_record_schema_explicitly_refuses_wan_budget_under_old_reader()
 
 @pytest.mark.parametrize('profile,age,accepted',[
  ('local-v1',499_999_999,True),('local-v1',500_000_000,False),
- ('wan-mujoco-v1',999_999_999,True),('wan-mujoco-v1',1_000_000_000,False)])
+ ('wan-mujoco-v1',999_999_999,True),('wan-mujoco-v1',1_000_000_000,False),('wan-mujoco-v2',999_999_999,True),('wan-mujoco-v2',1_000_000_000,False)])
 def test_robot_clock_challenge_profile_is_bounded_and_nonrenewable(profile,age,accepted):
  channels={name:Queue(maxsize=8) for name in ('clock_proofs','clock_to_browser','view_feedback')}
  peer=NativeOperatorLink(channels,'xr',latency_profile_name=profile)
@@ -69,12 +70,13 @@ def test_robot_clock_challenge_profile_is_bounded_and_nonrenewable(profile,age,a
  assert peer.robot_receive(confirm,101+age) is accepted
  assert not peer.robot_receive(confirm,102+age)
 
-def test_native_recovery_applies_200ms_to_every_held_health_source(monkeypatch):
+@pytest.mark.parametrize('profile',['wan-mujoco-v1','wan-mujoco-v2'])
+def test_native_recovery_applies_200ms_to_every_held_health_source(monkeypatch,profile):
  from types import SimpleNamespace as N
  import native_execution
  from runtime import MinimalRuntime
  now=1_000_000_000;monkeypatch.setattr(native_execution.time,'monotonic_ns',lambda:now)
- rt=object.__new__(MinimalRuntime);rt.latency_profile=latency_profile('wan-mujoco-v1')
+ rt=object.__new__(MinimalRuntime);rt.latency_profile=latency_profile(profile)
  stamp=N(session_epoch='s',stop_generation=0,config_hash='c',model_hash='m',scene_revision=0)
  def source(age):return SourceTime('xr',now-age,now-age,now+2_000_000_000,original_ns=now-age)
  def cursor(age):return N(source=source(age),pressed=True,stamp=stamp,edge_generation=0,edge_source_ns=1)
@@ -89,7 +91,7 @@ def test_native_recovery_applies_200ms_to_every_held_health_source(monkeypatch):
  execution=object.__new__(native_execution.NativeExecution);execution.rt=rt;execution.sources=[None]*6
  health,_=execution.feedback();assert all(value==0 for value in health)
  rt.collision_recovery=False
- health,_=execution.feedback();assert all(value==now+170_000_000 for value in health)
+ health,_=execution.feedback();assert all(value==now+min(rt.latency_profile.input_ns-230_000_000,250_000_000) for value in health)
  rt.collision_recovery=True;leases['focus:global']=cursor(0);leases['grip:left']=cursor(230_000_000)
  health,_=execution.feedback();assert health[0]==0 and health[1]==now+200_000_000
 
@@ -122,7 +124,7 @@ def test_course_config_model_or_source_mismatch_remains_a_failing_check():
  assert checks['exact_source_binding'] is False
  assert not all(checks.values())
 
-@pytest.mark.parametrize('profile,budget',[('local-v1',200_000_000),('wan-mujoco-v1',400_000_000)])
+@pytest.mark.parametrize('profile,budget',[('local-v1',200_000_000),('wan-mujoco-v1',400_000_000),('wan-mujoco-v2',500_000_000)])
 def test_named_enable_health_handoff_uses_selected_original_budget(profile,budget):
  from types import SimpleNamespace as N
  from teleop_v2.actions import ActionDispatcher
@@ -137,19 +139,19 @@ def test_named_enable_health_handoff_uses_selected_original_budget(profile,budge
  lease.source=source(budget-1)
  assert d._enable_health_continuity(action,'new',source(50_000_000),now)
 
-@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False)])
-def test_b_stop_original_time_uses_selected_budget_without_changing_stop(profile,age,accepted):
+@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False),('wan-mujoco-v2',499,True),('wan-mujoco-v2',500,False)])
+def test_b_stop_removes_permission_even_if_expired_without_renewing_lease(profile,age,accepted):
  from dataclasses import replace
  from test_actions import ActionRig
  r=ActionRig(latency_profile_name=profile)
  action=r.action('b',pressed=True,edge_generation=0,edge_source_ns=r.now-age*MS)
  action=replace(action,source_time_ns=r.now-age*MS)
  ack=r.send(action)
- assert ack.accepted is accepted
- assert r.s.stop_latched is accepted
- if not accepted:assert ack.reason=='action_expired'
+ assert ack.accepted and ack.reason=='stopped' and r.s.stop_latched
+ assert ('b:global' in r.dispatcher._leases) is accepted
+ if not accepted:assert 'b:global' not in r.dispatcher._cursors
 
-@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False)])
+@pytest.mark.parametrize('profile,age,accepted',[('local-v1',199,True),('local-v1',200,False),('wan-mujoco-v1',399,True),('wan-mujoco-v1',400,False),('wan-mujoco-v2',499,True),('wan-mujoco-v2',500,False)])
 def test_b_reset_hold_edge_preserves_reset_gates_and_selected_original_age(profile,age,accepted):
  from test_actions import ActionRig
  r=ActionRig(latency_profile_name=profile);r.stop_ready()

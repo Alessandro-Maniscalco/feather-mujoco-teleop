@@ -27,7 +27,7 @@ def analyze(directory,candidate,course,browser,*,rhoda=False,latency_profile_nam
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory');p.add_argument('--candidate',required=True);p.add_argument('--course',required=True);p.add_argument('--browser',required=True);p.add_argument('--output',required=True);p.add_argument('--rhoda',action='store_true');p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1');a=p.parse_args();resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory');p.add_argument('--candidate',required=True);p.add_argument('--course',required=True);p.add_argument('--browser',required=True);p.add_argument('--output',required=True);p.add_argument('--rhoda',action='store_true');p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1','wan-mujoco-v2'),default='local-v1');a=p.parse_args();resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
     try:report,intervals=analyze(a.directory,a.candidate,a.course,a.browser,rhoda=a.rhoda,latency_profile_name=a.latency_profile)
     except Exception as error:report=dict(schema='minimal-g34-course-readback-v1',passed=False,error=repr(error),admission=False);intervals={}
     route.write(a.output,report)

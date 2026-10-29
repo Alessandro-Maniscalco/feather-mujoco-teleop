@@ -144,17 +144,17 @@ export class ControlClient {
     for(const [id,p] of this.#pending)if(now-p.action.source_time_ns>=this.#pendingLifetime(p.action,p)){this.#pending.delete(id);this.counts.expired++;}
   }
   #pendingLifetime(action,pending=null){
-    if(action?.action_type==='b')return this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:NS;
+    if(action?.action_type==='b')return this.#latencyProfile.name!=='local-v1'?1_000_000_000n:NS;
     if(pending?.initialWitness)return 500_000_000n;
     if(this.bootstrap.input_authority_policy==='acquired_input_frame_witness_v1'&&action?.action_type==='begin_grab')return 500_000_000n;
-    if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)return this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:500_000_000n;
+    if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)return this.#latencyProfile.name!=='local-v1'?1_000_000_000n:500_000_000n;
     return this.#latencyProfile.input;
   }
   #ackLifetime(action,ack,pending){
-    if(action?.action_type==='b'&&this.#latencyProfile.name==='wan-mujoco-v1')return ack?.accepted===true?1_000_000_000n:this.#latencyProfile.input;
+    if(action?.action_type==='b'&&this.#latencyProfile.name!=='local-v1')return ack?.accepted===true?1_000_000_000n:this.#latencyProfile.input;
     if(pending?.initialWitness)return ack?.accepted===true&&ack.reason==='calibration_result'?500_000_000n:this.#latencyProfile.input;
     if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)
-      return ack?.accepted===true&&ack.reason==='enable_acknowledged'?(this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:500_000_000n):this.#latencyProfile.input;
+      return ack?.accepted===true&&ack.reason==='enable_acknowledged'?(this.#latencyProfile.name!=='local-v1'?1_000_000_000n:500_000_000n):this.#latencyProfile.input;
     return this.#pendingLifetime(action);
   }
   sample(input) {

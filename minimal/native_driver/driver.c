@@ -13,7 +13,7 @@ static int64_t now_ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);
 typedef struct {double q,v,a,age,p[K],brake[4][2],bq,bv,ba,bduration;int bn,mode,park;int64_t deadline,budget,feedback,sequence;uint64_t generation;} Axis;
 typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base;} Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
- mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000)||m->nv>128||m->nu!=23||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
+ mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||m->nu!=23||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
  Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;c->input_lifetime=input_lifetime;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
  for(int a=0;a<N;a++){if(ids[a]<0||ids[a]>=m->nq||ids[23+a]<0||ids[23+a]>=m->nv||ids[46+a]<0||ids[46+a]>=m->nu){free(c);return NULL;}c->ax[a].q=d->qpos[ids[a]];c->ax[a].sequence=-1;}
  c->last_sample=now_ns();c->last_simulation=d->time;return c;

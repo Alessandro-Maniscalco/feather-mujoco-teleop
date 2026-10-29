@@ -19,8 +19,10 @@ class LatencyProfile:
 
 _LOCAL = LatencyProfile('local-v1',200_000_000,500_000_000,250_000_000,250,150)
 _WAN = LatencyProfile('wan-mujoco-v1',400_000_000,1_000_000_000,1_000_000_000,1000,2000,endpoint_fit_ns=500_000_000)
+_WAN2 = LatencyProfile('wan-mujoco-v2',500_000_000,1_000_000_000,1_000_000_000,1000,2000,endpoint_fit_ns=500_000_000)
 
 def latency_profile(name='local-v1'):
     if name=='local-v1':return _LOCAL
     if name=='wan-mujoco-v1':return _WAN
+    if name=='wan-mujoco-v2':return _WAN2
     raise ValueError('explicit_known_latency_profile_required')

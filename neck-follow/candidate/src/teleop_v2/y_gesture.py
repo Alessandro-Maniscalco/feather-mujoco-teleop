@@ -25,7 +25,7 @@ class EnableDisableRequest:
 
 class YGesture:
     def __init__(self, *, release_policy=None, input_lifetime_ns=INPUT_LIFETIME_NS):
-        if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000):raise ValueError("explicit_y_input_lifetime_required")
+        if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError("explicit_y_input_lifetime_required")
         self.input_lifetime_ns=input_lifetime_ns
         if release_policy not in (None, COMPLETED_RELEASE_POLICY):
             raise ValueError("explicit_completed_y_release_policy_required")

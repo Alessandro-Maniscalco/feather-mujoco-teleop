@@ -87,7 +87,7 @@ def validate(course):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1','wan-mujoco-v2'),default='local-v1');a=p.parse_args()
     course=build(a.candidate,latency_profile_name=a.latency_profile);validate(course)
     with a.output.open('x') as f:json.dump(course,f,separators=(',',':'));f.write('\n')
     print(json.dumps({k:v for k,v in course.items() if k!='samples'}))
