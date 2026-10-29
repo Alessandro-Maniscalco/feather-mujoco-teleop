@@ -89,3 +89,4 @@ minimal/test_native_rejection_events.py
 minimal/test_opus_owner_review.py
 neck-follow/candidate/tests/test_late_stop_r19.py
 neck-follow/candidate/tests/test_unqualified_action_receipt.py
+minimal/test_enable_coverage_reason.py

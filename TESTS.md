@@ -163,7 +163,7 @@ installing the Python dependencies above, run:
 ```sh
 .venv/bin/python -B neck-follow/candidate/operator/camera/test/make-control-wire-fixtures.py \
   neck-follow/candidate neck-follow/candidate/operator/camera/test/control-wire-fixtures.json
-node --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,control-wire,compact-intent-wire,control-http,control-http-capacity,cloud-transport,cloud-pending-body-budget}.test.mjs
+node --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,control-client,control-wire,compact-intent-wire,control-http,control-http-capacity,cloud-transport,cloud-pending-body-budget}.test.mjs
 ```
 
 In a clean checkout the output does not exist. The generator refuses to overwrite

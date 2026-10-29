@@ -678,7 +678,10 @@ class MinimalRuntime:
                 if self.collision_monitor is not None:
                     if not self.collision_monitor.rearm_after_enable():
                         rollback_enable()  # Revoke provisional authority before fallible Hold bookkeeping.
-                        self._collision_hold(CollisionResult(False,'collision_enable_coverage_lost','measured'),time.monotonic_ns())
+                        failed_ns=time.monotonic_ns()
+                        self._collision_hold(CollisionResult(False,'collision_enable_coverage_lost','measured'),failed_ns)
+                        self.operations.reason='collision_enable_coverage_lost'
+                        self.events.append(dict(kind='operation_rejected',operation='enable',reason='collision_enable_coverage_lost',now_ns=failed_ns))
                         return False
                     self.collision_coverage=self.collision_monitor.coverage()
             else:self.body.brake();self.wheels.brake()
