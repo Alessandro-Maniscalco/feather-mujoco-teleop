@@ -21,7 +21,7 @@ for(const failure of ['head_query','malformed_head','drawing_query'])test('anima
   session:{bootstrap:{}},lastInput:null,errors:[],innerWidth:640,innerHeight:400,
   immersive:{visibilityState:'visible',inputSources:[{handedness:'right',gamepad:pad,gripSpace:{}}]},
   nsNow:()=>String(2n**60n+123n),acceptSample:x=>{events.push('sample');samples.push(x);},
-  control:{status:()=> 'Holding',snapshot:()=>({enabled:false,stopped:false}),ownerState:()=>null,recoveryHint:()=>null},
+  control:{status:()=> 'Holding',snapshot:()=>({enabled:false,stopped:false}),ownerState:()=>null,recoveryHint:()=>null,initialCalibrationHint:()=>null,setPresentation(){}},
   view:{label:'Holding',setLabel(){},setEnableHint(){},disconnect(){disconnects++;},renderXR(){renders++;},
    renderer:{xr:{getReferenceSpace:()=>({})},setAnimationLoop(callback){context.callback=callback;}}},
   disarm(){disarms++;},updateInteraction(){},presentation(){throw Error('No invalid head presentation');}});

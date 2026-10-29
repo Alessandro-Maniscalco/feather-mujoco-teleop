@@ -10,6 +10,7 @@ const THREE=await import(pathToFileURL(vendor));
 const rgb=await import(pathToFileURL(candidate+'/operator/camera/rgb-view.mjs'));
 const mapping=await import(pathToFileURL(candidate+'/operator/camera/controller-mapping.mjs'));
 const wire=await import(pathToFileURL(candidate+'/operator/camera/control-wire.mjs'));
+const latency=await import(pathToFileURL(candidate+'/operator/camera/latency-profile.mjs'));
 const current=process.env.DISPLAY_TEST_SOURCE??candidate+'/operator/camera/stereo-display.mjs';
 const baseline=fileURLToPath(new URL('./fixtures/stereo-display-before-buffer-reuse.mjs',import.meta.url));
 const I=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],SIZE=1280*400*4;
@@ -22,9 +23,9 @@ class NoGpuRenderer{
 function display(source=current){
  const allocations=[];
  const ArrayType=new Proxy(Uint8Array,{construct(target,args){const value=Reflect.construct(target,args);allocations.push(value.byteLength);return value;}});
- let code=fs.readFileSync(source,'utf8');assert.equal((code.match(/^import /gm)||[]).length,source===baseline?3:4);
+ let code=fs.readFileSync(source,'utf8');assert.equal((code.match(/^import /gm)||[]).length,source===baseline?3:5);
  code=code.replace(/^import .*;\n/gm,'').replace('export class StereoDisplay','globalThis.StereoDisplay=class StereoDisplay');
- const context=vm.createContext({THREE:{...THREE,WebGLRenderer:NoGpuRenderer},...rgb,...mapping,...wire,
+ const context=vm.createContext({THREE:{...THREE,WebGLRenderer:NoGpuRenderer},...rgb,...mapping,...wire,...latency,
   Uint8Array:ArrayType,Uint8ClampedArray,structuredClone,document:{createElement:canvas}});
  new vm.Script(code,{filename:source}).runInContext(context);
  const view=new context.StereoDisplay(canvas());allocations.length=0;

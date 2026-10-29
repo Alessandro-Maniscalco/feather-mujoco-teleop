@@ -22,6 +22,7 @@ minimal/test_owner_cleanup_independent.py
 minimal/test_owner_cleanup_interrupt.py
 minimal/test_preview_inprogress_receipt.py
 minimal/test_preview_partial_startup.py
+minimal/test_recent_tail.py
 minimal/test_transaction_rearm.py
 minimal/test_transaction_final.py
 minimal/test_transaction_commit.py

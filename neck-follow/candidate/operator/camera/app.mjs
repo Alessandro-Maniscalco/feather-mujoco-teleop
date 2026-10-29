@@ -376,9 +376,12 @@ async function lookaheadPixels(){
 }
 void clock();void pixels();void sessions();
 view.renderer.setAnimationLoop((_time,xrFrame)=>{
-  let draw=null;
+  let draw=null,statusFailed=false;
+  const failStatus=(where,error)=>{statusFailed=true;if(errors.length<128)errors.push(where+': '+String(error));
+    control?.setPresentation(null);shown=null;shownFrame=null;};
   if(control){
     controlOwner?.checkAvailability(BigInt(nsNow()));
+    try{
     const now=BigInt(nsNow()),label=control.status(now,view.proof),state=control.snapshot();let hint=null;
     const owner=control.ownerState(now,view.proof),recovery=control.recoveryHint(now,view.proof,lastInput?.y===true),alignment=control.initialCalibrationHint(now);
     if(state.stopped&&['Stopped','Stopping','Disconnected'].includes(label)&&session.bootstrap.feedback_schema==='operator-feedback-v3')
@@ -405,7 +408,13 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
     if(session.bootstrap.image_detail)hint='Image test; controls disabled';
     const display=controlTransportStatus(http.snapshot(),label,hint);
     view.setEnableHint(display.hint);if(view.label!==display.label)view.setLabel(display.label);
+    }catch(error){failStatus('status presentation',error);}
   }
+  const safeInteraction=()=>{
+    try{if(statusFailed)view.setInteraction(null,{eligible:{},goals:{}});else updateInteraction();}
+    catch(error){failStatus('status interaction',error);
+      try{view.setInteraction(null,{eligible:{},goals:{}});}catch(fallbackError){if(errors.length<128)errors.push('interaction fallback: '+String(fallbackError));}}
+  };
   if(xrFrame&&immersive) {
     let acquired=null;
     if(control||sessionTransition){
@@ -424,14 +433,14 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
       const m=Array.from(head.transform.matrix),rows=Array.from({length:16},(_,i)=>m[(i%4)*4+Math.floor(i/4)]);
       view.beginView(rows,ipd);initialXr=false;
     }
-    updateInteraction();
+    safeInteraction();
     try{draw=view.renderXR(nsNow(),head);}catch{displayUnavailable('render_failed');}
   } else {
-    updateInteraction();
+    safeInteraction();
     try{draw=view.renderDesktop({width:innerWidth,height:innerHeight,translation:lastInput?.head?.position??[0,0,0],orientation:lastInput?.head?.orientation??null,nowNs:nsNow(),samplingPolicy:session.bootstrap?.desktop_sampling_policy??'source2x_v1'});}catch{displayUnavailable('render_failed');}
   }
   if(draw?.reason==='drawing_buffer_unavailable')displayUnavailable(draw.reason);
-  presentation(draw);
+  if(!statusFailed)presentation(draw);
 });
 function updateInteraction(){
   const now=BigInt(nsNow()),eligible={},goals={};

@@ -62,6 +62,10 @@ R21/R23 source-release recording: new v2 manifests bind the included current con
 
 R02/R08/R19/R23 use a retained, startup-verified native executor with bounded rearm and rollback. Original native ingress receipt anchors the unchanged 65 ms Stop check; missing receipt is incomplete. Per-Enable disk verification is replaced by startup binding and recording-time drift rejection. [Decision and limitations](docs/RETAINED_EXECUTOR_DECISION_20261028.md).
 
+R21 recent-history clarification: a bounded debug window continues retaining the newest valid original rows after optional full-stream recording fails. Preserve recorder refusal/exception, cumulative loss and the incomplete verdict; a current window cannot replace missing full originals. [Decision](docs/RECENT_DIAGNOSTIC_HISTORY_20261029.md).
+
+R08/R19/R28 presentation isolation: optional status/hint drawing errors must not prevent original XR button/pose acquisition or priority B Stop emission. Retain bounded error evidence and retract that frame's presentation authority; collision Hold cannot rearm. [Confirmed hint defect and repair scope](docs/COLLISION_HOLD_VIEW_FIX_20261029.md).
+
 ## Specs: selected operator controls
 
 | Input | Action |

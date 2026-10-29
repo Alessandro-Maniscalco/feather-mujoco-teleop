@@ -1,8 +1,14 @@
 # Private MuJoCo source candidate
 
-**Goal:** State what this candidate implements and what its simulation evidence establishes. Recursive Opus review and root acceptance of the selected simulation scope are complete.
+**Goal:** State what this candidate implements and what its simulation evidence establishes. Historical WAN scope remains accepted; the new collision-Hold presentation repair is under qualification.
 
 Executing controls are bound to `9e34435`. The first actual courses used `41a7d96`; the later full-trace/return-heavy courses use `558e5fc`. These include qualification-only post-release readiness, exact 64-bit decoding and relocated-helper bindings. `1dc2c6f` subsequently fixes that helper's loss fence and pins its in-place decoder; `b90ec19` rejects malformed sample times and treats unknown sampled health as loss. Focused tests and two retained-record replays cover this qualification-only repair; no new motion course is claimed. Later metadata does not imply a new executing test. This source-only Linux handoff excludes robot assets, recordings, environments, native binaries and private historical fixtures. Follow [setup](README.md), [structure](STRUCTURE.md) and [development checks](TESTS.md).
+
+## Collision-Hold presentation repair
+
+The valid held/unheld-Y collision-recovery hints previously threw before XR acquisition/rendering when controllers were tracked. A deterministic WAN replay reproduced acquisition only at500ms expiry; hiding controllers removed the failing hint. The repair admits both producer hints and separates status/interaction errors from input and rendering. It retracts presentation evidence on error before another sample and keeps owner availability failures distinct. Hold and all motion/freshness limits remain unchanged. Eleven actual-callback regression cases are included in the supported developer selection; the root affected XR group passes66cases. Optical confirmation of the reported vibration remains pending; acceptedG2 is not reopened. [Repair scope](docs/COLLISION_HOLD_VIEW_FIX_20261029.md).
+
+The bounded recent diagnostic window now updates after optional recorder refusal/exception while retaining loss and incomplete verdicts (21focused checks). Route cleanup independently records ordinary browser/proxy termination errors and continues other owned cleanup (19focused checks); stale route-helper mocks and two display imports were also corrected. These scoped checks do not qualify newG1/G3/G4; exact final-source qualification follows the independent full-tool review. Earlier failures and original recordings remain external and unchanged.
 
 ## Current follow-up
 

@@ -6,20 +6,20 @@
       "sha256": "92069c01967c08e999e8b9bfccb7d815ad8d652f1254626de49a6db9cf68f159"
     },
     "CURRENT_TESTS.txt": {
-      "bytes": 4055,
-      "sha256": "96dfef19533cdc01b5d890dc73e301ce33d9f4d72847a05c4f48e287ed70cc6f"
+      "bytes": 4083,
+      "sha256": "9fc1461cf5f8b2b6cfa4e44ef50cf4484c588963705145c7fff481eb99a1fb24"
     },
     "README.md": {
       "bytes": 5479,
       "sha256": "a6633c85e238e80259b5a2ede64f7eab8855545c2dec7acdbce490a3b8ece0a7"
     },
     "RELEASE.md": {
-      "bytes": 6856,
-      "sha256": "4111027e2adb5ff4224eba91608b24799f26883dc7050c137add0e4ffbae55db"
+      "bytes": 8267,
+      "sha256": "4910b200fd7dfd5c411a0bdf72eb03b45d6020cdcc854d4b739b5f5bde13e720"
     },
     "REQUIREMENTS_and_SPECS.md": {
-      "bytes": 45608,
-      "sha256": "80c72f63277eae71f70d944e52666143676f2b4621a52e18cf795279f3134b56"
+      "bytes": 46301,
+      "sha256": "b4121fe60cb61dd0f3b50b8fa1214d80edbd0531b03e77ab53f63ed9063b1f31"
     },
     "STRUCTURE.md": {
       "bytes": 2067,
@@ -40,6 +40,10 @@
     "bootstrap_decisions.py": {
       "bytes": 2118,
       "sha256": "ddae371ba68be7c8a22bb52525db94cef201f99b93c7633ba4d4ec25f0d1abb8"
+    },
+    "docs/COLLISION_HOLD_VIEW_FIX_20261029.md": {
+      "bytes": 1566,
+      "sha256": "0fac8a64cf93dc7e290984931c1f066e1c0e79306c2aaec17f24fb41f963226a"
     },
     "docs/DECISIONS_INDEX.md": {
       "bytes": 11528,
@@ -72,6 +76,10 @@
     "docs/PORTABLE_LAUNCH_DECISION_20261028.md": {
       "bytes": 2274,
       "sha256": "87623c7ee865c3b214ce6b0e2af718c9a362c5144819805f9195b1f774450f05"
+    },
+    "docs/RECENT_DIAGNOSTIC_HISTORY_20261029.md": {
+      "bytes": 1325,
+      "sha256": "e1a002354c3fc13af3ba60b29abd81c2a9372f623dbea621f25e3c9c79bd0d1c"
     },
     "docs/RETAINED_EXECUTOR_DECISION_20261028.md": {
       "bytes": 2791,
@@ -382,8 +390,8 @@
       "sha256": "dc9aa807f4eb30780a351ed0fe641a71ff5a6c8035a430fa7448bea62456d682"
     },
     "minimal/route_qualification.py": {
-      "bytes": 23999,
-      "sha256": "1cf4f46b523392d6be404aca40a76d55428a92c66b634d40f69d9a7bbc877417"
+      "bytes": 24303,
+      "sha256": "60fc7fc561b2a50b3e880a94cbb1fcd58f7a5d399aa48f9fd034dfe25ac0871a"
     },
     "minimal/run.py": {
       "bytes": 1070,
@@ -466,8 +474,8 @@
       "sha256": "7e4111f6a4b3fd07c8bdd9186b3760ecdaadc7e2383ca55cba7a7a55164f4b08"
     },
     "minimal/test_cycle_recording_dedup.py": {
-      "bytes": 16125,
-      "sha256": "01c0ac41489bfb66efc2047f35eee4256ab1055a01c413d7f6e8167daff84757"
+      "bytes": 16440,
+      "sha256": "3e80dc13a54f91f79e93655d5ab7dd141825ddf1b123d790b1058ecd888af091"
     },
     "minimal/test_enable_coverage_reason.py": {
       "bytes": 5986,
@@ -809,6 +817,10 @@
       "bytes": 13431,
       "sha256": "953cab3a4105d896d2502108a3a6670366cafd6808683408e42e3702b28238c9"
     },
+    "minimal/test_recent_tail.py": {
+      "bytes": 3661,
+      "sha256": "fba5850150309ed16efb8dfcbb935b21f6d30ff10c5ba2c3a8855a5f35fc8e52"
+    },
     "minimal/test_records.py": {
       "bytes": 13318,
       "sha256": "b71c3a0f69723affe2241d79bb6136f29bf99ff7a28bb2858cc9c451f8513e49"
@@ -874,8 +886,8 @@
       "sha256": "1aa65dbf878272277e6baf1cee73d88a423687646232da926213f1cd47625636"
     },
     "minimal/test_route_cleanup_independence.py": {
-      "bytes": 9285,
-      "sha256": "002ac39dc4cc9298ddc35b4e2005146b2faafcd61f1f2775543df440e6e9a162"
+      "bytes": 14937,
+      "sha256": "2d3b88e8279a189cb681501f353034b3e2a09d8039be78ec0dc987ed9d4e7b6f"
     },
     "minimal/test_route_endurance.py": {
       "bytes": 7555,
@@ -958,8 +970,8 @@
       "sha256": "3426d6c3b743782a5edbbcded17133d301af3d687013e0fdc947c341ccce4f24"
     },
     "neck-follow/candidate/operator/camera/app.mjs": {
-      "bytes": 31595,
-      "sha256": "82ef457c8987a8f0c7b61280fe775f38e62ae6ea1214f1dba303742f2cf3f446"
+      "bytes": 32231,
+      "sha256": "eed18696b29e3b144128f3610763c684e2bd3fdd7d8166c01420193328cf99f5"
     },
     "neck-follow/candidate/operator/camera/avc-packet.mjs": {
       "bytes": 8055,
@@ -1026,12 +1038,12 @@
       "sha256": "25e5e60ddf81c41556a54b1c2a3890353818263b1644b794d774e9add0693de0"
     },
     "neck-follow/candidate/operator/camera/stereo-display.mjs": {
-      "bytes": 24042,
-      "sha256": "89524d81d3d5e8ff9108e14375041f7ddda4408c0ac268bdcbdaf94b3173e862"
+      "bytes": 24233,
+      "sha256": "9ea9eaf2310dcfee404e400f94eb7a642a052094f54e082d0706cb6497a0aa3e"
     },
     "neck-follow/candidate/operator/camera/test/app-xr-input.test.mjs": {
-      "bytes": 2671,
-      "sha256": "a826c7ce7bb1d901a706a63e8102ce838e687d45f96a7682029d21304b0da895"
+      "bytes": 2723,
+      "sha256": "fb6dca153a36ab9f328f91af42fe4ea26b21fe5fb27b6cb678eb1d0e95dd9e1d"
     },
     "neck-follow/candidate/operator/camera/test/avc-packet.test.mjs": {
       "bytes": 10497,
@@ -1102,8 +1114,8 @@
       "sha256": "5f95915700b506d1a1d75aa00be219eb20dbabc3dce76572765e162e007f0c1a"
     },
     "neck-follow/candidate/operator/camera/test/display-buffer.test.mjs": {
-      "bytes": 10789,
-      "sha256": "abafd11071b8f817111ce915fb638529683a62abf353299864ef14324412674d"
+      "bytes": 10893,
+      "sha256": "4081e81bcc233baad2b6a05e8fdb4bc56fd369e1170722b0013ccd2682e50cf6"
     },
     "neck-follow/candidate/operator/camera/test/document-context.test.mjs": {
       "bytes": 1005,
@@ -1134,12 +1146,16 @@
       "sha256": "68a17f5354d710cf98971015a8400ffbe2b9b9ded66017d7fa174e5f0a7daa67"
     },
     "neck-follow/candidate/operator/camera/test/gravity-view-placement.test.mjs": {
-      "bytes": 14995,
-      "sha256": "736c66a83bb309aa23912ee2c560b0c5fffbb9b5a48eed6b34a3b7348607625e"
+      "bytes": 15099,
+      "sha256": "57a7d9f1c8b8b0c2523242cf0e7c57f0a6e300f0b21bc6e3a8beb48e5f78b09a"
     },
     "neck-follow/candidate/operator/camera/test/head-mapping.test.mjs": {
       "bytes": 1283,
       "sha256": "d57f8783d04a8fed64ebc6091d0124cc9ae6f22111e37c61eae0f98ef5b956d2"
+    },
+    "neck-follow/candidate/operator/camera/test/hold-hint-regression.test.mjs": {
+      "bytes": 10837,
+      "sha256": "df274bdaa8877040e60b4134313fb0c7223089ab6d6040743b725d6947c780de"
     },
     "neck-follow/candidate/operator/camera/test/initial-alignment.test.mjs": {
       "bytes": 11154,
@@ -3566,8 +3582,8 @@
       "sha256": "9e75a84d6fdf2b78142ba5aeb37a04955a1362b98c7a3747aecc96033c44ab3e"
     },
     "neck-follow/candidate/tools/owner_heap.py": {
-      "bytes": 8183,
-      "sha256": "a0d193c91f9fe37605fe63bda322fa25a92875bb13e7fe9827978ef7219173c4"
+      "bytes": 8551,
+      "sha256": "80a804f3f8ded511d578931bde75c60645889be03cf46c0238c9eec2aec952c7"
     },
     "neck-follow/candidate/tools/preflight.py": {
       "bytes": 449,
@@ -3710,8 +3726,8 @@
       "sha256": "bcfacf4a07bd9c44cfe7c0f126da2141ab8c1bcceffb4edb1586067d620e1ff6"
     },
     "run-current-tests.sh": {
-      "bytes": 3713,
-      "sha256": "01ca4288e64233ee9c0338db9564b76f9b4c75c8d128e9dd9deb21c3058666c4"
+      "bytes": 3734,
+      "sha256": "8c61a26abbb9cc80aa2f02d6ab366c03561115c31bbec0a4e9ffd5d9e25c931c"
     },
     "test_bootstrap_decisions.py": {
       "bytes": 1609,

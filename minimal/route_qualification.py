@@ -194,13 +194,15 @@ def route_run(a):
         browser=launch([a.node,str(out/'browser-adapter.mjs'),str(out/'browser'),str(course)],'browser');result['browser_returncode']=browser.wait(timeout=85)
     except BaseException as error:result['error']=type(error).__name__+':'+str(error)
     finally:
-        result['browser_cleanup']=terminate(browser)
+        try:result['browser_cleanup']=terminate(browser)
+        except Exception as error:result['browser_cleanup_error']=repr(error)
         if owner is not None:
             try:
                 if owner.poll()is None:result['stop_returncode']=stop_owner(out/'runtime',minimal)
                 result['owner_returncode']=owner.wait(timeout=20)
             except BaseException as error:result['owner_cleanup_error']=repr(error)
-        result['proxy_cleanup']=terminate(proxy)
+        try:result['proxy_cleanup']=terminate(proxy)
+        except Exception as error:result['proxy_cleanup_error']=repr(error)
         for f in logs:f.close()
         try:
             result['owned_cleanup']=cleanup_originals(out/'runtime')
@@ -211,6 +213,7 @@ def route_run(a):
                 for ref in compression['generated']:pins.verify(ref)
                 verify_browser_binding(adapter,binding)
             pins.need('owned_cleanup' in result,'independent owned cleanup readback failed')
+            pins.need(not result.get('browser_cleanup_error') and not result.get('proxy_cleanup_error'),'independent process cleanup failed')
             with gzip.open(out/'browser/browser-originals.jsonl.gz','rt')as stream:first=json.loads(next(stream))
             ready_mark=next(m for m in first['markers']if m['name']=='ready');pins.need(ready_mark['session_epoch']==result['session_id'],'bootstrap/original browser session');result['native_capture_epoch']=json.loads((out/'runtime/preview-result.json').read_text())['route']['capture_epoch']
             result['proxy_readback']=auditor.audit_proxy(out/'proxy',config)

@@ -113,6 +113,8 @@ export class StereoDisplay {
       'Release Y; clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
       'Clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
       'Collision Hold: release grips; center sticks\nPress and HOLD Y to recover',
+      'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
+      'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
       'RECOVERY: collisions NOT enforced\nKeep Y held; release to Hold',
       'RECOVERY: collisions NOT enforced\nRelease Y when clear to resume',
       'RECOVERY: hold Y and grab at green\nRelease Y when clear; collisions resume',
