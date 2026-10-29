@@ -15,4 +15,14 @@
 - Transport restriction: expired same-edge health continuation without an owned native receipt is fail-closed. The selected cloudpush profile supplies that receipt; historical SDK-delivery profiles do not. Fresh raw health remains ordinary admission; S12 old-stamp grabs may survive while body arming is withdrawn. No SDK receipt is inferred.
 - Keep the existing200ms held-Y policy; WAN collision-escape usability is still unqualified. Do not silently widen it.
 
+- S12 stream backpressure: permit only exactly accounted pre-transport refusal of replaceable state updates and redundant physical-edge heartbeats. New edges and accepted action/ACK traffic remain strict. [Criteria](#s12-stream-backpressure).
+
 Qualification and final source bindings will be recorded separately. No new smoother, extrapolation, stopping envelope, physical capability or endurance claim is selected.
+
+## S12 stream backpressure
+
+A refused heartbeat must match an earlier original request for the same physical edge and current authority, with an eventual exact qualified owner ACK. A refused identical B retry retains its original action bytes, source and stamp; every accepted copy and ACK must match, and original first-native-receipt Stop timing remains binding. Owner application or Stop before refusal is not inferred.
+
+This weakens delivery of each constructed refresh. A final update may also be refused, leaving the last admitted reference subject to its original expiry, a later accepted update or Stop. Unknown delivery, new-edge loss, source mutation and unexplained gaps fail. The held-Y recovery limit remains 200 ms; the current S12 qualification excludes Y-true recovery heartbeats.
+
+The original strict Incomplete reports remain, alongside versioned original-data readers and negative controls. Selected simulation results and their scope are described in [RELEASE.md](../RELEASE.md); private raw evidence is not bundled with the source.

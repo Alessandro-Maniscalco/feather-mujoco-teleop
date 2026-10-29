@@ -26,6 +26,12 @@
 - Run supported checks from a clean source checkout. A private fixture present on the developer machine can mask a broken export. Missing historical originals must skip explicitly; malformed supplied originals must still fail.
 - Retain bounded failure context and concise durable summaries; avoid recording every successful test indefinitely. Preserve unique failures, provenance, current evidence and restore indexes. Only remove local originals after a verified private archive and dependency review.
 
+- Check owner health for the current session and grab generations after release, before starting the park gesture. Browser Ready and empty grants alone did not establish post-release health; the first park request was correctly refused.
+- When relocating a browser script, bind and test its full import chain. Copying the readiness helper alone left its relative control-wire decoder unresolved. Recheck both source and generated helper bytes before and after a run.
+- Preserve 64-bit wire times as integers. JavaScript Number parsing can lose original timestamp precision; test boundaries beyond 2^53 using the shared typed decoder.
+- Separate refused pre-transport attempts from accepted actions and ACKs. Account the exact original sequence, identity and disposition; do not infer receipt, rebase time or grant authority. A retry of the same B action is not a new action.
+- Run independent reviews with the exact source and selected scope. A reviewer that loses context or fails to finish supplies no verdict; a test-group setup failure is not evidence of a controller failure.
+
 ## SO101 and physical readiness
 
 - A real encoder-based forward-kinematics pose is not an image calibration. The SO101 held-out registration error was approximately 119–162 pixels; an uncalibrated camera pose, intrinsics or image crop prevents a valid overlay. Do not deploy a single-pose visual fit as calibration.
