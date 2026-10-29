@@ -1,12 +1,14 @@
 # Private MuJoCo source candidate
 
-**Goal:** State what this candidate implements and what its simulation evidence establishes. Final recursive source review and root admission are pending.
+**Goal:** State what this candidate implements and what its simulation evidence establishes. Recursive Opus review and root acceptance of the selected simulation scope are complete.
 
-Executing controls are bound to `9e34435`; `41a7d96` adds qualification-only post-release readiness, exact 64-bit decoding and relocated-helper bindings. Later metadata does not imply a new executing test. This source-only Linux handoff excludes robot assets, recordings, environments, native binaries and private historical fixtures. Follow [setup](README.md), [structure](STRUCTURE.md) and [development checks](TESTS.md).
+Executing controls are bound to `9e34435`. The actual courses used `41a7d96`, adding qualification-only post-release readiness, exact 64-bit decoding and relocated-helper bindings. `1dc2c6f` subsequently fixes that helper's loss fence and pins its in-place decoder; `b90ec19` rejects malformed sample times and treats unknown sampled health as loss. Focused tests and two retained-record replays cover this qualification-only repair; no new motion course is claimed. Later metadata does not imply a new executing test. This source-only Linux handoff excludes robot assets, recordings, environments, native binaries and private historical fixtures. Follow [setup](README.md), [structure](STRUCTURE.md) and [development checks](TESTS.md).
 
 ## Current follow-up
 
 Confirmed fixes address stale positive recovery ACKs, delayed authenticated Stop, clear-geometry Enable, IK completion-versus-poll timing, original input health handoffs and retained per-profile lifetimes. No additional executing smoother, command queue or motion-safety certificate was added. [Decisions](docs/OPUS_REVIEW_DECISIONS_20261029.md) explain the exact behavior and tradeoffs.
+
+The qualification helper now invalidates a prior ready witness on an observed original focus/tracking loss, including a locally refused action. A delayed pre-loss ACK cannot restore it; a newer original TRUE and matching owner ACK are required. The records manifest pins the decoder actually imported by the in-place helper, including when another candidate directory is selected. Neither repair changes the controller's independent park admission.
 
 `local-v1` remains the default 200 ms input profile. `wan-mujoco-v1` retains 400 ms; the explicit `wan-mujoco-v2` simulation profile uses 500 ms. The latter permits 100 ms more pursuit after input silence; it adds no intentional steady-state command delay. Held-Y remains 200 ms and is not qualified for WAN collision escape. Local feedback 250 ms, native received-Stop 65 ms, sampled collision coverage 120 ms, numerical limits and finite 20 s park remain.
 
@@ -26,7 +28,7 @@ The WAN continuity allowance is15% / 250 ms; local 3% is unchanged. The software
 
 The revised S12 rule permits only exactly accounted pre-transport refusal of replaceable head/body/presentation updates and redundant physical-state heartbeats. Every new edge and accepted action/ACK stays strictly accounted. A refused refresh can be the final update: the last admitted reference then remains subject to its original expiry or a later Stop; delivery is not implied. The normal strict report stays Incomplete, with a separate policy-specific original-data result. Input 500 ms expiry was actually exercised; the owned connection cut retains 11 unknown ACK deliveries. A fresh owner/session positively refused the exact old grab before fresh Enable/acquisition. Recovery motion uses the previously selected 482.787 ms simultaneous episode with 0.0860 rad head excursion; its old cleanup-instant false result remains.
 
-Earlier integrated tests and later focused groups are reused by exact affected dependencies; overlapping groups are not summed. Historical missing fixtures/skips are explicit. Current records do not establish comprehensive fresh coverage of every historical gate. Private originals, failed runs, reader versions and exact source/build manifests remain external to this repository.
+Recursive reviews used Opus 5.5 with maximum effort, manual permission mode and tools disabled. Confirmed findings were reproduced and repaired; root checked conditional findings against the complete caller/guard context. Interrupted, quota-limited and no-verdict requests remain recorded as such. The final helper hardening passed 88 affected Node cases and 13 binding cases; the separate records repair passed 13 cases. Two retained-original replays verify the actual sample shape and readiness timing, without a new course. Earlier integrated tests and later focused groups are reused by exact affected dependencies; overlapping groups are not summed. Historical missing fixtures/skips are explicit. Current records do not establish comprehensive fresh coverage of every historical gate. Private originals, failed runs, reader versions and exact source/build manifests remain external to this repository.
 
 ## Preserved qualification and operational boundary
 

@@ -26,3 +26,9 @@ A refused heartbeat must match an earlier original request for the same physical
 This weakens delivery of each constructed refresh. A final update may also be refused, leaving the last admitted reference subject to its original expiry, a later accepted update or Stop. Unknown delivery, new-edge loss, source mutation and unexplained gaps fail. The held-Y recovery limit remains 200 ms; the current S12 qualification excludes Y-true recovery heartbeats.
 
 The original strict Incomplete reports remain, alongside versioned original-data readers and negative controls. Selected simulation results and their scope are described in [RELEASE.md](../RELEASE.md); private raw evidence is not bundled with the source.
+
+## Qualification follow-up
+
+`1dc2c6f` repairs two confirmed evidence-workflow defects: original focus/tracking loss now fences the park-readiness witness, and the manifest includes the actual in-place helper decoder even with an alternate candidate directory. Refused loss reports and delayed pre-loss ACKs are covered. `b90ec19` also rejects malformed sample times and conservatively withdraws readiness for missing/non-TRUE sampled health. Two closed browser-record replays preserve the prior witness timing; the controller and original actuals are unchanged. Conditional owner/profile review questions were resolved against their enclosing guards and shared profile construction without adding code.
+
+The final short Opus review confirms that the helper cannot preserve readiness through malformed or unknown sampled health or grant authority. Root verified the remaining producer assumptions: the bound browser emits a bounded sample array and original monotonic times, writes each original row before checking readiness, and aborts qualification on malformed evidence. Unobserved upstream loss and arbitrary external record consumers are outside this result. No confirmed finding remains in this selected review scope.

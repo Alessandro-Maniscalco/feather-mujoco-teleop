@@ -14,8 +14,8 @@
       "sha256": "a6633c85e238e80259b5a2ede64f7eab8855545c2dec7acdbce490a3b8ece0a7"
     },
     "RELEASE.md": {
-      "bytes": 4987,
-      "sha256": "bc79935dc23a30974219a043a6993b16271b7010966b21f6924185b994c8c11e"
+      "bytes": 6304,
+      "sha256": "254c5d205b836e230fd95f1a4c7ecff5cef3b581e965b3757934c5579e79f1b7"
     },
     "REQUIREMENTS_and_SPECS.md": {
       "bytes": 45005,
@@ -54,20 +54,20 @@
       "sha256": "81f7facf60bff2fcdc84ddeed04145863730acf1817b8be9768722887c1f9484"
     },
     "docs/LESSONS_LEARNED_20261028.md": {
-      "bytes": 8412,
-      "sha256": "69fa7bd582036493d897a70352178484a6c65cc17c5dfb71424ba80d5eca9905"
+      "bytes": 8861,
+      "sha256": "d3a54f9ff5736b97b57ada75a0e27edd4164c82df7e3ad9a7b04d3f8d1ce339f"
     },
     "docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md": {
-      "bytes": 13094,
-      "sha256": "18182b34c4a1a37c1d0e79a0e910b07495efa73a2c5512c4a4970c53070133ac"
+      "bytes": 13212,
+      "sha256": "7d0441ae0f2e2009424e7769866dc563764c146442c498d465e4937c98d48cd5"
     },
     "docs/MEASURED_WAN_REPLAY_20261028.md": {
-      "bytes": 6425,
-      "sha256": "e94212ffbd4d9950a4cddc2c080cb4f79ff405c0a6b6b282ca5221bda4dd061c"
+      "bytes": 6592,
+      "sha256": "716e73cb076b1bca013f582f74fdd59d43eaa7cf250ca93f7975a231d99db2f6"
     },
     "docs/OPUS_REVIEW_DECISIONS_20261029.md": {
-      "bytes": 5054,
-      "sha256": "de1bb19c1b7cdac799819b2ababb9cd39d5c61fb36111e9471235921a8adacd9"
+      "bytes": 6279,
+      "sha256": "779173d028e57b5e25c7adcbb5ea5b64543be48c507fe65c49a64a0cf3a77ed6"
     },
     "docs/PORTABLE_LAUNCH_DECISION_20261028.md": {
       "bytes": 2274,
@@ -286,12 +286,12 @@
       "sha256": "9744e0e74dca259767f196412509c32da64b58c0c50eaa8d85647713e445e34c"
     },
     "minimal/park_readiness.mjs": {
-      "bytes": 2723,
-      "sha256": "64c5aa10a1ccec9d8b30712ba91ac50530a54e9c0da083aa71f4d09d631841ac"
+      "bytes": 3738,
+      "sha256": "bb0849d4577908b2e892667246f06915b908f3a58b86305c391ac699d0cf05c8"
     },
     "minimal/park_readiness.test.mjs": {
-      "bytes": 5143,
-      "sha256": "d61ae48df7d13d55551b0ede52ca76d0facaf4f86da72cbabeb89fc46a3d682a"
+      "bytes": 12843,
+      "sha256": "ac17de6e677bb3ddd594a0366e50604e67130da4830e2193b8113d8dc8b303ee"
     },
     "minimal/preview.py": {
       "bytes": 31526,
@@ -342,8 +342,8 @@
       "sha256": "438fff23a295500c343cac7bd43cdde5cb2c457c40d9caedcdb8105971823e8d"
     },
     "minimal/records.py": {
-      "bytes": 14550,
-      "sha256": "a85a1063161ca826a3d82888dfee58208ef51966f876f272a5f733ef5b0a8ec8"
+      "bytes": 14627,
+      "sha256": "19f7cec3b3820317de5230fdfee0be82fe3f9215cd2bfc0687e4ac18eb813d14"
     },
     "minimal/rejoin_recovery.py": {
       "bytes": 11898,
@@ -806,8 +806,8 @@
       "sha256": "953cab3a4105d896d2502108a3a6670366cafd6808683408e42e3702b28238c9"
     },
     "minimal/test_records.py": {
-      "bytes": 12315,
-      "sha256": "009141246735e59e46bd32c77935df02ab8ff545056bdf63a34fb9bd852f1f24"
+      "bytes": 13318,
+      "sha256": "b71c3a0f69723affe2241d79bb6136f29bf99ff7a28bb2858cc9c451f8513e49"
     },
     "minimal/test_refusal_resume.py": {
       "bytes": 1748,

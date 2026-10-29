@@ -14,6 +14,8 @@
 
 ## Testing and evidence
 
+- A test's readiness witness must fence observed loss even if transport refuses that sample. Pin the decoder actually imported by a helper, including when the selected candidate is in another directory. Reproduce failures first, then replay retained originals before scheduling another expensive actual.
+
 - Reproduce and isolate a failure before changing limits or rerunning a long campaign. V24 lost journal observations because the observer queue filled; this did not prove transport loss. Preserve the failed evidence and distinguish observer failures from robot behavior.
 - V25 missed the resource-count gate: sleeping one second *after* a roughly 40 ms collection drifted to 7,064 samples rather than 7,200. A zero-cost mock missed this. Test timing code with realistic nonzero collection cost before an endurance run; use absolute schedules without inventing missed observations.
 - V26 passed the declared MuJoCo G4, not the entire product. Its maximum resource-sample gap was 1.9842 s against a 2 s gate; that 15.8 ms margin is a measured result, not a scheduling guarantee. Thirty cold starts were historical with reviewed deltas, not thirty fresh starts. Older rolling raw was evicted after online validation and cannot be re-read under new rules. See [G4 result](DECISIONS_INDEX.md#decision-f737f3c16475).
@@ -30,7 +32,7 @@
 - When relocating a browser script, bind and test its full import chain. Copying the readiness helper alone left its relative control-wire decoder unresolved. Recheck both source and generated helper bytes before and after a run.
 - Preserve 64-bit wire times as integers. JavaScript Number parsing can lose original timestamp precision; test boundaries beyond 2^53 using the shared typed decoder.
 - Separate refused pre-transport attempts from accepted actions and ACKs. Account the exact original sequence, identity and disposition; do not infer receipt, rebase time or grant authority. A retry of the same B action is not a new action.
-- Run independent reviews with the exact source and selected scope. A reviewer that loses context or fails to finish supplies no verdict; a test-group setup failure is not evidence of a controller failure.
+- After a broad external review, send only exact changed code and the enclosing guards needed for the next question. Repeated full-context maximum-effort requests consumed time and quota without a verdict. A silent or interrupted review is not approval. Distinguish historical source pins from later qualification-only files before comparing hashes.
 
 ## SO101 and physical readiness
 
