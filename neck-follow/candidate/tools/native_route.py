@@ -37,6 +37,7 @@ class NativeRoute:
             if delivery is not None:
                 options.update(control_delivery_policy=delivery,control_binding=ControlBinding.from_runtime(runtime))
             if browser_clock_epoch is not None:options['browser_clock_epoch']=browser_clock_epoch
+            if getattr(getattr(runtime,'latency_profile',None),'name','local-v1')!='local-v1':options['latency_profile_name']=runtime.latency_profile.name
             if runtime.profile.raw.get('operator_pose_history_policy')=='original_browser_intent_window_v1':
                 options['intent_window']=True
             self.transport = LoopbackTransport(output,frame_source=self.render.export_frame_channel(),
@@ -96,6 +97,7 @@ class NativeRoute:
                 or render.camera_mount!=mount_for_profile(runtime.profile) or render.profile.identity!=stereo_for_profile(runtime.profile).identity or prepared.executor_period_ns!=runtime.period_ns
                 or transport.executor_period_ns!=runtime.period_ns
                 or prepared.browser_clock_epoch!=runtime.supervisor.source_clock_epoch
+                or getattr(transport,'latency_profile_name','local-v1')!=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')
                 or transport.intent_window!=(runtime.profile.raw.get('operator_pose_history_policy')=='original_browser_intent_window_v1')
                 or transport.control_lane_policy!=runtime.profile.raw.get('operator_control_lane_policy')
                 or getattr(transport,'control_delivery_policy',None)!=runtime.profile.raw.get('operator_control_delivery_policy')

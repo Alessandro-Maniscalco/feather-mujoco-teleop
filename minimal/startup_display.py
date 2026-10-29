@@ -1,6 +1,6 @@
 """Independent original joined software-display startup; no admission authority."""
 from pathlib import Path
-import gzip,hashlib,json,pickle
+import base64,gzip,hashlib,json,pickle
 from teleop_v2.journal_archive import read_rows
 from teleop_v2.stream_recording import read_records
 from teleop_v2.transport import ClockProof
@@ -18,21 +18,27 @@ def display_bounds(start,lo,hi):
  need(type(start)is int and type(lo)is int and type(hi)is int and 0<=start<=lo<=hi,'launch_display_order')
  return hi-start<=20_000_000_000
 
-def check_presentation_history(actions):
+def check_presentation_history(actions,refused=()):
  ids={};sequences={}
  for _,_,_,wire,_ in actions:
   previous=ids.get(wire.action_id);need(previous is None or previous==wire,'presentation_action_identity_conflict')
   prior=sequences.get(wire.sequence);need(prior is None or prior==wire.action_id,'presentation_sequence_identity_conflict')
+  ids[wire.action_id]=wire;sequences[wire.sequence]=wire.action_id
+ for wire in refused:
+  need(wire.action_id not in ids and wire.sequence not in sequences,'presentation_refusal_conflict')
   ids[wire.action_id]=wire;sequences[wire.sequence]=wire.action_id
  need(set(sequences)==set(range(1,len(sequences)+1)),'presentation_action_sequence_loss')
 
 def check_browser_loss(row):
  need(not row.get('errors') and not row.get('probe_errors') and row['frameHistory']['dropped']==0 and row['frameRequests']['dropped']==0 and row['http']['counts']['historyDropped']==0 and row['clocks']['dropped']==0 and row['sessions']['eventsDropped']==0,'browser_history_loss')
 
-def read_course(R,*,historical=False):
+def read_course(R,*,historical=False,latency_profile_name='local-v1'):
+ from teleop_v2.latency_profile import latency_profile
+ timing=latency_profile(latency_profile_name)
  R=Path(R).resolve();runtime=R/'runtime';origin_file=R/('runner-result.json' if historical else 'owner-launch.json')
  files=[origin_file,R/'source-before.json',R/'bootstrap-original.json',R/'browser/browser-originals.jsonl.gz',R/'browser/browser-result.json',runtime/'owner-start.json',runtime/'ready.json',runtime/'service-command.json',runtime/'preview-result.json',runtime/'originals/producer-result.json',runtime/'originals/writer-result.json',runtime/'journal-archive/manifest.json',*sorted((runtime/'originals').glob('*.tv2r')),*sorted((runtime/'journal-archive').glob('*.tv2j*'))]
  before={str(p):sha(p) for p in files};origin=json.loads(origin_file.read_text());owner=json.loads((runtime/'owner-start.json').read_text());service=json.loads((runtime/'service-command.json').read_text());ready=json.loads((runtime/'ready.json').read_text());bootstrap_response=json.loads(json.loads((R/'bootstrap-original.json').read_text())['raw_utf8']);bootstrap=bootstrap_response['bootstrap'];expected=bootstrap_response['expected'];st=bootstrap['stamp'];
+ need(bootstrap.get('latency_profile','local-v1')==timing.name,'bootstrap_latency_profile_mismatch')
  check_launch(origin,owner,service,ready,sha(R/'source-before.json'),historical=historical,boot_id=None if historical else Path('/proc/sys/kernel/random/boot_id').read_text().strip())
  if not historical:
   command=service['command'];need(origin['preview_path'] in command and '--owner' in command and '--output' in command and str(runtime) in command,'original_prelaunch_preview_identity')
@@ -81,7 +87,15 @@ def read_course(R,*,historical=False):
   ref=wire.presented_frame.reference;k=(ref.epoch,ref.frame_id,ref.profile_hash)
   actions.append((wire.presented_frame.presented_ns,serial,k,wire,event))
  prod=json.loads((runtime/'originals/producer-result.json').read_text());writer=json.loads((runtime/'originals/writer-result.json').read_text());need(prod['dropped']==0 and prod['drained'] is True and writer['error'] is None and prod['offered']==prod['published']==prod['consumed']==prod['written']==writer['records']==writer['last_sequence']==count,'original_stream_incomplete')
- check_presentation_history(actions)
+ refused=[]
+ for row in rows:
+  for event in row['http']['rows']:
+   if event.get('kind')!='local-action-rejection':continue
+   wire=decode_action(base64.b64decode(event['packet']['bytes'],validate=True))
+   if wire.action_type!='presentation':continue
+   need(event.get('priority') is False and event.get('reason')=='action_capacity' and wire.source_time_ns<=int(event['observed_ns']) and wire.stamp.session_epoch==st['session_epoch'] and wire.stamp.config_hash==st['config_hash'] and wire.stamp.model_hash==st['model_hash'] and wire.clock_epoch==bootstrap['clock_epoch'],'presentation_refusal_original_binding')
+   refused.append(wire)
+ check_presentation_history(actions,refused)
  for presented,serial,key,wire,event in sorted(actions,key=lambda x:(x[0],x[1])):
   if key not in decode or key not in captures or key not in journal:continue
   dec=decode[key];cap=captures[key];j=journal[key];epoch=capture_epochs.get(key[0])
@@ -99,7 +113,7 @@ def read_course(R,*,historical=False):
    if proof is None or (proof.clock_epoch,proof.offset_lower_ns,proof.offset_upper_ns,proof.expires_ns,proof.drift_ppm)!=(cp['epoch'],int(cp['lower']),int(cp['upper']),int(cp['expires']),int(cp['drift'])):continue
    if not(proof.established_ns<=presented<=observed<=proof.expires_ns) or cp['epoch']!='local-monotonic' or cap['source']['clock_epoch']!=cp['epoch']:continue
    early,late=proof.bounds(int(cap['source']['original_ns']),presented)
-   if not (0<=early<=int(dec['receivedNs']) and late<=presented and presented-early<500_000_000):continue
+   if not (0<=early<=int(dec['receivedNs']) and late<=presented and presented-early<timing.video_ns):continue
    lo,hi=inverse_marker({'original_ns':str(presented),'clock_proof':cp},observed_ns=observed)
    if not 0<=origin['started_ns']<=lo<=hi:continue
    need(all(sha(Path(p))==h for p,h in before.items()),'input_drift')

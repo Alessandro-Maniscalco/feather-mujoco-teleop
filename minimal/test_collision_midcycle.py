@@ -123,7 +123,9 @@ def test_partial_native_fault_after_a_chunk_keeps_one_contiguous_prefix(rig):
     ids=np.array([*plant.body_qids,*plant.wheel_qids,*plant.body_dofs,*plant.wheel_dofs,
         *plant.body_actuators,*plant.wheel_actuators],np.int32)
     driver.lib.driver_destroy(driver.ctx)
-    driver.ctx=driver.lib.driver_create(plant.model.mj._address,plant.data._address,ids.ctypes.data,caps.ctypes.data)
+    driver.ctx=None
+    driver.ctx=driver.lib.driver_create(plant.model.mj._address,plant.data._address,ids.ctypes.data,caps.ctypes.data,200_000_000)
+    assert driver.ctx
     geometry=np.array([*(site for side,site in plant.site_ids),plant.base_body_id],np.int32)
     driver.lib.driver_geometry(driver.ctx,geometry.ctypes.data)
     driver.lib.driver_sync(driver.ctx,driver.state.ctypes.data,plant.revision)

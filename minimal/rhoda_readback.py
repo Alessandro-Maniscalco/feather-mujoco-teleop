@@ -13,7 +13,7 @@ SUPERSEDED=('body_acceleration','body_reference_acceleration','body_tracking','b
 LAG_SUPERSEDED=('left_every_commit_exact_original_lag80ms','right_every_commit_exact_original_lag80ms')
 SUPERSEDED+=LAG_SUPERSEDED
 
-def original_commit_checks(samples,goals):
+def original_commit_checks(samples,goals,*,input_lifetime_ns=200_000_000):
  """Bind each new arm reference to its admitted original, without a lag certificate."""
  checks={};details={}
  for side in ('left','right'):
@@ -26,7 +26,7 @@ def original_commit_checks(samples,goals):
    valid.append(okay)
    if okay:
     delta=admitted[latest]['source_original_ns']-last;lags.append((delta*1_000_000+999_899)//999_900)
-  checks[side+'_every_new_reference_exact_admitted_original']=bool(valid and all(valid));details[side]=dict(new_references=len(valid),maximum_observed_newest_input_lag_ns=max(lags)if lags else None,lag_limit=None,original200ms_interval_gate='every_authorized_interval_original200ms')
+  checks[side+'_every_new_reference_exact_admitted_original']=bool(valid and all(valid));details[side]=dict(new_references=len(valid),maximum_observed_newest_input_lag_ns=max(lags)if lags else None,lag_limit=None,**{('original200ms_interval_gate' if input_lifetime_ns==200_000_000 else 'original_interval_gate'):'every_authorized_interval_original'+str(input_lifetime_ns//1_000_000)+'ms'})
  return checks,details
 
 def sha(p):
@@ -36,16 +36,23 @@ def sha(p):
  return h.hexdigest()
 def need(v,m):
  if not v:raise ValueError(m)
-def load_originals(directory):
+def load_originals(directory,*,latency_profile_name="local-v1"):
+ from teleop_v2.latency_profile import latency_profile
+ profile=latency_profile(latency_profile_name)
  from teleop_v2.stream_recording import read_records
- from teleop_v2.body_physics_record import SCHEMA,decode
+ from teleop_v2.body_physics_record import SCHEMA,WAN_SCHEMA,decode
+ wanted=SCHEMA if profile.name=="local-v1" else WAN_SCHEMA
  streams={};samples=[];actions=[];events=[];boundaries=[];cycles=[];count=0
  for serial,sid,raw in read_records(Path(directory)/'originals'):
   count+=1;need(serial==count,'original_serial_gap')
   if sid==0:
    d=pickle.loads(raw);need(d['stream'] not in streams,'duplicate_stream');streams[d['stream']]=d;continue
   need(sid in streams,'unregistered_stream');d=streams[sid]
-  if d['metadata'].get('encoding')==SCHEMA:samples.append(decode(raw))
+  encoding=d['metadata'].get('encoding')
+  if encoding in (SCHEMA,WAN_SCHEMA):
+   need(encoding==wanted,'recorded_physics_latency_schema_mismatch')
+   if encoding==WAN_SCHEMA:need(d['metadata'].get('latency_profile')==profile.name and d['metadata'].get('input_lifetime_ns')==profile.input_ns,'recorded_physics_latency_policy_mismatch')
+   samples.append(decode(raw,schema=wanted))
   elif d['name']=='browser-actions':actions.append(pickle.loads(raw))
   elif d['name']=='runtime-events':events.append(pickle.loads(raw))
   elif d['name']=='minimal-cycle-complete':cycles.append(pickle.loads(raw))
@@ -91,18 +98,18 @@ def joint_checks(samples,plant,body,dynamics,observations=None):
  off=np.array([not r['flags']['acquired_support_enabled'] for r in samples]);checks['every_acquired_motor_off_force_exactly_zero']=bool(off.any() and np.all(force[off]==0))
  return checks
 
-def interval_checks(samples,boundaries,events,expected_model=None,expected_configuration=None):
+def interval_checks(samples,boundaries,events,expected_model=None,expected_configuration=None,*,input_lifetime_ns=200_000_000):
  table={r['physics_revision']:r for r in samples};valid=[];fresh=[];failures=[];byrev={};checks={}
  for raw in boundaries:
   prior,prior_ns,fence,revision,acquired=map(int,raw);row=table.get(revision);okay=row is not None and revision==prior+1 and acquired==row['original_ns'] and prior_ns<=fence<=acquired and (prior not in table or prior_ns==table[prior]['original_ns']) and (not row['flags']['owner_support_enabled'] or fence+DT-prior_ns<250_000_000);valid.append(okay);byrev[revision]=(prior,prior_ns,fence)
   if not okay:continue
   for a in row['authority']:
    if a['mode']!='pursuit' or row['operation']['phase']=='parking':continue
-   src=a['source'];good=src is not None and src['latest_ns']<=fence and fence+DT<src['earliest_ns']+200_000_000 and fence+DT<min(src['proof_expires_ns'],a['deadline_ns']) and fence-prior_ns<250_000_000
+   src=a['source'];good=src is not None and src['latest_ns']<=fence and a['deadline_ns']<=src['earliest_ns']+input_lifetime_ns and fence+DT<src['earliest_ns']+input_lifetime_ns and fence+DT<min(src['proof_expires_ns'],a['deadline_ns']) and fence-prior_ns<250_000_000
    fresh.append(good)
    if not good and len(failures)<64:failures.append(dict(revision=revision,group=a['group'],fence_ns=fence,authority=a))
  checks['every_original_interval_has_exact_boundary']=len(boundaries)==len(samples) and len(byrev)==len(samples)
- checks['all_original_boundaries_and_feedback250ms']=bool(valid and all(valid));checks['every_authorized_interval_original200ms']=bool(fresh and all(fresh))
+ checks['all_original_boundaries_and_feedback250ms']=bool(valid and all(valid));checks['every_authorized_interval_original'+str(input_lifetime_ns//1_000_000)+'ms']=bool(fresh and all(fresh))
  collisions=[e for e in events if e.get('kind')=='minimal_collision_sample'];collision_by_revision={e['revision']:e for e in collisions};seen=set();bound=[]
  for r in samples:
   if not r['flags']['owner_support_enabled'] or r['owner_cycle_index'] in seen:continue
@@ -189,7 +196,7 @@ def timing_checks(samples,cycles,close,profile=None):
   details[name]=dict(cycles=len(rows),work_p99_ns=float(np.quantile(work,.99)),work_max_ns=int(max(work)),start_max_ns=max(gaps) if gaps else None)
  return checks,dict(scopes=details,pacing=pacing,limits=limits)
 
-def target_observations(samples,events,expected=()):
+def target_observations(samples,events,expected=(),*,input_lifetime_ns=200_000_000):
  rows=[]
  for record in events:
   event=record.get('event',record)
@@ -202,7 +209,7 @@ def target_observations(samples,events,expected=()):
    if reason in observed:
     key,limit=observed[reason];value=detail.get(key);proved=type(value) in (int,float) and np.isfinite(value) and value>limit
    elif reason=='target_source_stale' and schema:
-    src=event['source'];proved=all(type(src.get(k)) is int for k in ('earliest_ns','proof_expires_ns')) and (event['now_ns']-src['earliest_ns']>=200_000_000 or event['now_ns']>=src['proof_expires_ns'])
+    src=event['source'];proved=all(type(src.get(k)) is int for k in ('earliest_ns','proof_expires_ns')) and (event['now_ns']-src['earliest_ns']>=input_lifetime_ns or event['now_ns']>=src['proof_expires_ns'])
    ended=bool(schema and after and side in ('left','right') and all(next(a for a in r['authority'] if a['group']==side)['mode']!='pursuit' for r in after[:1]))
    rows.append(dict(event=event,side=side,local_Hold_observed=ended,exact_schema=schema,thresholds_declared=thresholds,rejection_condition_independently_proved=bool(proved)))
  checks={}
@@ -234,40 +241,50 @@ def collision_response(samples,events,plant=None,expect=False,inter_arm=False):
  if inter_arm:checks['inter_arm_measured_collision_SoftStop']=bool(observations and any(set(x['pair_owners'])=={'left','right'} and x['measured_hazard'] and x['local_supported_SoftStop'] and x['deceleration_observed'] for x in observations))
  return checks,observations
 
-def read(directory,candidate,course_path,browser_directory,*,historical=False,probe=False,expected=(),expect_collision=False,expect_inter_arm=False):
+def current_course_checks(normal_checks):
+ # Source/course/configuration identity remains a binding check in this reader.
+ return {k:v for k,v in normal_checks.items() if k not in SUPERSEDED}
+
+def continuity_fraction_for(latency_profile_name):
+ from teleop_v2.latency_profile import latency_profile
+ return .15 if latency_profile(latency_profile_name).name=='wan-mujoco-v1' else .03
+
+def read(directory,candidate,course_path,browser_directory,*,historical=False,probe=False,expected=(),expect_collision=False,expect_inter_arm=False,latency_profile_name="local-v1"):
  start=time.monotonic();directory=Path(directory);candidate=Path(candidate).resolve();sys.path[:0]=[str(candidate/'src'),str(candidate/'tools'),str(Path(__file__).parent)]
+ from teleop_v2.latency_profile import latency_profile
+ timing=latency_profile(latency_profile_name)
  import qualify_record as normal
  from runtime import configuration
  files=sorted((directory/'originals').glob('*.tv2r'))+[directory/'originals/producer-result.json',directory/'originals/writer-result.json',directory/'preview-result.json',directory/'qualification-manifest.json']
  if not probe:files += [Path(browser_directory)/'browser-originals.jsonl.gz',Path(browser_directory)/'browser-result.json',Path(course_path),directory/'ready.json',directory/'owner-start.json',directory.parent/'bootstrap-original.json']
  if not probe:files += [directory.parent/('runner-result.json' if historical else 'owner-launch.json'),directory.parent/'source-before.json',directory/'service-command.json',directory/'journal-archive/manifest.json',*sorted((directory/'journal-archive').glob('*.tv2j*'))]
- before={str(p):(p.stat().st_size,p.stat().st_mtime_ns) for p in files};samples,actions,events,boundaries,cycles,inventory=load_originals(directory);close=json.loads((directory/'preview-result.json').read_text());manifest=json.loads((directory/'qualification-manifest.json').read_text());checks={};details={};joint_detail={};joint_context={}
+ before={str(p):(p.stat().st_size,p.stat().st_mtime_ns) for p in files};samples,actions,events,boundaries,cycles,inventory=load_originals(directory,latency_profile_name=latency_profile_name);close=json.loads((directory/'preview-result.json').read_text());manifest=json.loads((directory/'qualification-manifest.json').read_text());need(manifest.get('latency_profile','local-v1')==latency_profile_name,'manifest_latency_profile_mismatch');checks={};details={};joint_detail={};joint_context={}
  if probe:
-  cfg=configuration(candidate);_,body,dynamics,_=cfg.load();plant=cfg.plant();checks.update(joint_checks(samples,plant,body,dynamics,observations=joint_detail));ic,details['intervals']=interval_checks(samples,boundaries,events,manifest['model_identity'],manifest['configuration_identity']);checks.update(ic)
+  cfg=configuration(candidate,latency_profile_name=latency_profile_name);_,body,dynamics,_=cfg.load();plant=cfg.plant();checks.update(joint_checks(samples,plant,body,dynamics,observations=joint_detail));ic,details['intervals']=interval_checks(samples,boundaries,events,manifest['model_identity'],manifest['configuration_identity'],input_lifetime_ns=timing.input_ns);checks.update(ic)
  else:
   saved=(normal.originals,normal.numeric_checks,normal.interval_collision_checks,normal.lifecycle_checks)
   normal.originals=lambda d:(samples,actions,events,dict(inventory,_boundaries=boundaries)) if Path(d).resolve()==directory.resolve() else (_ for _ in ()).throw(ValueError('exact_cached_original_directory'))
-  def current_numeric(rows,plant,body,dynamics):
+  def current_numeric(rows,plant,body,dynamics,**kwargs):
    joint_context['plant']=plant;joint_context['body']=body;return joint_checks(rows,plant,body,dynamics,observations=joint_detail)
-  normal.numeric_checks=current_numeric;normal.interval_collision_checks=lambda rows,bs,es:interval_checks(rows,bs,es,manifest['model_identity'],manifest['configuration_identity']);normal.lifecycle_checks=lambda *args:lifecycle_current(saved[3],*args)
-  try:result,_=normal.analyze(directory,candidate,course_path,browser_directory,continuity_fraction=.03)
+  normal.numeric_checks=current_numeric;normal.interval_collision_checks=lambda rows,bs,es,**kwargs:interval_checks(rows,bs,es,manifest['model_identity'],manifest['configuration_identity'],input_lifetime_ns=timing.input_ns);normal.lifecycle_checks=lambda *args:lifecycle_current(saved[3],*args)
+  try:result,_=normal.analyze(directory,candidate,course_path,browser_directory,continuity_fraction=continuity_fraction_for(latency_profile_name),latency_profile_name=latency_profile_name)
   finally:normal.originals,normal.numeric_checks,normal.interval_collision_checks,normal.lifecycle_checks=saved
-  checks.update({k:v for k,v in result['checks'].items() if k not in SUPERSEDED and k!='exact_source_binding'});commits,details['original_commit_binding']=original_commit_checks(samples,normal.admitted_goals(actions));checks.update(commits);details.update({k:result[k] for k in ('arms','mapping','signed_axes','witness','media','lifecycle','interval_collision')});details['original_helper_source_match']=result['checks']['exact_source_binding']
+  checks.update(current_course_checks(result['checks']));commits,details['original_commit_binding']=original_commit_checks(samples,normal.admitted_goals(actions),input_lifetime_ns=timing.input_ns);checks.update(commits);details.update({k:result[k] for k in ('arms','mapping','signed_axes','witness','media','lifecycle','interval_collision')});details['original_helper_source_match']=result['checks']['exact_source_binding']
   startup,details['initial_startup_pose']=initial_startup_pose_checks(samples,joint_context['plant'].park_position,joint_context['body'].tracking_error);checks.update(startup)
   startup_identity,details['startup_identity']=startup_identity_checks(samples,json.loads((directory/'owner-start.json').read_text()),json.loads((directory/'ready.json').read_text()),json.loads((directory.parent/'bootstrap-original.json').read_text()));checks.update(startup_identity)
   from startup_display import read_course as read_display_startup
-  details['display_startup']=read_display_startup(directory.parent,historical=historical);checks['display_startup_within20s']=details['display_startup']['upper_at_most_20s']
+  details['display_startup']=read_display_startup(directory.parent,historical=historical,latency_profile_name=latency_profile_name);checks['display_startup_within20s']=details['display_startup']['upper_at_most_20s']
  t=np.array([r['original_ns'] for r in samples]);sim=np.array([r['simulation_time_ns'] for r in samples]);rev=np.array([r['physics_revision'] for r in samples]);checks['all_original_physics_advances']=bool(np.all(np.diff(t)>0) and np.all(np.diff(sim)==DT) and np.all(np.diff(rev)==1))
  details['joint_constraints']=joint_detail
- tc,details['timing']=timing_checks(samples,cycles,close,configuration(candidate).load()[0].raw);checks.update(tc);target,details['target_rejections']=target_observations(samples,events,expected);checks.update(target)
+ tc,details['timing']=timing_checks(samples,cycles,close,configuration(candidate).load()[0].raw);checks.update(tc);target,details['target_rejections']=target_observations(samples,events,expected,input_lifetime_ns=timing.input_ns);checks.update(target)
  collision,details['collision_response']=collision_response(samples,events,plant if probe else joint_context.get('plant'),expect=expect_collision,inter_arm=expect_inter_arm);checks.update(collision)
  checks['owned_close_rest_cleanup']=close.get('rest_at_close') is True and close.get('cleanup_errors')==[]
- descriptor=[s for s in inventory['stream_descriptors'].values() if s['metadata'].get('encoding')=='complete-body-physics-fixed-layout-v1'];policy=bool(descriptor and all(s['metadata'].get('motion_policy')==configuration(candidate).motion_policy for s in descriptor));source_exact=bool(manifest['source_files_sha256']) and all(Path(p).is_file() and sha(p)==h for p,h in manifest['source_files_sha256'].items())
+ descriptor=[s for s in inventory['stream_descriptors'].values() if s['metadata'].get('encoding')==('complete-body-physics-fixed-layout-wan-v1' if latency_profile_name=='wan-mujoco-v1' else 'complete-body-physics-fixed-layout-v1')];policy=bool(descriptor and all(s['metadata'].get('motion_policy')==configuration(candidate).motion_policy for s in descriptor));source_exact=bool(manifest['source_files_sha256']) and all(Path(p).is_file() and sha(p)==h for p,h in manifest['source_files_sha256'].items())
  guard_pinned=any(p.endswith('/minimal/rhoda_guard.py') for p in manifest['source_files_sha256']);target_pinned=any(p.endswith('/src/teleop_v2/target_rejection.py') for p in manifest['source_files_sha256'])
  if not historical:checks['current_source_binding']=source_exact;checks['current_Rhoda_guard_policy']=policy;checks['current_guard_and_target_sources_pinned']=guard_pinned and target_pinned
  need(all(before[str(p)]==(p.stat().st_size,p.stat().st_mtime_ns) for p in files),'original_inputs_changed');failed=[k for k,v in checks.items() if v is not None and not bool(v)];incomplete=[k for k,v in checks.items() if v is None]
  # Component classification is explicit and never an aggregate substitution.
- safety={k:v for k,v in checks.items() if k in ('all_states_finite','measured_positions_match_raw','measured_torque_matches_raw','body_joint_position','reference_operational_joint_position','body_velocity','body_effort','body_reference_velocity','wheel_velocity','wheel_reference_velocity','wheel_effort','wheel_velocity_matches_raw','every_authorized_interval_original200ms','all_original_boundaries_and_feedback250ms','periodic_collision_original_sample_binding','every_acquired_motor_off_force_exactly_zero')}
+ safety={k:v for k,v in checks.items() if k in ('all_states_finite','measured_positions_match_raw','measured_torque_matches_raw','body_joint_position','reference_operational_joint_position','body_velocity','body_effort','body_reference_velocity','wheel_velocity','wheel_reference_velocity','wheel_effort','wheel_velocity_matches_raw','every_authorized_interval_original'+str(timing.input_ns//1_000_000)+'ms','all_original_boundaries_and_feedback250ms','periodic_collision_original_sample_binding','every_acquired_motor_off_force_exactly_zero')}
  timing={k:v for k,v in checks.items() if k in tc};operator={k:v for k,v in checks.items() if k not in safety and k not in timing and not k.startswith(('current_','target_rejection_')) and k not in collision}
  from qualify_record import check_status
  component=lambda values:dict(status=check_status(values),checks=values)
@@ -276,8 +293,8 @@ def read(directory,candidate,course_path,browser_directory,*,historical=False,pr
  return report
 
 def main():
- p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory',type=Path);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--course',type=Path);p.add_argument('--browser',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--historical',action='store_true');p.add_argument('--probe',action='store_true');p.add_argument('--expect-rejection',action='append',default=[]);p.add_argument('--expect-collision',action='store_true');p.add_argument('--expect-inter-arm-collision',action='store_true');a=p.parse_args();need(a.probe or a.course is not None and a.browser is not None,'course_browser_required_for_normal')
- try:r=read(a.directory,a.candidate,a.course,a.browser,historical=a.historical,probe=a.probe,expected=a.expect_rejection,expect_collision=a.expect_collision,expect_inter_arm=a.expect_inter_arm_collision)
+ p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory',type=Path);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--course',type=Path);p.add_argument('--browser',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1');p.add_argument('--historical',action='store_true');p.add_argument('--probe',action='store_true');p.add_argument('--expect-rejection',action='append',default=[]);p.add_argument('--expect-collision',action='store_true');p.add_argument('--expect-inter-arm-collision',action='store_true');a=p.parse_args();need(a.probe or a.course is not None and a.browser is not None,'course_browser_required_for_normal')
+ try:r=read(a.directory,a.candidate,a.course,a.browser,historical=a.historical,probe=a.probe,expected=a.expect_rejection,expect_collision=a.expect_collision,expect_inter_arm=a.expect_inter_arm_collision,latency_profile_name=a.latency_profile)
  except Exception as e:r=dict(schema='rhoda-current-original-readback-v1',verdict='Incomplete',error=type(e).__name__+': '+str(e),g1_admission=False)
  with a.output.open('x') as f:json.dump(r,f,indent=2);f.write('\n')
  print(json.dumps({k:r.get(k) for k in ('verdict','failed','error','elapsed_wall_s')}));return int(r['verdict']!='Pass current scoped checks')

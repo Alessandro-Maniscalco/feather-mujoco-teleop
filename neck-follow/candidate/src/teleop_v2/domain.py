@@ -306,7 +306,7 @@ class Supervisor:
                  require_enable: bool = False,
                  presentation_policy: str = 'explicit_action_v1',
                  execution_video_policy: str = 'intent_frame_v1',
-                 submission_policy: str = 'single_v1',initial_alignment_policy=None) -> None:
+                 submission_policy: str = 'single_v1',initial_alignment_policy=None, latency_profile_name='local-v1') -> None:
         if not all((robot_id, config_hash, model_hash, source_clock_epoch, plant_clock_epoch)):
             raise ValueError("all identities required")
         for value in (robot_id, config_hash, model_hash, source_clock_epoch, plant_clock_epoch, *channels):
@@ -316,6 +316,8 @@ class Supervisor:
         _ns(feedback_skew_ns)
         if not math.isfinite(stationary_velocity) or stationary_velocity < 0 or event_capacity < 1 or session_capacity < 1 or type(source_clock_capacity) is not int or not 1 <= source_clock_capacity <= 1024:
             raise ValueError("invalid simulation observation profile")
+        from .latency_profile import latency_profile
+        self.latency_profile = latency_profile(latency_profile_name)
         self.robot_id, self.config_hash, self.model_hash = robot_id, config_hash, model_hash
         if presentation_policy not in('explicit_action_v1','admitted_intent_witness_v1'):
             raise ValueError('Explicit presentation evidence policy required')
@@ -470,7 +472,7 @@ class Supervisor:
             return False
         intent=submitted.intent
         if self._candidate_context_reason(intent.channel,intent.stamp,intent.sequence,
-                intent.source.earliest_ns+INPUT_LIFETIME_NS,submitted.planning_deadline_ns,
+                intent.source.earliest_ns+self.latency_profile.input_ns,submitted.planning_deadline_ns,
                 submitted.coupled_revision,now_ns,submitted) is not None:
             return False
         c=self.channels[channel]
@@ -787,7 +789,7 @@ class Supervisor:
             return "capture_clock"
         if capture.latest_ns > frame.presented_ns:
             return "presentation_before_capture"
-        if capture.upper_age(now_ns) >= VIDEO_LIFETIME_NS:
+        if capture.upper_age(now_ns) >= self.latency_profile.video_ns:
             return "video_stale"
         return None
 
@@ -894,7 +896,7 @@ class Supervisor:
             return "grab_inactive"
         if not intent.source.valid(now_ns, self.source_clock_epoch):
             return "source_clock"
-        if intent.source.upper_age(now_ns) >= INPUT_LIFETIME_NS:
+        if intent.source.upper_age(now_ns) >= self.latency_profile.input_ns:
             return "source_expired"
         return self._feedback_reason(intent.channel, now_ns) or (
             self._video_reason(intent.presented_frame,now_ns)if admission else self._execution_video_reason(intent.presented_frame,now_ns))
@@ -928,7 +930,7 @@ class Supervisor:
         c=self.channels[intent.channel];latest=c.latest
         reason=self._intent_reason(intent,now_ns)
         if reason is None and (type(submitted_ns)is not int or type(worker_deadline_ns)is not int or
-                not 0<=submitted_ns<=now_ns<worker_deadline_ns<=min(submitted_ns+40_000_000,intent.source.earliest_ns+INPUT_LIFETIME_NS)):
+                not 0<=submitted_ns<=now_ns<worker_deadline_ns<=min(submitted_ns+40_000_000,intent.source.earliest_ns+self.latency_profile.input_ns)):
             reason="guarded_target_deadline"
         if reason is None and (latest is None or intent.sequence>latest.sequence or
                 intent.source.original>latest.source.original or
@@ -965,7 +967,7 @@ class Supervisor:
         if (self._submitted_candidate is not None or type(intent) is not Intent or
                 intent.channel not in self.channels or self.channels[intent.channel].latest is not intent or
                 self._intent_reason(intent, now_ns) or coupled_revision != self.coupled_revision or
-                not now_ns < activation_ns < planning_deadline_ns <= intent.source.earliest_ns + INPUT_LIFETIME_NS):
+                not now_ns < activation_ns < planning_deadline_ns <= intent.source.earliest_ns + self.latency_profile.input_ns):
             raise ValueError("Invalid original submitted candidate context")
         c = self.channels[intent.channel]
         if intent.sequence <= c.last_committed_sequence or intent.source.original <= c.last_committed_source_ns:
@@ -1037,7 +1039,7 @@ class Supervisor:
                     reason = "candidate_source_lag"
         if reason is None and (not self._matches_stamp(stamp,channel) or intent_sequence != intent.sequence):
             reason = "candidate_generation"
-        if reason is None and (source_deadline_ns != intent.source.earliest_ns + INPUT_LIFETIME_NS or
+        if reason is None and (source_deadline_ns != intent.source.earliest_ns + self.latency_profile.input_ns or
                                now_ns >= source_deadline_ns or now_ns >= planning_deadline_ns):
             reason = "candidate_deadline"
         if reason is None and coupled_revision != self.coupled_revision:
@@ -1222,7 +1224,7 @@ class Supervisor:
         if (self._gesture_start is None and self.pending_reset is None) or not self._reset_gates(now_ns):
             return
         capture = self.resolve_capture(self.presentation.reference)
-        bounds = [self.presentation.valid_until_ns, capture.earliest_ns + VIDEO_LIFETIME_NS,
+        bounds = [self.presentation.valid_until_ns, capture.earliest_ns + self.latency_profile.video_ns,
                   capture.proof_expires_ns + 1]
         for channel in self.channels.values():
             for timestamp in channel.observation.field_times:

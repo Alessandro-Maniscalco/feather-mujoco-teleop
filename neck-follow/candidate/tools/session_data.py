@@ -261,6 +261,7 @@ class SessionData:
                 owner_ipc_policy=self.runtime.profile.raw.get('owner_ipc_policy'),
                 control_lane_policy=self.runtime.profile.raw.get('operator_control_lane_policy'),
                 browser_clock_epoch=self.gate.new_clock,executor_period_ns=self.runtime.period_ns,
+                **(dict(latency_profile_name=self.runtime.latency_profile.name) if getattr(getattr(self.runtime,'latency_profile',None),'name','local-v1')!='local-v1' else {}),
                 **(dict(control_delivery_policy=self.runtime.profile.raw['operator_control_delivery_policy'],
                     control_binding=ControlBinding.from_runtime(self.runtime))
                     if self.runtime.profile.raw.get('operator_control_delivery_policy')is not None else{}),

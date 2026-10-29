@@ -11,10 +11,10 @@
 static int group(int a){return a<7?0:a<14?1:a<16?2:a<17?3:a<20?4:5;}
 static int64_t now_ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (int64_t)t.tv_sec*1000000000+t.tv_nsec;}
 typedef struct {double q,v,a,age,p[K],brake[4][2],bq,bv,ba,bduration;int bn,mode,park;int64_t deadline,budget,feedback,sequence;uint64_t generation;} Axis;
-typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base;} Driver;
-void* driver_create(void*model,void*data,const int*ids,const double*caps){
- mjModel*m=model;mjData*d=data;if(m->nv>128||m->nu!=23||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
- Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
+typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base;} Driver;
+void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
+ mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000)||m->nv>128||m->nu!=23||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
+ Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;c->input_lifetime=input_lifetime;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
  for(int a=0;a<N;a++){if(ids[a]<0||ids[a]>=m->nq||ids[23+a]<0||ids[23+a]>=m->nv||ids[46+a]<0||ids[46+a]>=m->nu){free(c);return NULL;}c->ax[a].q=d->qpos[ids[a]];c->ax[a].sequence=-1;}
  c->last_sample=now_ns();c->last_simulation=d->time;return c;
 }
@@ -67,7 +67,7 @@ static void braking(Axis*a,double A,double J){
 int driver_install(Driver*c,const double*program,const int64_t*meta,unsigned mask){
  int rejected=0;int64_t now=now_ns();c->video=meta[36];
  for(int g=0;g<6;g++)if(mask&(1u<<g)){
-  int bad=atomic_load(&c->stop)||meta[g*6]<=now||(meta[g*6+5]!=0&&meta[g*6+5]!=1)||meta[g*6]>now+(meta[g*6+5]?20000000000LL:200000000)||(!meta[g*6+5]&&(meta[g*6+1]<2000000||meta[g*6+1]>200000000))||meta[g*6+2]<=now||meta[g*6+3]!=(int64_t)atomic_load(&c->fences[g]);
+  int bad=atomic_load(&c->stop)||meta[g*6]<=now||(meta[g*6+5]!=0&&meta[g*6+5]!=1)||meta[g*6]>now+(meta[g*6+5]?20000000000LL:c->input_lifetime)||(!meta[g*6+5]&&(meta[g*6+1]<2000000||meta[g*6+1]>c->input_lifetime))||meta[g*6+2]<=now||meta[g*6+3]!=(int64_t)atomic_load(&c->fences[g]);
   for(int j=0;j<N;j++)if(group(j)==g){Axis*a=&c->ax[j];const double*p=program+j*K;int n=isfinite(p[0])&&p[0]>=0&&p[0]<=9?(int)p[0]:-1;if(n<0||p[0]!=n||meta[g*6+4]<=a->sequence)bad=1;
    for(int k=0;k<K;k++)if(!isfinite(p[k]))bad=1;
    if(n&& (fabs(p[6]-a->q)>1e-9||fabs(p[7]-a->v)>1e-9||fabs(p[8]-a->a)>1e-9))bad=1;

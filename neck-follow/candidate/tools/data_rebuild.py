@@ -48,12 +48,14 @@ class PreparedData:
 class DataRebuild:
     """One finite background reconstruction; no callback can step the plant."""
     def __init__(self, output, *, xml, model_hash, browser_clock_epoch,
-                 executor_period_ns, intent_window, retired=None, camera_mount=HEAD_MOUNT, render_profile=None,owner_ipc_policy=None,executor=None,control_lane_policy=None,action_handoff_policy=None,video_max_bitrate=3_000_000,image_detail=None,control_delivery_policy=None,control_binding=None):
+                 executor_period_ns, intent_window, retired=None, camera_mount=HEAD_MOUNT, render_profile=None,owner_ipc_policy=None,executor=None,control_lane_policy=None,action_handoff_policy=None,video_max_bitrate=3_000_000,image_detail=None,control_delivery_policy=None,control_binding=None,latency_profile_name="local-v1"):
         if type(video_max_bitrate)is not int or video_max_bitrate not in(3_000_000,8_000_000,12_000_000):
             raise ValueError('explicit_bounded_video_bitrate_required')
         from teleop_v2.owned_control import validate
         validate(control_delivery_policy,control_binding,browser_clock_epoch)
         self.control_delivery_policy,self.control_binding=control_delivery_policy,control_binding
+        from teleop_v2.latency_profile import latency_profile
+        self.latency_profile_name=latency_profile(latency_profile_name).name
         self.video_max_bitrate=video_max_bitrate
         self.image_detail=image_detail
         if owner_ipc_policy not in(None,'shared_frames_without_owner_feeders_v1'):raise ValueError('explicit_owner_ipc_policy_required')
@@ -150,6 +152,7 @@ class DataRebuild:
                 frame_source=renderer.export_frame_channel(),
                 executor_period_ns=self.period_ns,decoded_rgb=True,video_max_bitrate=self.video_max_bitrate,
                 browser_clock_epoch=self.browser_clock_epoch,intent_window=self.intent_window,owner_ipc_policy=self.owner_ipc_policy,control_lane_policy=self.control_lane_policy,
+                **(dict(latency_profile_name=self.latency_profile_name) if self.latency_profile_name!='local-v1' else {}),
                 **(dict(control_delivery_policy=self.control_delivery_policy,control_binding=self.control_binding)if self.control_delivery_policy is not None else{}),
                 **dict((dict(action_handoff_policy=self.action_handoff_policy)if self.action_handoff_policy is not None else{}),**(dict(image_detail=self.image_detail)if self.image_detail is not None else{})))
             if self.cancel.is_set():return

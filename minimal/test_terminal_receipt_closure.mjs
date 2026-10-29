@@ -28,3 +28,12 @@ test('pending0 and completed empty response with withheld ACK stays incomplete',
 test('invalid receipt response cannot confirm completion',async()=>{const f=fixture({valid:false});try{const r=await drain(f.page,f.observe,f.wait);assert.equal(r.confirmedReceiptRequest,false);assert.equal(r.attempts,5);assert.equal(f.get().sentInputs,1);}finally{clean();}});
 test('thrown request is reported and no ACK fabricated',async()=>{const f=fixture({throwRequest:true});try{const r=await drain(f.page,f.observe,f.wait);assert.match(r.error,/request failed/);assert.equal(r.settled,false);assert.deepEqual(f.get().received,[]);}finally{clean();}});
 test('missing transport baseline cannot be called complete',async()=>{const timer=setTimeout(()=>{},10000);globalThis.qualification={timer};globalThis.teleopCamera={http:{}};try{const r=await drain({evaluate:async f=>f()},async()=>({state:{pending:0},http_transport:{}}),async()=>{});assert.match(r.error,/baseline unavailable/);assert.equal(r.confirmedReceiptRequest,false);assert.equal(r.settled,false);}finally{clean();}});
+
+test('WAN passive drain waits for initial backlog, then proves a new empty receipt',async()=>{
+ const f=fixture();let elapsed=0;
+ const wait=async ms=>{elapsed+=ms;await f.wait(ms);};
+ const original=globalThis.teleopCamera.http.requestReceipts;
+ globalThis.teleopCamera.http.requestReceipts=async()=>elapsed<600?false:original();
+ try{const r=await drain(f.page,f.observe,wait,{maxAttempts:24,finalWaitMs:1000});assert.equal(r.settled,true);assert.equal(r.confirmedReceiptRequest,true);assert.ok(elapsed>=725);assert.equal(f.get().sentInputs,1);}
+ finally{clean();}
+});

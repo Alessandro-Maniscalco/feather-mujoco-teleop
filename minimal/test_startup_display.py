@@ -33,6 +33,12 @@ class DisplayStartup(unittest.TestCase):
   changed=SimpleNamespace(action_id='a',sequence=1,source_time_ns=101)
   with self.assertRaisesRegex(ValueError,'presentation_action_identity_conflict'):s.check_presentation_history(rows+[(101,4,None,changed,None)])
   with self.assertRaisesRegex(ValueError,'presentation_action_sequence_loss'):s.check_presentation_history(rows[:2]+[(200,3,None,SimpleNamespace(action_id='c',sequence=3),None)])
+ def test_only_exact_unoffered_original_can_account_for_a_sequence_gap(self):
+  a=SimpleNamespace(action_id='a',sequence=1,source_time_ns=100);b=SimpleNamespace(action_id='b',sequence=2,source_time_ns=200);c=SimpleNamespace(action_id='c',sequence=3,source_time_ns=300)
+  actions=[(100,1,None,a,None),(300,2,None,c,None)]
+  s.check_presentation_history(actions,[b])
+  for bad in ([a],[b,b],[SimpleNamespace(action_id='c',sequence=2,source_time_ns=200)]):
+   with self.subTest(bad=bad),self.assertRaisesRegex(ValueError,'presentation_refusal_conflict'):s.check_presentation_history(actions,bad)
  def test_browser_history_loss_is_incomplete(self):
   row={'frameHistory':{'dropped':0},'frameRequests':{'dropped':0},'http':{'counts':{'historyDropped':0}},'clocks':{'dropped':0},'sessions':{'eventsDropped':0}}
   s.check_browser_loss(row);row['frameHistory']['dropped']=1

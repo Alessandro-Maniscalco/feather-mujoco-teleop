@@ -200,7 +200,7 @@ def passive_park_record(row,plant,body):
         and np.max(abs(m[1,:17]))<=.002 and np.max(abs(m[2,:17]))<=.2)
 
 
-def numeric_checks(samples,plant,body,dynamics):
+def numeric_checks(samples,plant,body,dynamics,*,input_lifetime_ns=200_000_000):
     measured=np.array([r['body_measured'] for r in samples]);reference=np.array([r['body_reference'] for r in samples]);w=np.array([r['wheel_measured'] for r in samples]);wr=np.array([r['wheel_reference'] for r in samples]);q=np.array([r['qpos'] for r in samples]);v=np.array([r['qvel'] for r in samples]);a=np.array([r['qacc'] for r in samples]);force=np.array([r['actuator_force'] for r in samples]);checks={}
     checks['all_states_finite']=all(np.isfinite(x).all() for x in (measured,reference,w,wr,q,v,a,force))
     checks['measured_positions_match_raw']=bool(np.array_equal(q[:,plant.body_qids],measured[:,0]) and np.array_equal(v[:,plant.body_dofs],measured[:,1]) and np.array_equal(a[:,plant.body_dofs],measured[:,2]))
@@ -230,8 +230,8 @@ def numeric_checks(samples,plant,body,dynamics):
         for authority in r['authority']:
             if authority['mode']!='pursuit' or r['operation']['phase']=='parking':continue
             source=authority['source'];now=r['original_ns']
-            ordinary.append(source is not None and source['latest_ns']<=now<=source['proof_expires_ns'] and now-source['earliest_ns']<200_000_000 and now<authority['deadline_ns']<=source['earliest_ns']+200_000_000 and authority['budget_ns'] is not None and authority['budget_ns']>=0)
-    checks['ordinary_original200ms_and_deadlines']=bool(ordinary and all(ordinary))
+            ordinary.append(source is not None and source['latest_ns']<=now<=source['proof_expires_ns'] and now-source['earliest_ns']<input_lifetime_ns and now<authority['deadline_ns']<=source['earliest_ns']+input_lifetime_ns and authority['budget_ns'] is not None and authority['budget_ns']>=0)
+    checks['ordinary_original'+str(input_lifetime_ns//1_000_000)+'ms_and_deadlines']=bool(ordinary and all(ordinary))
     return checks
 
 
@@ -243,7 +243,7 @@ def frame_key(reference):
     return reference['epoch'],reference['frame_id'],reference['profile_hash']
 
 
-def witness_checks(samples,actions,browser,proofs):
+def witness_checks(samples,actions,browser,proofs,*,video_lifetime_ns=500_000_000):
     from teleop_v2.transport import ClockProof,decode_intent
     checks={};detail={};captures={frame_key(c['capture']['reference']):c['capture'] for row in browser for c in row.get('captures',[])};draws={}
     for row in browser:
@@ -256,7 +256,7 @@ def witness_checks(samples,actions,browser,proofs):
         wire=decode_intent(bytes.fromhex(row['raw_hex']));key=(wire.frame_epoch,wire.frame_id,wire.profile_hash);capture=captures.get(key);used.add(key)
         if capture is None or proof is None:admissions.append(False);continue
         shown=proof.map(wire.presented_ns,row['received_ns']);available=[d for d in draws.get(key,[]) if int(d['finished_ns'])<=wire.presented_ns]
-        admissions.append(bool(available and capture['source']['clock_epoch']=='local-monotonic' and int(capture['source']['original_ns'])<=row['received_ns'] and row['received_ns']-int(capture['source']['original_ns'])<500_000_000 and wire.presented_ns<=wire.source_time_ns<wire.presentation_valid_until_ns and shown.latest_ns<=row['received_ns']))
+        admissions.append(bool(available and capture['source']['clock_epoch']=='local-monotonic' and int(capture['source']['original_ns'])<=row['received_ns'] and row['received_ns']-int(capture['source']['original_ns'])<video_lifetime_ns and wire.presented_ns<=wire.source_time_ns<wire.presentation_valid_until_ns and shown.latest_ns<=row['received_ns']))
         # Adoption of an older presented object may correctly be refused after a
         # newer presentation. Exact original capture/draw validity is checked above.
         state.append(wire.state_binding is not None and row.get('state_witness_adopted') is True and admissions[-1])
@@ -293,7 +293,7 @@ def media_checks(browser,markers):
     return checks,detail
 
 
-def interval_collision_checks(samples,boundaries,events):
+def interval_collision_checks(samples,boundaries,events,*,input_lifetime_ns=200_000_000):
     checks={};detail={};table={r['physics_revision']:r for r in samples}
     checks['every_original_interval_has_exact_boundary']=len(boundaries)==len(samples)
     bound={};valid=[];fresh=[]
@@ -304,8 +304,8 @@ def interval_collision_checks(samples,boundaries,events):
         if not okay:continue
         for a in row['authority']:
             if a['mode']!='pursuit' or row['operation']['phase']=='parking':continue
-            source=a['source'];fresh.append(source is not None and source['latest_ns']<=fence and fence+2_000_000<source['earliest_ns']+200_000_000 and fence+2_000_000<min(source['proof_expires_ns'],a['deadline_ns']) and fence-prior_ns<250_000_000)
-    checks['all_original_boundaries_and_feedback250ms']=bool(valid and all(valid));checks['every_authorized_interval_original200ms']=bool(fresh and all(fresh))
+            source=a['source'];fresh.append(source is not None and source['latest_ns']<=fence and fence+2_000_000<source['earliest_ns']+input_lifetime_ns and fence+2_000_000<min(source['proof_expires_ns'],a['deadline_ns']) and fence-prior_ns<250_000_000)
+    checks['all_original_boundaries_and_feedback250ms']=bool(valid and all(valid));checks['every_authorized_interval_original'+str(input_lifetime_ns//1_000_000)+'ms']=bool(fresh and all(fresh))
     collisions=[e for e in events if e.get('kind')=='minimal_collision_sample'];by_revision={e['revision']:e for e in collisions};binding=[];expected=0
     seen=set()
     for row in samples:
@@ -424,17 +424,20 @@ def lifecycle_checks(samples,actions,browser,markers,plant,body,dynamics,relativ
     return checks,detail
 
 
-def analyze(directory,candidate,course_path,browser_directory,*,continuity_fraction=.02):
+def analyze(directory,candidate,course_path,browser_directory,*,continuity_fraction=.02,latency_profile_name="local-v1"):
     directory=Path(directory);candidate=Path(candidate).resolve();course_path=Path(course_path)
     original_files=sorted((directory/'originals').glob('*.tv2r'));original_files += [Path(browser_directory)/'browser-originals.jsonl.gz',Path(browser_directory)/'browser-result.json',directory/'qualification-manifest.json',course_path]
     input_stats={p:(p.stat().st_size,p.stat().st_mtime_ns) for p in original_files}
     sys.path[:0]=[str(Path(__file__).parent),str(candidate/'src')]
+    from teleop_v2.latency_profile import latency_profile
+    timing=latency_profile(latency_profile_name)
     from qualification_course import validate
     from runtime import configuration
     from teleop_v2.mapping import quaternion_matrix
-    course=json.loads(course_path.read_text());validate(course);cfg=configuration(candidate);_,body,dynamics,_=cfg.load();plant=cfg.plant()
+    course=json.loads(course_path.read_text());validate(course);cfg=configuration(candidate,latency_profile_name=latency_profile_name);_,body,dynamics,_=cfg.load();plant=cfg.plant()
     samples,actions,events,inventory=originals(directory);boundaries=inventory.pop('_boundaries');browser,markers,proofs=load_browser(browser_directory);goals=admitted_goals(actions)
     manifest=json.loads((directory/'qualification-manifest.json').read_text())
+    if manifest.get('latency_profile','local-v1')!=latency_profile_name:raise ValueError('recorded_latency_profile_mismatch')
     checks=dict(exact_source_binding=bool(manifest['source_files_sha256']) and all(digest(p)==h for p,h in manifest['source_files_sha256'].items()) and manifest['configuration_identity']==course['configuration_identity']==cfg.identity and manifest['model_identity']==course['model_identity']==plant.model.identity and manifest['course_sha256']==digest(course_path))
     close=json.loads((directory/'preview-result.json').read_text());records=close.get('minimal_records',close.get('qualification_records'))
     checks['owner_close_rest_cleanup_no_fault']=close.get('rest_at_close') is True and close.get('cleanup_errors')==[] and close.get('faults')==[]
@@ -443,7 +446,7 @@ def analyze(directory,candidate,course_path,browser_directory,*,continuity_fract
     checks['all_original_physics_advances']=bool(np.all(np.diff(t)>0) and np.all(np.diff(rev)==1) and np.all(abs(np.diff(sim)-DT)<1e-10))
     final=np.flatnonzero(np.r_[np.diff(cycle)!=0,True]);counts=np.unique(cycle,return_counts=True)[1]
     checks['exact20substeps_per_complete_cycle']=bool(np.all(counts==20) and len(final)==len(counts) and np.all(np.diff(cycle[final])==1))
-    checks.update(numeric_checks(samples,plant,body,dynamics))
+    checks.update(numeric_checks(samples,plant,body,dynamics,input_lifetime_ns=timing.input_ns))
     for side in SIDES:
         g=goals[side];by_original={r['source_original_ns']:r for r in g};received=np.array([r['received_ns'] for r in g],dtype=np.int64);last=None;bound=[]
         for row in samples:
@@ -461,13 +464,13 @@ def analyze(directory,candidate,course_path,browser_directory,*,continuity_fract
     start=inverse_marker(markers['motion_start']);end=inverse_marker(markers['motion_end']);moving=(t[final]>=start[0])&(t[final]<=end[1]);ix=final[moving]
     if len(ix)<3 or t[final[0]]>start[0] or t[final[-1]]<end[1]:raise ValueError('complete_original_course_coverage_required')
     checks['all_original_records_drained']=True
-    arms={};interval_details={};mapped_times=np.full((len(t),2),np.iinfo(np.int64).max,dtype=np.int64);clock_eligible=t<=end[1]+200_000_000;mapped_times[clock_eligible]=map_many(t[clock_eligible],proofs)
+    arms={};interval_details={};mapped_times=np.full((len(t),2),np.iinfo(np.int64).max,dtype=np.int64);clock_eligible=t<=end[1]+timing.input_ns;mapped_times[clock_eligible]=map_many(t[clock_eligible],proofs)
     for k,side in enumerate(SIDES):
         g=[v for v in goals[side] if start[0]<=v['received_ns']<=end[1]]
         if len(g)<10:raise ValueError('missing_admitted_course_goals:'+side)
         position=relative[ix,k];wall=np.diff(t[ix])/1e9;speed=np.linalg.norm(np.diff(position,axis=0),axis=1)/wall;span=float(np.linalg.norm(np.ptp(position,axis=0)))
         fit=endpoint_fit(t[final],relative[final,k],g);checks[side+'_excursion_250mm_and80pct']=span>=max(.25,.8*course['source_spans_m'][side]);checks[side+'_wall_peak150mm_s']=bool(max(speed)>=.15);checks[side+'_time_above100mm_s']=bool(sum(wall[speed>.1])>1.)
-        checks[side+'_source_endpoint_delay_below350ms']=all(v is not None and v['delay_ns']<350_000_000 for v in fit.values());checks[side+'_source_endpoint_RMS50mm']=all(v is not None and v['rms_m']<=.05 for v in fit.values())
+        checks[side+f'_source_endpoint_delay_below{timing.endpoint_fit_ns//1_000_000}ms']=all(v is not None and v['delay_ns']<timing.endpoint_fit_ns for v in fit.values());checks[side+'_source_endpoint_RMS50mm']=all(v is not None and v['rms_m']<=.05 for v in fit.values())
         oracle=[]
         for i in final:
             fk=plant.model.wrist_poses(samples[i]['qpos'])[side];oracle.append(np.linalg.norm(relative[i,k]-fk.translation))
@@ -484,16 +487,16 @@ def analyze(directory,candidate,course_path,browser_directory,*,continuity_fract
         settled=None
         if held:
             goal=held[0];wanted=np.array(goal['position']);R=quaternion_matrix(goal['orientation']);error=np.linalg.norm(relative[:,k]-wanted,axis=1);angle=np.arccos(np.clip((np.trace(np.einsum('ij,njk->nik',R.T,orient[:,k]),axis1=1,axis2=2)-1)/2,-1,1));indices=slice(0,7) if k==0 else slice(7,14);measured=np.array([r['body_measured'] for r in samples]);reference=np.array([r['body_reference'] for r in samples]);received=np.array([v['received_ns'] for v in held]);latest=np.searchsorted(received,t,side='right')-1
-            fresh=np.array([j>=0 and v-held[j]['earliest_ns']<200_000_000 and v<=held[j]['proof_expires_ns'] for j,v in zip(latest,t)]);good=fresh&(error<=.005)&(angle<=math.radians(2))&(t>=goal['received_ns'])
+            fresh=np.array([j>=0 and v-held[j]['earliest_ns']<timing.input_ns and v<=held[j]['proof_expires_ns'] for j,v in zip(latest,t)]);good=fresh&(error<=.005)&(angle<=math.radians(2))&(t>=goal['received_ns'])
             constant=all(np.linalg.norm(np.array(v['position'])-wanted)<1e-8 and np.max(abs(quaternion_matrix(v['orientation'])-R))<1e-8 for v in held);settled=continuous_window(t,sim,good,.5,goal['earliest_ns']+5_000_000_000)
             checks[side+'_fresh_constant_goal_held5s']=constant and held[-1]['earliest_ns']-goal['earliest_ns']>=5_000_000_000
         else:checks[side+'_fresh_constant_goal_held5s']=False
         checks[side+'_settled5mm2deg500mswithin5s']=settled is not None
         arms[side]=dict(excursion_m=span,wall_peak_m_s=float(max(speed)),wall_s_above100mm_s=float(sum(wall[speed>.1])),endpoint_fit=fit,continuity=smooth,settling_revisions=None if settled is None else [int(rev[settled[0]]),int(rev[settled[1]])],FK_maximum_m=float(max(oracle)))
     mapping,mapping_detail=mapping_checks(actions,browser);checks.update(mapping)
-    interval,interval_detail=interval_collision_checks(samples,boundaries,events);checks.update(interval)
+    interval,interval_detail=interval_collision_checks(samples,boundaries,events,input_lifetime_ns=timing.input_ns);checks.update(interval)
     axes,axis_detail=body_axis_checks(samples,markers,proofs,mapped_times,course);checks.update(axes)
-    witness,witness_detail=witness_checks(samples,actions,browser,proofs);checks.update(witness)
+    witness,witness_detail=witness_checks(samples,actions,browser,proofs,video_lifetime_ns=timing.video_ns);checks.update(witness)
     media,media_detail=media_checks(browser,markers);checks.update(media)
     lifecycle,lifecycle_detail=lifecycle_checks(samples,actions,browser,markers,plant,body,dynamics,relative);checks.update(lifecycle)
     bound_inputs={str(p):digest(p) for p in original_files}

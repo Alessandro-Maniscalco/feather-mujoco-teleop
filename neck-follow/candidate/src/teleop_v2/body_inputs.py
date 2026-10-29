@@ -67,9 +67,11 @@ class BodyInputGate:
     Authority/tracking/Stop/Enable loss fences each channel independently.
     The output is intent only; it cannot admit an unproved actuator trajectory.
     """
-    def __init__(self,policy,clock_epoch):
+    def __init__(self,policy,clock_epoch,*,latency_profile_name='local-v1'):
         if type(policy) is not BodyInputPolicy or type(clock_epoch) is not str or not clock_epoch:
             raise ValueError('typed_body_policy_and_original_clock_required')
+        from .latency_profile import latency_profile
+        self.latency_profile=latency_profile(latency_profile_name)
         self.policy,self.clock_epoch=policy,clock_epoch
         self._direct=(policy.binding!='l3-r3-robot-relative-v1',
                       policy.binding=='direct-stick-robot-relative-v1')
@@ -111,7 +113,7 @@ class BodyInputGate:
         if type(controls) is not BodyControls or type(source) is not SourceTime:
             raise ValueError('typed_original_body_controls_required')
         if (sequence<=self.last_sequence or source.original<=self.last_original or
-                not source.valid(now_ns,self.clock_epoch) or source.upper_age(now_ns)>=INPUT_LIFETIME_NS):
+                not source.valid(now_ns,self.clock_epoch) or source.upper_age(now_ns)>=self.latency_profile.input_ns):
             return False
         self.last_sequence,self.last_original=sequence,source.original
         self.source,self.controls=source,controls
@@ -137,7 +139,7 @@ class BodyInputGate:
     def sample(self,now_ns,*,context,base_ready,torso_ready,continuity=((0,0),(0,0))):
         self._time(now_ns);self._authority(context,base_ready,torso_ready,continuity)
         if (self.source is None or not self.source.valid(now_ns,self.clock_epoch) or
-                self.source.upper_age(now_ns)>=INPUT_LIFETIME_NS):
+                self.source.upper_age(now_ns)>=self.latency_profile.input_ns):
             return BodyVelocity()
         base=self._active[0] and base_ready;torso=self._active[1] and torso_ready
         c,p=self.controls,self.policy

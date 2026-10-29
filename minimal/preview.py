@@ -71,6 +71,7 @@ def rejoin_cleanup_errors(receipts):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--candidate',type=Path)
+    p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1',help='Explicit experimental route timing profile')
     p.add_argument('--configuration',type=Path,help='Explicit hashed diagnostic configuration; default control configuration is unchanged')
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--seconds',type=int,default=90)
@@ -137,7 +138,7 @@ def main():
         stop=True;stop_signal=_[0] if _ else None
     signal.signal(signal.SIGTERM,request_stop);signal.signal(signal.SIGINT,request_stop)
     try:
-        selected=configuration(candidate) if a.configuration is None else configuration(candidate,a.configuration)
+        selected=configuration(candidate,latency_profile_name=a.latency_profile) if a.configuration is None else configuration(candidate,a.configuration,latency_profile_name=a.latency_profile)
         if a.attended or a.record_qualification:
             from teleop_v2.stream_recording import StreamingRecorder
             from teleop_v2 import journal_retention

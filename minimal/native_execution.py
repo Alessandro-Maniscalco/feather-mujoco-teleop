@@ -20,7 +20,9 @@ def state(a):return JointState(*(freeze(x)for x in a))
 def horizon(source,lifetime):return min(source.earliest_ns+lifetime,source.proof_expires_ns)if source is not None else 0
 class NativeExecution:
  def __init__(self,rt,initial_positions=None):
-  driver=Driver(rt.plant,collision=False) if initial_positions is None else Driver(rt.plant,collision=False,initial_positions=initial_positions)
+  profile=getattr(rt,'latency_profile',None)
+  driver_options={} if profile is None or profile.name=="local-v1" else {"input_lifetime_ns":profile.input_ns}
+  driver=Driver(rt.plant,collision=False,**driver_options) if initial_positions is None else Driver(rt.plant,collision=False,initial_positions=initial_positions,**driver_options)
   try:
    self.rt=rt;self.driver=driver;self.sent=[None]*6;self.sources=[None]*6;self.sequence=0
    self.stop_generation=rt.supervisor.stop_generation;self.reset_serial=rt.supervisor._reset_serial
@@ -73,14 +75,20 @@ class NativeExecution:
    keys=['focus:global']+(['tracking:'+NAMES[g],'grip:'+NAMES[g]]if g<2 else ['tracking:left','tracking:right'])
    for key in keys:
     cursor=leases.get(key)
-    if cursor is not None:health[g]=min(health[g],horizon(cursor.source,200_000_000))
+    if cursor is not None:health[g]=min(health[g],horizon(cursor.source,rt.latency_profile.input_ns))
    src=self.sources[g]
    if src is not None:health[g]=min(health[g],src.proof_expires_ns)
   frame=s.presentation;capture=None if frame is None else s.resolve_capture(frame.reference)
   if rt.collision_recovery:
-   y=rt._recovery_y_source(time.monotonic_ns());deadline=horizon(y,200_000_000)
+   now=time.monotonic_ns()
+   recovery_sources=[rt._recovery_state_source(key,now) for key in ('y:global','focus:global','tracking:left','tracking:right')]
+   deadline=min(horizon(source,rt.latency_profile.held_y_ns) for source in recovery_sources)
    health=[min(value,deadline)for value in health]
-  video=0 if frame is None or capture is None else min(frame.valid_until_ns,horizon(capture,500_000_000))
+   # Each arm's physical grab remains an original 200 ms recovery witness.
+   for g,side in enumerate(('left','right')):
+    grip=rt._recovery_state_source('grip:'+side,now)
+    health[g]=min(health[g],horizon(grip,rt.latency_profile.held_y_ns))
+  video=0 if frame is None or capture is None else min(frame.valid_until_ns,horizon(capture,rt.latency_profile.video_ns))
   return np.array(health,np.int64),video
  def export(self,r,g):
   independent=g==5 and getattr(r,'policy',None)=='independent_axis_v1'

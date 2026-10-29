@@ -3,6 +3,7 @@
 import {encodeAction,decodeAck,encodeIntent,identity,decodeFeedback} from './control-wire.mjs';
 import {GrabMapping,pose} from './controller-mapping.mjs';
 import {ClockProof,CapturedStereo} from './rgb-view.mjs';
+import {latencyProfile} from './latency-profile.mjs';
 const NS=200000000n,KEYS=[['tracking','left'],['tracking','right'],['grip','left'],['grip','right'],['focus','global'],['neutral','global'],['b','global']];
 const textKeys=['session_epoch','config_hash','model_hash'];
 const stampKeys=[...textKeys,'grab_generation','stop_generation','scene_revision','calibration_revision'];
@@ -18,13 +19,14 @@ const copyStamp=x=>Object.freeze(Object.fromEntries(stampKeys.map(k=>[k,textKeys
 const stream=(kind,side)=>(kind==='release'?'grip':kind)+':'+side;
 
 export class ControlClient {
-  #stamp;#grabs;#states=new Map();#leases=new Map();#pending=new Map();#seq=new Map();#ackSeq=new Map();
+  #latencyProfile;#stamp;#grabs;#states=new Map();#leases=new Map();#pending=new Map();#seq=new Map();#ackSeq=new Map();
   #grants=new Map();#urgent=new Map();#rev={left:0,right:0};#released={left:false,right:false};#poses={};#sample=-1n;
   #presentation=null;#frame=null;#frameProof=null;#presentAck=null;#closed=false;#stop=false;#bDelivered=-1;#bCritical=null;
   #feedback=null;#feedbackClock=null;#ownerClock=null;#feedbackFloor=0n;#rotationBx;#stateSent=new Map();#presentationSent=-1n;#heartbeat=0n;#recordNumericalSample=null;
   #initialAlignment=null;#initialCalibrationAttempt=null;#resetFloor=0n;#resetStopPending=null;#resetBPending=null;#resetOwnerAckFloor=0n;
   #headSent=-1n;#bodySent=-1n;#requiresEnable=false;#enabled=true;#alignmentRevision=0;#yReleaseRequired=false;
   constructor(bootstrap,sendAction,sendIntent,recordNumericalSample=null) {
+    this.#latencyProfile=latencyProfile(bootstrap.latency_profile);
     for(const name of ['robot_id','participant_id','executor_participant_id','clock_epoch','robot_clock_epoch'])identity(bootstrap[name]);
     this.bootstrap=freeze(structuredClone(bootstrap));this.#stamp=copyStamp(bootstrap.stamp);
     if(bootstrap.feedback_schema!==undefined&&!['operator-feedback-v1','operator-feedback-v2','operator-feedback-v3'].includes(bootstrap.feedback_schema))
@@ -98,7 +100,7 @@ export class ControlClient {
     if(shown===null){this.#presentation=null;this.#frame=null;this.#frameProof=null;this.#presentAck=null;return;}
     try{
     nano(now);
-    if(!(frame instanceof CapturedStereo)||!frame.usable(String(now),proof)||
+    if(!(frame instanceof CapturedStereo)||!frame.usable(String(now),proof,this.#latencyProfile.video)||
       !sameRef(frame.capture().reference,shown.reference)||frame.capture().model_hash!==this.bootstrap.stamp.model_hash)
       throw Error('Qualified exact presented RGB frame required');
     nano(shown.presented_ns);nano(shown.valid_until_ns);
@@ -130,16 +132,21 @@ export class ControlClient {
     }
     if(kind==='grip'&&!pressed)this.#released[side]=true;
   }
+  #expirePending(now){
+    for(const [id,p] of this.#pending)if(now-p.action.source_time_ns>=this.#pendingLifetime(p.action,p)){this.#pending.delete(id);this.counts.expired++;}
+  }
   #pendingLifetime(action,pending=null){
+    if(action?.action_type==='b')return this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:NS;
     if(pending?.initialWitness)return 500_000_000n;
     if(this.bootstrap.input_authority_policy==='acquired_input_frame_witness_v1'&&action?.action_type==='begin_grab')return 500_000_000n;
-    if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)return 500_000_000n;
-    return NS;
+    if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)return this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:500_000_000n;
+    return this.#latencyProfile.input;
   }
   #ackLifetime(action,ack,pending){
-    if(pending?.initialWitness)return ack?.accepted===true&&ack.reason==='calibration_result'?500_000_000n:NS;
+    if(action?.action_type==='b'&&this.#latencyProfile.name==='wan-mujoco-v1')return ack?.accepted===true?1_000_000_000n:this.#latencyProfile.input;
+    if(pending?.initialWitness)return ack?.accepted===true&&ack.reason==='calibration_result'?500_000_000n:this.#latencyProfile.input;
     if(this.#requiresEnable&&action?.action_type==='y'&&action.channel==='global'&&action.payload?.pressed===true)
-      return ack?.accepted===true&&ack.reason==='enable_acknowledged'?500_000_000n:NS;
+      return ack?.accepted===true&&ack.reason==='enable_acknowledged'?(this.#latencyProfile.name==='wan-mujoco-v1'?1_000_000_000n:500_000_000n):this.#latencyProfile.input;
     return this.#pendingLifetime(action);
   }
   sample(input) {
@@ -167,7 +174,7 @@ export class ControlClient {
     for(const name of ['focus','neutral','b'])this.#set(name,'global',input[name],source);
     if(this.#requiresEnable)this.#set('y','global',input.y,source);
     this.#sample=source;
-    for(const [id,p] of this.#pending)if(source-p.action.source_time_ns>=this.#pendingLifetime(p.action,p)){this.#pending.delete(id);this.counts.expired++;}
+    this.#expirePending(source);
     // Repeat identical priority bytes, retaining the original acquisition,
     // action ID and sequence. A receipt or200ms original expiry ends retries.
     for(const [kind,p] of this.#urgent){
@@ -203,19 +210,19 @@ export class ControlClient {
     if(this.bootstrap.presentation_publication_policy==='latest_presented_with_genuine_input_v1'){
       // Select before creating an action: no accepted packet is replaced.
       // The latest actual draw retains its original source and validity.
-      if(shown&&(source>=shown.valid_until_ns||!this.#frame?.usable(String(source),this.#frameProof))){
+      if(shown&&(source>=shown.valid_until_ns||!this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video))){
         this.setPresentation(null);shown=null;
       }
-      if(ordinaryStateSent&&shown&&shown.presented_ns>this.#presentationSent&&shown.presented_ns<=source&&source-shown.presented_ns<NS)
+      if(ordinaryStateSent&&shown&&shown.presented_ns>this.#presentationSent&&shown.presented_ns<=source&&source-shown.presented_ns<this.#latencyProfile.input)
         this.#emit('presentation','global',shown.presented_ns,{presented_frame:shown});
-    }else if(shown&&source-this.#presentationSent>=this.#heartbeat&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof))
+    }else if(shown&&source-this.#presentationSent>=this.#heartbeat&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video))
       this.#emit('presentation','global',source,{presented_frame:shown});
     if(this.bootstrap.neck_following===true&&this.#enabled&&this.calibrated&&!this.#stop&&input.focus&&input.head&&shown&&
-        source-this.#headSent>=30_000_000n&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof)){
+        source-this.#headSent>=30_000_000n&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video)){
       const q=pose(input.head).orientation;this.#emit('head','global',source,{presented_frame:shown,orientation:q});this.#headSent=source;
     }
     if(this.bootstrap.body_controls&&this.#enabled&&this.calibrated&&!this.#stop&&input.focus&&shown&&
-        source-this.#bodySent>=30_000_000n&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof)){
+        source-this.#bodySent>=30_000_000n&&shown.presented_ns<=source&&source<shown.valid_until_ns&&this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video)){
       const left=input.controllers.left,right=input.controllers.right;
       // An untracked side retracts its own intent. Tracking receipts retain
       // original loss/recovery edges; no aim/laser data enters body commands.
@@ -238,16 +245,17 @@ export class ControlClient {
       if(this.sendIntent(bytes)!==true)this.counts.sendRejected++;else this.counts.intents++;
     }
   }
-  #freshState(kind,side,pressed,now) {
+  #freshState(kind,side,pressed,now,lifetime=this.#latencyProfile.input) {
+    if(kind==='b')lifetime=this.#latencyProfile.input;
     const current=this.#states.get(kind+':'+side),lease=this.#leases.get(kind+':'+side);
     return current&&lease&&current.pressed===pressed&&lease.pressed===pressed&&current.edge_generation===lease.edge_generation&&
-      current.edge_source_ns===lease.edge_source_ns&&0n<=now-lease.source&&now-lease.source<NS;
+      current.edge_source_ns===lease.edge_source_ns&&0n<=now-lease.source&&now-lease.source<lifetime;
   }
   #numericalBasis(side,source){
     const grant=this.#grants.get(side),current=this.#poses[side],shown=this.#presentation;
     if(this.#closed||this.#stop||!this.#enabled||!this.calibrated||!grant||!equalStamp(grant.stamp,this.channelStamp(side))||
       !current||current.source!==source||!shown||source<shown.presented_ns||source>=shown.valid_until_ns||
-      !this.#frame?.usable(String(source),this.#frameProof))return null;
+      !this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video))return null;
     for(const [kind,channel] of [['tracking',side],['grip',side],['focus','global']])
       if(this.#states.get(kind+':'+channel)?.pressed!==true)return null;
     return grant;
@@ -255,18 +263,18 @@ export class ControlClient {
   authority(side,now) {
     nano(now);const grant=this.#grants.get(side),shown=this.#presentation,ack=this.#presentAck,current=this.#poses[side];
     if(this.#closed||this.#stop||!this.#enabled||!grant||!equalStamp(grant.stamp,this.channelStamp(side))||!current||
-      now<current.source||now-current.source>=NS||!shown||now<shown.presented_ns||now>=shown.valid_until_ns||
-      !this.#frame?.usable(String(now),this.#frameProof))return null;
+      now<current.source||now-current.source>=this.#latencyProfile.input||!shown||now<shown.presented_ns||now>=shown.valid_until_ns||
+      !this.#frame?.usable(String(now),this.#frameProof,this.#latencyProfile.video))return null;
     if(this.bootstrap.input_authority_policy==='acquired_input_frame_witness_v1'){
       const feedback=this.#feedbackClock;
-      if(!feedback||now<feedback.received||now>feedback.expires||now-feedback.early>250_000_000n||
+      if(!feedback||now<feedback.received||now>feedback.expires||now-feedback.early>this.#latencyProfile.status||
           this.#feedback.original_ns<this.#feedbackFloor||['Fault','Disconnected','Stopped','Disabled','Parking','Parked'].includes(this.#feedback.label)||
-          now<this.#sample||now-this.#sample>=NS||current.source!==this.#sample)return null;
+          now<this.#sample||now-this.#sample>=this.#latencyProfile.input||current.source!==this.#sample)return null;
       for(const [kind,channel]of [['tracking',side],['grip',side],['focus','global']])
         if(this.#states.get(kind+':'+channel)?.pressed!==true)return null;
       return grant;
     }
-    if(!ack||!equalStamp(ack.stamp,this.#stamp)||now<ack.source||now-ack.source>=NS)return null;
+    if(!ack||!equalStamp(ack.stamp,this.#stamp)||now<ack.source||now-ack.source>=this.#latencyProfile.input)return null;
     for(const [kind,channel] of [['tracking',side],['grip',side],['focus','global']])if(!this.#freshState(kind,channel,true,now))return null;
     return grant;
   }
@@ -277,15 +285,15 @@ export class ControlClient {
   recoverySelectionReady(now){
     nano(now);const owner=this.ownerState(now,this.#frameProof);
     return Boolean(this.bootstrap.collision_recovery_policy==='held_y_grab_simulation_v2'&&!this.#closed&&!this.#stop&&!this.#yReleaseRequired&&
-      this.#freshState('y','global',true,now)&&owner?.support_enabled&&
+      this.#freshState('y','global',true,now,NS)&&[['focus','global'],['tracking','left'],['tracking','right']].every(([kind,side])=>this.#freshState(kind,side,true,now,NS))&&owner?.support_enabled&&
       ['enabled','supported_hold'].includes(owner.phase)&&['Ready','Active','Holding','Stopping'].includes(this.#feedback?.label));
   }
   selectionReady(side,now) {
     nano(now);const shown=this.#presentation,ack=this.#presentAck,current=this.#poses[side];
     return Boolean(!this.#closed&&!this.#stop&&(this.#enabled&&this.calibrated||this.recoverySelectionReady(now))&&this.#released[side]===true&&!!current&&
-      now>=current.source&&now-current.source<NS&&!!shown&&now>=shown.presented_ns&&now<shown.valid_until_ns&&
-      this.#frame?.usable(String(now),this.#frameProof)===true&&!!ack&&equalStamp(ack.stamp,this.#stamp)&&
-      now>=ack.source&&now-ack.source<NS&&this.#freshState('tracking',side,true,now)&&this.#freshState('focus','global',true,now));
+      now>=current.source&&now-current.source<this.#latencyProfile.input&&!!shown&&now>=shown.presented_ns&&now<shown.valid_until_ns&&
+      this.#frame?.usable(String(now),this.#frameProof,this.#latencyProfile.video)===true&&!!ack&&equalStamp(ack.stamp,this.#stamp)&&
+      now>=ack.source&&now-ack.source<this.#latencyProfile.input&&this.#freshState('tracking',side,true,now)&&this.#freshState('focus','global',true,now));
   }
   enableReady(now,proof){
     nano(now);const shown=this.#presentation,ack=this.#presentAck,f=this.#feedback,clock=this.#feedbackClock;
@@ -293,10 +301,10 @@ export class ControlClient {
         ['operator-feedback-v2','operator-feedback-v3'].includes(this.bootstrap.feedback_schema)&&this.ownerState(now,proof)?.operator_enabled!==false||
         !['Disabled','Parked','Holding'].includes(f.label)||!equalStamp(f.stamp,this.#stamp)||
         !(proof instanceof ClockProof)||proof.epoch!==this.bootstrap.robot_clock_epoch||
-        now<clock.received||now>clock.expires||now-clock.early>250_000_000n||
-        now<this.#sample||now-this.#sample>=NS||!shown||now<shown.presented_ns||now>=shown.valid_until_ns||
-        !this.#frame?.usable(String(now),this.#frameProof)||!ack||!equalStamp(ack.stamp,this.#stamp)||
-        now<ack.source||now-ack.source>=NS)return false;
+        now<clock.received||now>clock.expires||now-clock.early>this.#latencyProfile.status||
+        now<this.#sample||now-this.#sample>=this.#latencyProfile.input||!shown||now<shown.presented_ns||now>=shown.valid_until_ns||
+        !this.#frame?.usable(String(now),this.#frameProof,this.#latencyProfile.video)||!ack||!equalStamp(ack.stamp,this.#stamp)||
+        now<ack.source||now-ack.source>=this.#latencyProfile.input)return false;
     try{proof.bounds(String(f.original_ns),String(now));}catch{return false;}
     return [['y','global',false],['focus','global',true],['neutral','global',true],
       ['tracking','left',true],['tracking','right',true],['grip','left',false],['grip','right',false]]
@@ -358,7 +366,7 @@ export class ControlClient {
     if(this.#closed||this.#stop||!(this.#enabled&&this.calibrated||this.recoverySelectionReady(source))||!this.#released[side]||!current||current.source!==source||
       !grip?.pressed||!this.#freshState('grip',side,true,source)||!this.#presentAck||!equalStamp(this.#presentAck.stamp,this.#stamp)||
       !sameRef(this.#presentation?.reference,shown.reference)||source<shown.presented_ns||source>=shown.valid_until_ns||
-      !this.#frame?.usable(String(source),this.#frameProof)||source<this.#presentAck.source||source-this.#presentAck.source>=NS){
+      !this.#frame?.usable(String(source),this.#frameProof,this.#latencyProfile.video)||source<this.#presentAck.source||source-this.#presentAck.source>=this.#latencyProfile.input){
       this.counts.localRejected++;return null;
     }
     const zero={position:[0,0,0],orientation:[0,0,0,1]};new GrabMapping(zero,zero,rotationBx);
@@ -367,7 +375,7 @@ export class ControlClient {
       {rotationBx:freeze(structuredClone(rotationBx)),alignmentRevision:this.#alignmentRevision,recovery:this.recoverySelectionReady(source),recoveryY:structuredClone(this.#states.get('y:global'))});
   }
   receiveAck(sender,bytes,received,proof) {
-    nano(received);let ack;
+    nano(received);this.#expirePending(received);let ack;
     try{ack=decodeAck(bytes);}catch{this.counts.rejected++;return false;}
     const p=this.#pending.get(ack.action_id),a=p?.action,b=this.bootstrap;
     if(this.#closed||sender!==b.executor_participant_id||!a||ack.robot_id!==b.robot_id||ack.participant_id!==b.participant_id||
@@ -454,7 +462,7 @@ export class ControlClient {
         this.#enabled=true;this.calibrated=true;
       }
       const side=a.channel,grip=this.#states.get('grip:'+side),controller=this.#poses[side];
-      if(!grip?.pressed||!controller||received<controller.source||received-controller.source>=NS||
+      if(!grip?.pressed||!controller||received<controller.source||received-controller.source>=this.#latencyProfile.input||
         a.payload.selection.grip_edge_generation!==grip.edge_generation||a.payload.selection.grip_edge_source_ns!==grip.edge_source_ns)return false;
       // This grip edge has acquired. Pending feedback may pause authority,
       // but cannot make the same held edge eligible for another grab.
@@ -478,7 +486,7 @@ export class ControlClient {
     try{
       if(!(proof instanceof ClockProof)||proof.epoch!==b.robot_clock_epoch)return false;
       const [early,late]=proof.boundsAtReceipt(String(value.original_ns),String(now));
-      if(now-early>250_000_000n)return false;
+      if(now-early>this.#latencyProfile.status)return false;
       acceptedBounds={early,late,received:now,established:proof.established,expires:proof.expires};
       if(['operator-feedback-v2','operator-feedback-v3'].includes(value.schema)){
         const prior=this.#feedback;
@@ -489,7 +497,7 @@ export class ControlClient {
             value.lifecycle.operation_generation<prior.lifecycle.operation_generation||
             value.lifecycle.observed_ns<=prior.lifecycle.observed_ns))return false;
         const [ownerEarly,ownerLate]=proof.boundsAtReceipt(String(value.lifecycle.observed_ns),String(now));
-        if(now-ownerEarly>250_000_000n)return false;
+        if(now-ownerEarly>this.#latencyProfile.status)return false;
         ownerBounds={early:ownerEarly,late:ownerLate,received:now,established:proof.established,expires:proof.expires};
       }
     }catch{return false;}
@@ -522,7 +530,7 @@ export class ControlClient {
       try{
         const [early,late]=proof.bounds(String(source),String(now));
         if(!accepted||now<accepted.received||now>accepted.expires||early>accepted.late||late<accepted.early||
-            accepted.early<0n||accepted.late>now||now-accepted.early>250_000_000n)return null;
+            accepted.early<0n||accepted.late>now||now-accepted.early>this.#latencyProfile.status)return null;
       }catch{return null;}
     }
     return {...life,stamp:{...f.stamp},observation_sequence:f.observation_sequence,observation_ns:f.original_ns,
@@ -537,7 +545,7 @@ export class ControlClient {
   recoveryHint(now,proof,heldY){
     if(typeof heldY!=='boolean')throw Error('Actual Y state required');
     const owner=this.ownerState(now,proof);
-    if(now<this.#sample||now-this.#sample>=NS||this.#states.get('y:global')?.pressed!==heldY||
+    if(now<this.#sample||now-this.#sample>=this.#latencyProfile.input||this.#states.get('y:global')?.pressed!==heldY||
         [['focus','global'],['tracking','left'],['tracking','right']].some(([kind,side])=>this.#states.get(kind+':'+side)?.pressed!==true))return null;
     if(this.bootstrap.collision_recovery_policy==='held_y_grab_simulation_v2'&&!this.#stop&&owner?.support_enabled){
       if(owner.reason==='collision_recovery_held_y'&&this.#enabled)
@@ -571,7 +579,7 @@ export class ControlClient {
       // the original conservative 250 ms expiry can never be extended.
       if(!accepted||early>accepted.late||late<accepted.early||accepted.early<0n||
           accepted.late>now)return 'Fault';
-      if(now-accepted.early>250_000_000n)return 'Disconnected';
+      if(now-accepted.early>this.#latencyProfile.status)return 'Disconnected';
     }catch{return 'Fault';}
     if(['Ready','Active','Holding'].includes(f.label)&&!this.#enabled&&this.ownerState(now,proof)?.operator_enabled===true)return 'Holding';
     if(f.label==='Ready'&&(!this.#enabled||!this.calibrated||this.#stop))return 'Holding';

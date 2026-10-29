@@ -1135,3 +1135,24 @@ test('batched presentation stays absent when only independent priority B and Sto
  assert.equal(h.actions.some(p=>decodeAction(p.bytes).action_type==='presentation'),false);
  assert.equal(h.client.snapshot().enabled,false);assert.equal(h.intents.length,0);
 });
+
+for(const profile of ['local-v1','wan-mujoco-v1'])test(`${profile}: delayed exact B ACK never renews authority`,async t=>{
+ const h=await rig(t);h.client.close();
+ h.client=new ControlClient({...h.row.bootstrap,latency_profile:profile},(bytes,priority)=>{h.actions.push({bytes,priority});return true;},bytes=>{h.intents.push(readJson(bytes));return true;});
+ h.input.b=true;const rows=await h.step({ack:false});
+ const stop=rows.find(r=>r.action.action_type==='b'&&decodeAck(r.bytes).accepted);assert.ok(stop);
+ h.now+=300_000_000n;
+ assert.equal(h.client.receiveAck('simulator',stop.bytes,h.now,h.proof),profile==='wan-mujoco-v1');
+ assert.equal(h.client.snapshot().stopped,true);assert.deepEqual(h.client.snapshot().granted,[]);assert.equal(h.intents.length,0);
+ assert.equal(h.client.receiveAck('simulator',stop.bytes,h.now,h.proof),false,'each ACK has a single consumer');
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1'])test(`${profile}: late ACK retires expired pending without an acquired sample or authority`,async t=>{
+ const h=await rig(t);h.client.close();
+ h.client=new ControlClient({...h.row.bootstrap,latency_profile:profile},(bytes,priority)=>{h.actions.push({bytes,priority});return true;},bytes=>{h.intents.push(readJson(bytes));return true;});
+ h.input.b=true;const rows=await h.step({ack:false});assert.ok(h.client.snapshot().pending>0);
+ const before=h.client.snapshot();h.now+=1_500_000_000n;
+ for(const row of rows)assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.pending,0);assert.equal(after.stopped,true);assert.equal(after.calibrated,false);assert.deepEqual(after.granted,[]);assert.equal(h.intents.length,0);
+ assert.equal(after.counts.sent,before.counts.sent);assert.ok(after.counts.expired>before.counts.expired);
+});

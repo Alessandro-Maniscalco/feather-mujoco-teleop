@@ -2,6 +2,8 @@
 
 **Goal:** Run the smallest relevant MuJoCo-only checks before broader qualification.
 
+Experimental WAN: the [Manila–California decision](docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md) records public probes and the selected local measured-trace replay:101 normal checks plus scoped input/display expiry, moving Stop/reset and paired cut/fresh-session recovery. Normal V7 and fault V6 executing dependencies are unchanged; their original identities/verdicts remain separate. Geographic unloaded/video-loaded qualification is Incomplete. Do not rerun acceptedG2 or unrelatedG4. The explicit400/1000ms profile and15% continuity are separate from local defaults.
+
 After the setup in [README.md](README.md), run the current-path development selection with:
 
 ```sh

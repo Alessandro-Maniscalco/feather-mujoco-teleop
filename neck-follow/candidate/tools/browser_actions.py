@@ -118,6 +118,11 @@ class BrowserActions:
                 self.bootstrap['collision_recovery_policy']=runtime.collision_recovery_policy
             if runtime.configuration.controls.binding in ('direct-stick-r3-robot-relative-v1','direct-stick-robot-relative-v1'):
                 self.bootstrap['view_placement_policy']='gravity-centered-capture-v1'
+        profile=getattr(runtime,'latency_profile',None)
+        if profile is not None and profile.name!='local-v1':
+            if not self._body_owner or profile.name!='wan-mujoco-v1' or s.latency_profile!=profile:
+                raise ValueError('explicit_matching_mujoco_latency_profile_required')
+            self.bootstrap.update(latency_profile=profile.name,stream_startup_timeout_ms=profile.startup_ms,state_heartbeat_ns="50000000")
         self.selection=(DirectMeasuredSelection if direct else MeasuredSelection)(runtime,route.render.profile.identity)
         self.dispatcher=runtime.dispatcher(self.selection)if self._body_owner else ActionDispatcher(s,select=self.selection,physical_continuity_policy=
             runtime.profile.raw.get('physical_state_continuity_policy','strict_generation_v1'),

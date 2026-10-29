@@ -4,7 +4,7 @@ from pathlib import Path
 import time
 import hashlib,importlib.util,json
 import numpy as np
-from teleop_v2.body_physics_record import SCHEMA,GROUPS,MODES,PHASES,AUTHORITY,TIMES,FLAGS,OPERATION,dtype_for
+from teleop_v2.body_physics_record import SCHEMA,WAN_SCHEMA,GROUPS,MODES,PHASES,AUTHORITY,TIMES,FLAGS,OPERATION,dtype_for
 
 MINIMAL_MOTION_POLICIES=frozenset(("rhoda_joint_collision_local_hold_v1","rhoda_joint_collision_live_swerve_v1"))
 
@@ -45,7 +45,8 @@ def qualification_manifest(runtime,candidate,course):
         if actual!=expected or (path in hashes and hashes[path]!=actual):
             raise ValueError('qualification_input_changed: '+path)
         hashes[path]=actual
-    return dict(schema='minimal-qualification-inputs-v2',contract_binding='consolidated-source-release; archived-decision-contents-not-included',configuration_identity=runtime.configuration.identity,
+    latency=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')
+    return dict(**({'latency_profile':latency} if latency!='local-v1' else {}),schema='minimal-qualification-inputs-v2',contract_binding='consolidated-source-release; archived-decision-contents-not-included',configuration_identity=runtime.configuration.identity,
         model_identity=runtime.model.identity,course_sha256=digest(course),candidate=manifest,
         source_files_sha256=hashes,
         control_authority='None: evidence manifest only; original local input and feedback gates remain binding.')
@@ -68,7 +69,9 @@ class StreamMinimalPhysics:
         self.runtime,self.recorder=runtime,recorder;m=runtime.model.mj
         self.dtype=dtype_for(m.nq,m.nv,m.nu);self.row=np.zeros(1,dtype=self.dtype);self.sample=self.row[0]
         self.boundary=np.zeros(5,dtype='<i8');self.count=self.drops=self.guard_rejected=0;self.first_error=None
-        metadata=dict(encoding=SCHEMA,nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
+        profile=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')
+        if profile not in ('local-v1','wan-mujoco-v1'):raise ValueError('known_physics_latency_profile_required')
+        metadata=dict(**({'latency_profile':profile,'input_lifetime_ns':400_000_000} if profile=='wan-mujoco-v1' else {}),encoding=WAN_SCHEMA if profile=='wan-mujoco-v1' else SCHEMA,nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
             physics_period_ns=2_000_000,times=TIMES,flags=FLAGS,authority=AUTHORITY,operation=OPERATION,
             modes=MODES,phases=PHASES,groups=GROUPS,model=runtime.model.identity,configuration=runtime.configuration.identity,
             motion_policy=runtime.configuration.motion_policy,authority_timing='Exact pre-applied interval; measured vectors and acquisition time are post-interval originals.',

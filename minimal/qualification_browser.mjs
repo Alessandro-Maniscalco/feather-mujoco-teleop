@@ -10,7 +10,8 @@ if(!/^http:\/\/(127\.0\.0\.1|localhost):17890\/?$/.test(url))throw Error('declar
 const modulePath=process.env.TELEOP_PLAYWRIGHT_MODULE||'/home/alessandro/teleop-rebuild-2026-10-16/teleop-v2/operator/preview/node_modules/playwright/index.mjs';
 // Stop only the qualification input source, then collect existing receipts.
 // No new controller sample, input timestamp or motion authority is created.
-async function terminalDrain(page,observe,wait){
+async function terminalDrain(page,observe,wait,{maxAttempts=5,finalWaitMs=250}={}){
+ if(!Number.isSafeInteger(maxAttempts)||maxAttempts<1||maxAttempts>24||![250,1000].includes(finalWaitMs))throw Error('bounded terminal receipt options');
  let last=null,initialPending=null,attempts=0,error=null,confirmedReceiptRequest=false,settled=false,submitted=new Set(),completed=new Set(),baseline=-1;
  const inspect=()=>{
   for(const row of last?.http?.rows??[]){
@@ -28,7 +29,7 @@ async function terminalDrain(page,observe,wait){
   last=await observe();initialPending=last.state.pending;baseline=last.http_transport?.requests;
   if(!Number.isSafeInteger(baseline)||baseline<0)throw Error('terminal receipt baseline unavailable');
   inspect();
-  while(attempts<5&&!(settled&&confirmedReceiptRequest)){
+  while(attempts<maxAttempts&&!(settled&&confirmedReceiptRequest)){
    try{await page.evaluate(()=>teleopCamera.http.requestReceipts());}
    catch(e){error=String(e);}
    await wait(75);last=await observe();attempts++;inspect();
@@ -36,7 +37,7 @@ async function terminalDrain(page,observe,wait){
   }
   // A request returns at submission, not response. Bound one final readback
   // of any outstanding ordinary-stream receipt without issuing more input.
-  if(!error&&last?.http_transport?.stream?.pendingOffers>0){await wait(250);last=await observe();inspect();}
+  if(!error&&last?.http_transport?.stream?.pendingOffers>0){await wait(finalWaitMs);last=await observe();inspect();}
  }catch(e){error=error?error+'; '+String(e):String(e);}
  return {last,initialPending,attempts,error,settled,confirmedReceiptRequest};
 }
@@ -150,7 +151,8 @@ try{
  await enable();await acquire();await page.evaluate(()=>{qualification.phase='moving_stop';qualification.stopStart=BigInt(teleopCamera.nsNow());qualification.mark('stop_motion_start');});await pump(5500);
  await set({b:true,phase:'stop'});await mark('b_pressed');await pump(2000,r=>r.state.stopped);await set({b:false,stopStart:null,phase:'stopped'});await pump(1000);await mark('end');
  const last=await observe();result={verdict:errors.length===0&&last.state.stopped?'Pass browser stimulus':'Fail',g1_admission:false,errors,course_sha256:(await import('node:crypto')).createHash('sha256').update(fs.readFileSync(coursePath)).digest('hex'),scope:'Original synthetic controller input over real local RGB/native/browser decode and software submissions. Independent readers required; no Quest/optical/cloud/hardware claim.'};
- const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)));result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error,settled:drain.settled,confirmed_receipt_request:drain.confirmedReceiptRequest};
+ const terminalOptions=await page.evaluate(()=>teleopCamera.session.bootstrap.latency_profile==='wan-mujoco-v1'?{maxAttempts:24,finalWaitMs:1000}:{});
+ const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)),terminalOptions);result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error,settled:drain.settled,confirmed_receipt_request:drain.confirmedReceiptRequest};
 }catch(e){result={...result,verdict:'Fail',error:String(e),stack:e.stack,errors,...(e.course_failure?{course_failure:e.course_failure}:{}),...(e.park_failure?{park_failure:e.park_failure}:{})};}
 finally{if(page)await page.evaluate(()=>{qualification.stopped=true;clearTimeout(qualification.timer);}).catch(()=>{});await browser.close();zip.end();await new Promise((resolve,reject)=>{stream.on('finish',resolve);stream.on('error',reject);zip.on('error',reject);});fs.writeFileSync(path.join(out,'browser-result.json'),JSON.stringify({...result,uncompressed_original_bytes:written},null,2)+'\n',{flag:'wx'});}
 console.log(JSON.stringify(result));if(result.verdict!=='Pass browser stimulus')process.exitCode=1;

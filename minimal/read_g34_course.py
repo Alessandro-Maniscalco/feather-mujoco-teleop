@@ -7,10 +7,11 @@ import qualify_record as normal
 from read_endurance import originals,timing_checks
 
 
-def analyze(directory,candidate,course,browser,*,rhoda=False):
+def analyze(directory,candidate,course,browser,*,rhoda=False,latency_profile_name="local-v1"):
+    if not rhoda and latency_profile_name!="local-v1":raise ValueError("wan_requires_explicit_rhoda_reader")
     if rhoda:
         from rhoda_readback import read
-        report=read(directory,candidate,course,browser)
+        report=read(directory,candidate,course,browser,latency_profile_name=latency_profile_name)
         return dict(schema='minimal-g34-Rhoda-course-readback-v1',passed=report['verdict']=='Pass current scoped checks' and all(report['checks'].values()),checks=report['checks'],normal=report,bound_input_files=report['original_inputs'],composition_reader=pins.reference(__file__),shared_decoder=pins.reference(Path(__file__).parent/'rhoda_readback.py'),admission=False,scope='Explicit current Rhoda scoped motion/timing/media/source readback; no legacy certified stopping predicates, route/G1/G4 admission or WAN claim.'),{}
 
     directory=Path(directory);sys.path.insert(0,str(Path(candidate)/'src'));samples,actions,events,boundaries,cycles,inventory=originals(directory);saved=normal.originals
@@ -26,8 +27,8 @@ def analyze(directory,candidate,course,browser,*,rhoda=False):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory');p.add_argument('--candidate',required=True);p.add_argument('--course',required=True);p.add_argument('--browser',required=True);p.add_argument('--output',required=True);p.add_argument('--rhoda',action='store_true');a=p.parse_args();resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
-    try:report,intervals=analyze(a.directory,a.candidate,a.course,a.browser,rhoda=a.rhoda)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('directory');p.add_argument('--candidate',required=True);p.add_argument('--course',required=True);p.add_argument('--browser',required=True);p.add_argument('--output',required=True);p.add_argument('--rhoda',action='store_true');p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1'),default='local-v1');a=p.parse_args();resource.setrlimit(resource.RLIMIT_AS,(3*1024**3,3*1024**3))
+    try:report,intervals=analyze(a.directory,a.candidate,a.course,a.browser,rhoda=a.rhoda,latency_profile_name=a.latency_profile)
     except Exception as error:report=dict(schema='minimal-g34-course-readback-v1',passed=False,error=repr(error),admission=False);intervals={}
     route.write(a.output,report)
     with gzip.open(str(a.output)+'.intervals.json.gz','xt',compresslevel=1)as f:json.dump(intervals,f,separators=(',',':'))

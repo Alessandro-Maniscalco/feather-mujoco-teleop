@@ -141,20 +141,21 @@ export class CapturedStereo {
     if (!Number.isFinite(ipd) || ipd<.04 || ipd>.09) throw Error('Unqualified viewer IPD');
     return ipd/this.baseline;
   }
-  usable(now, proof) {
+  usable(now, proof, lifetime=VIDEO_LIFETIME_NS) {
+    if(lifetime!==VIDEO_LIFETIME_NS&&lifetime!==1_000_000_000n)throw Error('Explicit capture lifetime required');
     if (!(proof instanceof ClockProof) || proof.epoch!==this.#capture.source.clock_epoch) return false;
     try {
       const n=ns(now),[early,late]=proof.bounds(String(this.originalNs),now);
-      if(this.#received===null)return early>=0n && late<=n && n-early<VIDEO_LIFETIME_NS;
+      if(this.#received===null)return early>=0n && late<=n && n-early<lifetime;
       if(this.#received>n||early<0n||early>this.#received)return false;
       if(this.#receiptBounds===null)this.#receiptBounds=Object.freeze([early,late<this.#received?late:this.#received]);
       const [originalEarly,originalLate]=this.#receiptBounds;
-      return early<=originalLate&&late>=originalEarly&&n-originalEarly<VIDEO_LIFETIME_NS;
+      return early<=originalLate&&late>=originalEarly&&n-originalEarly<lifetime;
     } catch {return false;}
   }
-  validUntilNs(now,proof) {
-    if(!this.usable(now,proof))throw Error('Fresh original frame required');
-    return (this.#receiptBounds?.[0]??proof.bounds(String(this.originalNs),now)[0])+VIDEO_LIFETIME_NS;
+  validUntilNs(now,proof,lifetime=VIDEO_LIFETIME_NS) {
+    if(!this.usable(now,proof,lifetime))throw Error('Fresh original frame required');
+    return (this.#receiptBounds?.[0]??proof.bounds(String(this.originalNs),now)[0])+lifetime;
   }
   surfacePoint(side,u,v,distance=1) {
     sideName(side);
@@ -211,7 +212,7 @@ export class FrameSelection {
     }
     this.#format=format; this.#lastId=c.reference.frame_id; this.#lastTime=frame.originalNs; this.#frame=frame;
   }
-  current(now,proof) {return this.#frame?.usable(now,proof)?this.#frame:null;}
+  current(now,proof,lifetime=VIDEO_LIFETIME_NS) {return this.#frame?.usable(now,proof,lifetime)?this.#frame:null;}
   disconnect() {this.#frame=null;}
 }
 

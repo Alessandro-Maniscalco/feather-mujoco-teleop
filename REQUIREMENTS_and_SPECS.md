@@ -177,9 +177,7 @@ Only an explicitly selected profile overrides the corresponding defaults above; 
 apply its S01 budgets consistently to asynchronous results and park presentation deadlines.
 Retain original timestamps/proof expiry, all identity fences and the200ms held-Y recovery rule.
 Local feedback250ms, received-Stop65ms, joint/body limits and20s park stay unchanged.
-This proposed profile specifies 80ms collision coverage, stricter than the current
-120ms S05 default; it is not implemented or qualified. The collision monitor's
-separate 80ms new-epoch establishment cap is not the ordinary coverage budget.
+The measured-WAN selection retains120ms ordinary collision coverage, superseding the older unimplemented80ms proposal. The separate80ms new-epoch establishment cap is unchanged. This profile remains unadmitted until affected qualification passes.
 Declare network delivery/Stop-confirmation budgets separately; longer receipt waits never extend motion authority.
 Qualify S06 input discontinuities separately from ordinary tracking lag; no rejection-threshold increase is selected.
 Declare route-specific S08/S11 bitrate/display targets separately from the S01 image-age protection.
@@ -306,3 +304,24 @@ their original requirement inputs and verdicts.
   checker-exception behavior; it does not claim those stronger guarantees.
 
 The October27 user separately authorizes SO101 hardware software/commissioning preparation for Skyblue at08:30EDT, governed by [SO101 requirements](docs/DECISIONS_INDEX.md#decision-b3cebf5cda38). This does not transfer Feather G0–G4 evidence or authorize physical Feather operation.
+
+## Experimental WAN qualification
+
+R21/R22 and G3 additionally require [Manila–California measurements and replay](docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md): report protocol-specific RTT, defined jitter and loss unloaded/loaded; exercise simultaneous arms/head/base/torso, Stop, disconnect and fresh recovery with both commands and returning video affected. Distinguish geographic measurements, assumed replay conditions, software presentation and optical latency. Missing geographic/load evidence remains Incomplete; local G2/G4 acceptance is unchanged.
+
+The explicit `wan-mujoco-v1` MuJoCo profile overrides only these budgets:
+
+| Item | WAN selection |
+| --- | --- |
+| Original ordinary input/state, B/reset and captured-health continuity | 400ms |
+| Presented capture and operator-returned status view | 1000ms |
+| Ordinary/priority/clock-confirmation request wait; exact positive B ACK reconciliation | 1000ms |
+| Authenticated stream startup | 2000ms |
+| Clock exchange idle; original proof lifetime | 50ms; 1s |
+| Unchanged Boolean heartbeat | Nominal50ms; changed edges at next acquired sample |
+| Source-endpoint trajectory best-fit delay | Below500ms; descriptive, not per-command response |
+| Course continuity | At least2s eligible; at most15% low-speed time; each dip at most250ms |
+
+Local defaults, 250ms robot-local feedback, 65ms received-Stop recognition, 120ms sampled collision coverage, 200ms explicit held-Y recovery, numerical limits and finite20s park remain unchanged. WAN park presentation uses original capture+1000ms/action+400ms, clipped by existing proof/identity/prior-coverage fences. No aborted park resumes. Larger ordinary expiry permits longer pursuit after silence; the continuity selection accepts brief slowdowns. Qualification is profile- and evidence-specific; no geographic or held-Y recovery usability is implied.
+
+Bounded session-event disarm diagnostics retain reason/callsite without authority. Sequence accounting may include exact original local pre-transport refusals, disjoint from received actions; unexplained gaps still fail. Passive final receipt collection is bounded2.8s with acquisition stopped. A real ACK may retire requests already expired by their original deadlines, but late ACKs stay rejected and cannot grant authority. [Decisions, preserved failures and tests](docs/MANILA_CALIFORNIA_QUALIFICATION_20261028.md).

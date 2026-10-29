@@ -26,21 +26,23 @@ def test_current_owner40_siblings_keep_50ms():
                  'normal-teleop-owner40-work50-ceiling55-ordered-stream-v1-prospective.json']:
         assert SimulationProfile.load(ROOT/'profiles'/name).raw['operator_state_heartbeat_ns']==50_000_000
 
-def test_real_bootstrap_carries_selected_cadence_and_stays_disabled():
+@pytest.mark.parametrize('latency_profile_name',['local-v1','wan-mujoco-v1'])
+def test_real_bootstrap_carries_selected_cadence_and_stays_disabled(latency_profile_name):
+    from teleop_v2.latency_profile import latency_profile
     profile=SimulationProfile.load(CLOUD)
     supervisor=Supervisor(robot_id='sim',config_hash='fixture-config',model_hash='fixture-model',
         source_clock_epoch='fixture-browser',plant_clock_epoch='fixture-plant',resolve_capture=lambda _:None,require_enable=True,
-        initial_alignment_policy=profile.raw.get('initial_alignment_policy'))
+        initial_alignment_policy=profile.raw.get('initial_alignment_policy'),latency_profile_name=latency_profile_name)
     assert supervisor.connect('operator','fixture-session',1_000_000_000,authenticated=True)
-    runtime=NS(profile=profile,supervisor=supervisor,body_control_api='teleop-body-v1',
+    runtime=NS(profile=profile,supervisor=supervisor,body_control_api='teleop-body-v1',latency_profile=latency_profile(latency_profile_name),
         configuration=NS(arm_control_policy='ik_position_v1',controls=NS(binding='direct-stick-robot-relative-v1')),
         dispatcher=lambda selection:ActionDispatcher(supervisor,select=selection))
     route=NS(render=NS(profile=NS(identity='fixture-camera')))
     before={side:(channel.grabbed,channel.generation)for side,channel in supervisor.channels.items()}
     actions=BrowserActions(runtime,route)
-    assert actions.bootstrap['state_heartbeat_ns']=='25000000'
+    assert actions.bootstrap['state_heartbeat_ns']==('50000000' if latency_profile_name=='wan-mujoco-v1' else '25000000')
     assert actions.bootstrap['stamp']['config_hash']==supervisor.config_hash
-    assert actions.bootstrap['stream_startup_timeout_ms']==350
+    assert actions.bootstrap['stream_startup_timeout_ms']==(2000 if latency_profile_name=='wan-mujoco-v1' else 350)
     assert actions.bootstrap['ordinary_transport_policy']=='ordered-websocket-v1'
     assert actions.bootstrap['requires_enable']is True and supervisor.operator_enabled is False
     assert {side:(channel.grabbed,channel.generation)for side,channel in supervisor.channels.items()}==before
