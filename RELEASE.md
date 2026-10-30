@@ -1,30 +1,35 @@
-# Private simulation source handoff
+# Private MuJoCo source candidate
 
-**Goal:** Identify the verified implementation and the scope of this private source-only release.
+**Goal:** state the tested behavior, source-only handoff and practical limits.
 
-The initial tested implementation is commit `027ad38a1db73db8c2cf2c1bd80f45051363c2cd`; published handoff `9438715` adds documentation. Subsequent post-G2 cleanup removes unused retirement bookkeeping, repairs qualification tools and avoids duplicate copies while materializing native output. All 20 original intervals, checks and records remain. Product controls, UI, IK, profiles and numerical limits remain unchanged. The post-G2 tested implementation is `5d8dedc323032180130bc95c07ee1a8b090c738b`; later release edits only document results. G4 completed the user-directed [segmented storage recovery](docs/G4_SEGMENTED_RESUME_DECISION_20261028.md); old failed verdicts retain their original rules. Robot assets, environments, native binaries, recorded sessions and private historical fixtures are external. See [setup](README.md), [source map](STRUCTURE.md) and [tests](TESTS.md).
+The operating source is `c6c15a4`: the collision-Hold XR repair, recovery fences and selected local ordinary receipt margin. Final qualification/test and documentation changes preserve those operating bytes. Robot assets, native binaries, environments, recordings and private historical fixtures remain external. Follow [setup](README.md), [how it works](docs/HOW_IT_WORKS.md), [structure](STRUCTURE.md) and [development checks](TESTS.md).
 
-## Verification
+| Evidence | Result and attribution |
+| --- | --- |
+| G1 | Fresh c6 realistic 32 s whole-body course passes 101 checks, composed with unchanged159 target/joint/collision/Hold/SoftStop/XR components. 15,635 action/ACK copies match; no unknown action in that short course. |
+| G2 | User accepted `9438715`; never requested again. The later specific optical Hold-vibration check remains pending and is separate from G2. |
+| G3 | Selected no-account 159 full768sample/50:50 and204ms assumed80:20,20:80 replays plus declared expiry/cut/fresh-session probes. c6 effective WAN behavior is unchanged; this is reuse, not freshc6 WAN actuals. 27 cut ACK deliveries remain unknown. |
+| G4 | Thirty 159 cold starts reused by explicit dependency assessment plus fresh c6 startup; 135 validated159 windows and 105 freshc6 windows total 7200 moving seconds, 100 planned acquisitions/arm and 50 tracking recoveries. Fresh-session startup grants are reported separately. |
 
-An independent local checkout installed locked dependencies, verified 32 external assets and built its own native components. The one development selection produced 1,187 Python passes, 75 historical skips and four test-helper import failures. After the test-only fix, the affected combined selection passed 123 tests with one historical skip. The Node selection passed 157 with one optional historical skip. Unaffected results were reused by checked dependencies; the original failing run remains preserved. This is not a claim that every historical test is portable or passing.
+| Measurement | Observed value |
+| --- | --- |
+| Fresh local wrist excursion, left/right |1.037 /1.041m |
+| Fresh local supported owner work p99/max |24.699 /33.939ms |
+| Fresh local maximum owner start spacing |43.787ms |
+| Fresh local native Stop receipt→batch-finish upper bound |1.078ms against65ms; source-semantic inference, not physical stopping time |
+| G4 suffix supported work p99/max; start maximum |44.983 /63.970ms;65.412ms |
+| G4 suffix sampled resource peaks |5,497,815,040B summed RSS;25 processes;233 threads, within6GiB/64/512 |
+| Public TCP RTT baseline mean/p50/p95/p99 |185.992 /184 /200 /201ms; mean adjacent within-batch jitter6.499ms |
+|159 WAN input→completed software-draw fits |496–509ms across selected courses; descriptive, not optical/per-event bounds |
 
-A fresh 32-second simultaneous arm, head, base and torso MuJoCo course passed all 100 selected checks. Its local observations were:
+The local ordinary transport now waits nominally1000ms; original local input still expires at200ms. Feedback250ms, video500ms, held-Y200ms, Enable-ACK500ms, priority/clock150ms, native Stop65ms and sampled collision coverage120ms remain. Explicit WANv2 ordinary input remains500ms; it permits longer pursuit after silence and does not qualify WAN held-Y recovery. Event-loop timers are not hard real-time guarantees.
 
-| Measurement | Observed | Selected limit |
-| --- | --- | --- |
-| Owner work p99 / maximum | 39.579 / 54.391 ms | 50 / 100 ms |
-| Maximum owner start spacing | 54.893 ms | 100 ms |
-| Original Stop receipt to dispatch-batch completion | ≤14.837 ms | 65 ms recognition |
-| Moving software display | 23.43 distinct submissions/s | ≥22.5/s |
-| Left / right wrist excursion | 1.037 / 1.041 m | ≥0.25 m and ≥80% requested span |
-| Left / right peak wrist speed | 0.495 / 0.496 m/s | ≥0.15 m/s |
+The confirmed collision-Hold defect was two valid recovery hints missing from the display allowlist: tracked controllers could throw before XR input and drawing. The repair admits the hints and contains presentation errors while preserving independent input/Stop acquisition and invalidating failed presentation evidence. Actual-callback regression changes from8fail/3pass to11pass. This does not by itself prove the reported optical shaking is gone. [Repair](docs/COLLISION_HOLD_VIEW_FIX_20261029.md).
 
-All 15,098 offered action records matched original acknowledgements, including explicit rejected decisions; zero remained unconfirmed. The owner retained 92,796 originals and owned processes exited cleanly. Focused rejection, joint, modeled/inter-arm collision, Hold, recovery and transaction checks support the course. Prior current-model mirrored crossing and camera replays use explicit changed-path applicability; they are not fresh final-source crossings. Detailed originals and failure evidence stay in the private qualification workspace.
+Qualification receipt collection now has a finite 3000 ms event-loop budget after inputs stop. It emits no new motion input or lease, records original ACK disposition and fails incomplete on missing required receipts. Affected final private integration checks passed 107 Node cases (two optional historical-fixture skips) and 18 Python cases plus 2 subtests. The exported-source verification is recorded separately; no new full-suite pass is implied by those counts.
 
-## Operational boundary
+G4 uses the explicitly selected [evidence composition](docs/QUALIFICATION_EVIDENCE_SCOPE_20261029.md). It individually joins grab/tracking/release events, while other action types have declared counters and state observations; it does not prove a per-action receipt for every endurance command. Full-action short-course evidence is separate. There is no exact combined two-hour p99, uninterrupted endurance or uninterrupted leak claim. The suffix terminal Stop is latched, but its reader does not report a separate native Stop latency. Older evicted raw bytes cannot be replayed with a broader reader.
 
-This is a Linux MuJoCo developer handoff. Software Stop depends on owner scheduling; sampled collision detection does not guarantee collision-free motion or stopping distance. The operator accepted the full Quest G2 test on 2026-10-28 at implementation `9438715`; that wearer test is complete and will not be requested again. Subsequent cleanup preserves controls, UI and limits, with native-output equivalence checked separately. A fresh local modeled 120 ms course on `5d8dedc` passed 100/100 checks, with 15,519 original offer/ACK joins and an original Stop-to-batch-finish upper bound of 17.281 ms. A strict supplement proves one refused redundant Stop retry; the generic incomplete receipt and earlier park-expiry failure remain preserved. This is not actual WAN qualification.
+Opus 5.5 max had actual sandboxed repository Read/Bash/edit/test access. Review 4 completed on 159 with no blocking defect in its reviewed changes. Review 5 found the stale timeout assertion and short terminal drain; both are addressed by tested qualification-only patches. Bounded later requests without a terminal result remain Incomplete, not approval. The private archive retains all original failures, readers, manifests, review transcripts and detailed admissions under `opus-full-access-20261029`. Earlier release descriptions remain in Git history.
 
-G4 passes the selected segmented scope: 177 retained plus 63 fresh 30-second windows, 7,200 moving seconds, 100 planned acquisitions per arm and 50 tracking recoveries. The additional restart pair is separate. Fresh suffix work p99/max was 43.503/63.329 ms, maximum start spacing 64.786 ms; all 44 suffix checks passed and teardown was clean. Cold starts reuse 30/30 passing cases by reviewed disabled-path dependencies. There is no combined two-hour p99 or uninterrupted state, memory or leak endurance claim. The historical V26 pass remains separate. Physical commissioning is outside this shipment.
-
-Recipients need authorized access to the pinned model assets for asset-dependent use; hashes do not provide the assets. No asset redistribution rights or project-wide public-source license are granted. [Dependency notices](THIRD_PARTY_NOTICES.md) describe the source-only boundary. The source-only handoff is published in the private `Alessandro-Maniscalco/feather-mujoco-teleop` GitHub repository; assets and recordings remain external.
+This is MuJoCo software, not physical commissioning. Sampled modeled collisions may be missed between observations; there is no collision-free trajectory or guaranteed braking-distance claim. Actual geographic video-loaded/IP-loss, optical latency, WAN held-Y escape and physical Feather operation remain outside the result. SO101 commissioning belongs to its separate owner. [Notices](THIRD_PARTY_NOTICES.md) retain the external-asset and source-only boundary.

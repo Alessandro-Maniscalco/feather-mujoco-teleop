@@ -1,3 +1,4 @@
+import {latencyProfile} from './latency-profile.mjs';
 import {validResetHint} from './control-wire.mjs';
 import * as THREE from 'three';
 import {FrameSelection,ViewOrigin,rigid,drawingBufferReady} from './rgb-view.mjs';
@@ -21,6 +22,8 @@ const atlasTexture=video=>{
 
 // Consumes exact decoded RGB only. No robot model or scene geometry is loaded.
 export class StereoDisplay {
+  #latencyProfile=latencyProfile();
+  setLatencyProfile(name){this.#latencyProfile=latencyProfile(name);}
   constructor(canvas,{ipd=.064}={}) {
     this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
     this.renderer.setPixelRatio(1);this.renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -110,6 +113,8 @@ export class StereoDisplay {
       'Release Y; clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
       'Clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
       'Collision Hold: release grips; center sticks\nPress and HOLD Y to recover',
+      'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
+      'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
       'RECOVERY: collisions NOT enforced\nKeep Y held; release to Hold',
       'RECOVERY: collisions NOT enforced\nRelease Y when clear to resume',
       'RECOVERY: hold Y and grab at green\nRelease Y when clear; collisions resume',
@@ -208,7 +213,7 @@ export class StereoDisplay {
     this.rig.position.set(translated[3],translated[7],translated[11]);
   }
   visible(nowNs) {
-    const frame=this.selection.current(nowNs,this.proof);this.images.visible=frame!==null;
+    const frame=this.selection.current(nowNs,this.proof,this.#latencyProfile.video);this.images.visible=frame!==null;
     this.#updateInteraction(nowNs,frame);return frame;
   }
   setInteraction(input,{eligible={},goals={},attachment=[0,0,0]}={}){
@@ -217,7 +222,7 @@ export class StereoDisplay {
   #updateInteraction(nowNs,frame){
     const {input,eligible,goals}=this.interaction,now=BigInt(nowNs);
     const fresh=input&&input.focus===true&&typeof input.source_ns==='bigint'&&
-      input.source_ns<=now&&now-input.source_ns<200_000_000n;
+      input.source_ns<=now&&now-input.source_ns<this.#latencyProfile.input;
     const hovered=new Set(),receipt={mode:'direct_proximity_v1',reference:frame?.reference??null,source_ns:fresh?String(input.source_ns):null,grips:{},measured:{},goals:{}};
     this.scene.updateMatrixWorld(true);
     for(const side of ['left','right']){

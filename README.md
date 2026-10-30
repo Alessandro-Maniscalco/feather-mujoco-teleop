@@ -4,7 +4,11 @@
 
 This export is prepared for a **private GitHub source-only handoff**. It contains simulation source, browser code, profiles and development tests. Robot model/collision assets, generated binaries, private recordings and historical fixtures stay external. The SO101 hardware owner is not included. The simulation starts disabled; sampled modeled collisions and local Hold do not guarantee collision-free motion or braking. Historical qualifications remain bound to their original artifacts. Software Stop depends on owner scheduling and is not a hardware emergency stop.
 
+[How it works](docs/HOW_IT_WORKS.md) explains the controls, local authority, collision monitoring and timing.
+
 [Release verification](RELEASE.md) records the tested implementation, measured local course and remaining operational scope.
+
+[Context](CONTEXT.md), [status](STATUS.md), the [orchestrator prompt](orchestrator-prompt.md), [worker prompt](sub-agent-prompt.md) and [assignment log](sub-agents.md) provide a portable starting point for coordinating further work. The original private orchestration history is not included.
 
 ## Start without robot assets
 
@@ -40,7 +44,7 @@ To check the finite disabled preview, also install FFmpeg and `livekit-server`, 
 MUJOCO_GL=egl .venv/bin/python -B minimal/preview.py --seconds 10 --output /tmp/teleop-preview-new
 ```
 
-The output directory must not exist. The launcher passes PATH to its owned systemd service; use a trusted `livekit-server`. The browser bundle must match the owner: reset-blocker feedback uses `operator-feedback-v3`, which v1/v2-only clients cannot consume. The ordinary unrecorded preview can rebuild a fresh disarmed session on document rejoin; attended and qualification modes require a restart. Fresh Enable, calibration and grabs are required after reconnect.
+The output directory must not exist. The launcher passes PATH to its owned systemd service; use a trusted `livekit-server`. The preview defaults to `local-v1`. For the separate experimental simulation profile with a 500 ms original-input lifetime, add `--latency-profile wan-mujoco-v2` to the preview command. This opt-in permits up to 100 ms more pursuit after input silence than WAN v1; it does not establish actual WAN, Quest or physical operation. The browser bundle must match the owner: reset-blocker feedback uses `operator-feedback-v3`, which v1/v2-only clients cannot consume. The ordinary unrecorded preview can rebuild a fresh disarmed session on document rejoin; attended and qualification modes require a restart. Fresh Enable, calibration and grabs are required after reconnect.
 
 New qualification recordings pin the included requirements, decision index and historical digest catalog, plus the loaded assets and configuration. Their v2 manifest does not include or reproduce the historical decision contents. Older recordings retain their original v1 provenance and may need the 16 private decision files to replay; authorized readers can restore those exact inputs with `.venv/bin/python bootstrap_decisions.py --archive /path/to/qualification-recording-decisions-20261028.tar.xz`. A new recording or restored archive does not qualify this copy.
 

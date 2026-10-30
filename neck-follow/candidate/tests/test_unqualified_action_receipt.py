@@ -11,7 +11,7 @@ from test_actions import ActionRig
 from test_candidate_runtime import rig,START
 import browser_actions
 
-@pytest.mark.parametrize('kind',['stop','calibrate','begin_grab'])
+@pytest.mark.parametrize('kind',['calibrate','begin_grab'])
 def test_owned_current_action_without_clock_has_explicit_negative_ack_and_no_permission(kind):
     r=ActionRig();action=r.wire_grab()if kind=='begin_grab'else r.action(kind)
     stamp=r.s.stamp('left');before=(r.s.stop_latched,r.s.calibrated,r.s.channels['left'].grabbed,r.s.channels['left'].latest)
@@ -22,13 +22,15 @@ def test_owned_current_action_without_clock_has_explicit_negative_ack_and_no_per
     assert r.s.stamp('left')==stamp and before==(r.s.stop_latched,r.s.calibrated,r.s.channels['left'].grabbed,r.s.channels['left'].latest)
     assert not r.calls
 
-@pytest.mark.parametrize('elapsed,accepted',[(199_999_999,True),(200_000_000,False)])
-def test_negative_clock_receipt_does_not_poison_or_extend_original_stop_retry(elapsed,accepted):
+@pytest.mark.parametrize('elapsed', [199_999_999, 200_000_000])
+def test_clock_unqualified_stop_latches_and_exact_retry_returns_original_ack(elapsed):
     r=ActionRig();original=r.action('stop');raw=encode_action(original)
-    assert not r.send(original,proof=None).accepted
+    first=r.send(original,proof=None)
+    assert first.accepted and r.s.stop_latched
+    generation=r.s.stop_generation
     r.refresh(r.now+elapsed);ack=r.dispatcher.dispatch(raw,r.now,authenticated_participant='operator',proof=r.proof)
-    assert ack.accepted is accepted and r.s.stop_latched is accepted
-    if not accepted:assert ack.reason=='action_expired'
+    assert ack==first
+    assert r.s.stop_latched and r.s.stop_generation==generation
 
 def test_clock_negative_receipt_cannot_reflect_another_participant_or_retired_session():
     r=ActionRig();action=r.action('stop')
@@ -37,7 +39,7 @@ def test_clock_negative_receipt_cannot_reflect_another_participant_or_retired_se
     assert r.send(old,proof=None)is None
     assert not r.s.stop_latched
 
-def test_browser_owner_records_original_unqualified_request_and_negative_ack(monkeypatch):
+def test_browser_owner_records_original_unqualified_stop_and_latch_ack(monkeypatch):
     runtime,_=rig();acks=[]
     stamp=replace(runtime.supervisor.stamp('left'),grab_generation=0)
     action=WireAction('stop','original-stop','sim','operator','global',stamp,1,START,'local-monotonic')
@@ -52,7 +54,7 @@ def test_browser_owner_records_original_unqualified_request_and_negative_ack(mon
     monkeypatch.setattr(browser_actions.time,'monotonic_ns',lambda:START)
     owner.pump([])
     assert owner.counts['actions']==owner.counts['acks']==owner.counts['unqualified_clock']==1
-    assert not runtime.supervisor.stop_latched and not runtime.supervisor.clock_valid
-    assert len(acks)==1 and not acks[0].accepted and acks[0].reason=='clock_proof'
+    assert runtime.supervisor.stop_latched and not runtime.supervisor.clock_valid
+    assert len(acks)==1 and acks[0].accepted and acks[0].reason=='stopped'
     row=owner.rows[0];assert row['raw_hex']==raw.hex()and row['native_received_ns']==START-1
     assert row['clock_qualified']is False and row['ack_offered']is True

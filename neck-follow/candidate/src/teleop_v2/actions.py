@@ -309,7 +309,7 @@ class ActionDispatcher:
     Unknown/stale geometry returns None. Call tick() at each executor tick.
     """
     def __init__(self, supervisor: Supervisor, *, select: Callable, ack_capacity=128,
-                 head_handler=None, operation_handler=None, body_handler=None, park_health_handler=None, park_presentation_handler=None, y_state_handler=None, grab_handler=None, final_transaction_handler=None,
+                 head_handler=None, operation_handler=None, body_handler=None, body_fence_handler=None, park_health_handler=None, park_presentation_handler=None, y_state_handler=None, grab_handler=None, final_transaction_handler=None,
                  physical_continuity_policy='strict_generation_v1',state_witness_policy=None,ingress_policy=None,
                  handoff_witness_policy=None,enable_health_continuity_policy=None,y_release_policy=None,y_hold_policy=None):
         if type(ack_capacity) is not int or not 1 <= ack_capacity <= 1024:
@@ -354,6 +354,10 @@ class ActionDispatcher:
         if body_handler is not None and (not supervisor.require_enable or not callable(body_handler)):
             raise ValueError('explicit_owned_body_handler_required')
         self.body_handler = body_handler
+        if body_fence_handler is not None and not callable(body_fence_handler):raise ValueError("callable_body_fence_required")
+        self.body_fence_handler=body_fence_handler
+        if (body_handler is not None and ingress_policy=='complete_owned_ingress_before_expiry_v1' and
+                body_fence_handler is None):raise ValueError('owned_body_fence_required')
         if park_health_handler is not None and (not supervisor.require_enable or not callable(park_health_handler)):
             raise ValueError('explicit_owned_park_health_handler_required')
         self.park_health_handler=park_health_handler
@@ -371,7 +375,8 @@ class ActionDispatcher:
             raise ValueError("explicit_owned_disable_hold_policy_required")
         self.y_hold_policy = y_hold_policy
         self.y_hold_continuity = None
-        self.y_gesture = YGesture(release_policy=y_release_policy)
+        self.body_health_continuity = None
+        self.y_gesture = YGesture(release_policy=y_release_policy,input_lifetime_ns=supervisor.latency_profile.input_ns)
         self._epoch = None
         self._cursors = {}
         self._leases = {}
@@ -468,24 +473,63 @@ class ActionDispatcher:
         except Exception:
             return ['unknown']
 
-    def _lease_source(self,stream,cursor,now_ns):
+    def _lease_source(self,stream,cursor,now_ns,*,admitted_before=None):
         source=cursor.source
         if not cursor.pressed or not self._intent_state_witnesses:return source
         s=self.supervisor
-        for side,(intent,edges)in self._intent_state_witnesses.items():
+        for side,(intent,edges,admitted_ns)in self._intent_state_witnesses.items():
+            if admitted_before is not None and admitted_ns>=admitted_before:continue
             edge=edges.get(stream)
             if (edge!=(cursor.edge_generation,cursor.edge_source_ns)or
                     not s._matches_stamp(intent.stamp,side)or
                     not intent.source.valid(now_ns,s.source_clock_epoch)or
-                    intent.source.upper_age(now_ns)>=INPUT_LIFETIME_NS):continue
+                    intent.source.upper_age(now_ns)>=self.supervisor.latency_profile.input_ns):continue
             if intent.source.original>source.original:source=intent.source
         return source
 
     @staticmethod
-    def _original_sources_overlap(previous,current,clock_epoch):
+    def _original_sources_overlap(previous,current,clock_epoch,lifetime_ns=INPUT_LIFETIME_NS):
         return (current.original>previous.original and
                 previous.valid(current.latest_ns,clock_epoch) and
-                current.latest_ns<min(previous.earliest_ns+INPUT_LIFETIME_NS,previous.proof_expires_ns))
+                current.latest_ns<min(previous.earliest_ns+lifetime_ns,previous.proof_expires_ns))
+
+    def _body_health_continuous(self,action,source,now_ns,owned_received_ns,*,enable_handoff=False):
+        """Check an existing same-edge lease without renewing original time."""
+        s=self.supervisor;stream=self._stream(action);old=self._leases[stream]
+        raw_deadline=min(old.source.earliest_ns+s.latency_profile.input_ns,old.source.proof_expires_ns)
+        valid_receipt=type(owned_received_ns) is int and 0<=owned_received_ns<=now_ns
+        prior=(self._lease_source(stream,old,owned_received_ns,admitted_before=owned_received_ns)
+               if valid_receipt else old.source)
+        deadline=min(prior.earliest_ns+s.latency_profile.input_ns,prior.proof_expires_ns)
+        cached=self._acks.get((stream,old.sequence));ack=None if cached is None else cached[1]
+        stamp=old.stamp
+        authority=(type(stamp) is GenerationStamp and s.connected and s.healthy and
+            s.focused and s.clock_valid and (action.action_type=='focus' or s.channels[action.channel].tracked) and
+            (stamp.session_epoch,stamp.stop_generation,stamp.config_hash,stamp.model_hash,stamp.scene_revision)==
+            (s.session_epoch,s.stop_generation,s.config_hash,s.model_hash,s.scene_revision) and
+            (enable_handoff or stamp.calibration_revision==s.calibration_revision))
+        raw_fresh=old.source.valid(now_ns,s.source_clock_epoch) and old.source.upper_age(now_ns)<s.latency_profile.input_ns
+        checks=(('owned_receipt',valid_receipt),('authority',authority),
+            ('prior_ack',ack is not None and ack.accepted and ack.stamp==old.stamp),
+            ('prior_ack_before_receipt',valid_receipt and ack is not None and ack.ack_time_ns<owned_received_ns),
+            ('receipt_before_expiry',valid_receipt and owned_received_ns<deadline),
+            ('source_by_receipt',valid_receipt and source.earliest_ns<=owned_received_ns),
+            ('prior_valid_at_receipt',valid_receipt and prior.valid(owned_received_ns,s.source_clock_epoch)),
+            ('original_overlap',self._original_sources_overlap(prior,source,s.source_clock_epoch,s.latency_profile.input_ns)))
+        failed=None if raw_fresh else next((name for name,ok in checks if not ok),None)
+        channel=None if action.action_type=='focus' else ('base' if action.channel=='left' else 'torso')
+        self.body_health_continuity=dict(stream=stream,raw_deadline_ns=raw_deadline,effective_deadline_ns=deadline,
+            native_received_ns=owned_received_ns if type(owned_received_ns) is int and 0<=owned_received_ns<2**63 else None,prior_ack_ns=None if ack is None else ack.ack_time_ns,
+            failed_check=failed,fenced_channel=('both' if channel is None else channel) if failed else None,
+            raw_fresh=raw_fresh,continuous=failed is None)
+        return failed is None
+
+    def _stamp_handoff_body_fence(self,action,source,now_ns,owned_received_ns,*,enable_handoff=False):
+        if (self._ingress_batch_active and self.body_fence_handler is not None and
+                action.action_type in ('focus','tracking') and action.pressed is True and
+                not self._body_health_continuous(action,source,now_ns,owned_received_ns,enable_handoff=enable_handoff)):
+            self.body_health_continuity['fence_scope']='body_arming_only'
+            self.body_fence_handler(None if action.action_type=='focus' else self.body_health_continuity['fenced_channel'],now_ns,arming_only=True)
 
     def _enable_health_context(self):
         s=self.supervisor
@@ -539,8 +583,8 @@ class ActionDispatcher:
                 action.edge_generation!=edge or action.edge_source_ns!=edge_ns or
                 lease.edge_generation!=edge or lease.edge_source_ns!=edge_ns):return False
         return ((lease.source.valid(now_ns,self.supervisor.source_clock_epoch) and
-                 lease.source.upper_age(now_ns)<INPUT_LIFETIME_NS) or
-                self._original_sources_overlap(lease.source,source,self.supervisor.source_clock_epoch))
+                 lease.source.upper_age(now_ns)<self.supervisor.latency_profile.input_ns) or
+                self._original_sources_overlap(lease.source,source,self.supervisor.source_clock_epoch,self.supervisor.latency_profile.input_ns))
 
     def _same_handoff_true_edge(self,stream,cursor,intent,now_ns):
         """Fresh original evidence may bridge only an intact overlapping edge.
@@ -558,15 +602,15 @@ class ActionDispatcher:
                  stamp.scene_revision,stamp.calibration_revision)!=(s.session_epoch,s.stop_generation,
                  s.config_hash,s.model_hash,s.scene_revision,s.calibration_revision)or
                 not intent.source.valid(now_ns,s.source_clock_epoch)or
-                intent.source.upper_age(now_ns)>=INPUT_LIFETIME_NS):return False
+                intent.source.upper_age(now_ns)>=self.supervisor.latency_profile.input_ns):return False
         previous=cursor.source
         # Retained admitted originals may have expired during idle wall time;
         # their fixed intervals still prove whether acquisition overlapped.
-        for side,(prior,edges)in self._intent_state_witnesses.items():
+        for side,(prior,edges,_)in self._intent_state_witnesses.items():
             if (edges.get(stream)==(cursor.edge_generation,cursor.edge_source_ns)and
                     s._matches_stamp(prior.stamp,side)and prior.source.original>previous.original):
                 previous=prior.source
-        return self._original_sources_overlap(previous,intent.source,s.source_clock_epoch)
+        return self._original_sources_overlap(previous,intent.source,s.source_clock_epoch,s.latency_profile.input_ns)
 
     def submit_bound_intent(self,intent,binding,now_ns):
         """One owner admits a pose, then retains its exact existing TRUE edges.
@@ -594,7 +638,7 @@ class ActionDispatcher:
             s._time(now_ns);s._event(now_ns,'reject',intent.channel,'physical_state_binding',intent)
             return False
         if not s.submit_intent(intent,now_ns):return False
-        self._intent_state_witnesses[intent.channel]=(intent,edges)
+        self._intent_state_witnesses[intent.channel]=(intent,edges,now_ns)
         return True
 
     def _fresh_state(self,stream,pressed,now_ns):
@@ -613,7 +657,7 @@ class ActionDispatcher:
                 stamp.session_epoch==s.session_epoch and stamp.stop_generation==s.stop_generation and
                 stamp.config_hash==s.config_hash and stamp.model_hash==s.model_hash and
                 stamp.scene_revision==s.scene_revision and stamp.calibration_revision==s.calibration_revision and
-                source.valid(now_ns,s.source_clock_epoch) and source.upper_age(now_ns)<INPUT_LIFETIME_NS)
+                source.valid(now_ns,s.source_clock_epoch) and source.upper_age(now_ns)<self.supervisor.latency_profile.input_ns)
 
     def _y_hold_original_overlap(self, action, previous, source, now_ns, owned_received_ns, eligible):
         """Only an intact admitted Disable hold can replace its original witness.
@@ -625,7 +669,7 @@ class ActionDispatcher:
         if self.y_hold_policy is None or previous is None or g.last is None:return False
         prior=g.last['source']
         if g._fresh(prior,now_ns):return False
-        deadline=min(prior.earliest_ns+INPUT_LIFETIME_NS,prior.proof_expires_ns)
+        deadline=min(prior.earliest_ns+s.latency_profile.input_ns,prior.proof_expires_ns)
         checks=(('complete_owned_batch',self._ingress_batch_active),
             ('live_disable_hold',g.mode=='disable_hold' and s.operator_enabled),
             ('current_eligibility',eligible),('same_context',g.context==self._y_context()),
@@ -636,7 +680,7 @@ class ActionDispatcher:
                 action.edge_source_ns==g.last['edge_original_ns']==previous.edge_source_ns),
             ('native_before_expiry',type(owned_received_ns)is int and
                 0<=owned_received_ns<=now_ns and owned_received_ns<deadline),
-            ('original_overlap',self._original_sources_overlap(prior,source,s.source_clock_epoch)))
+            ('original_overlap',self._original_sources_overlap(prior,source,s.source_clock_epoch,s.latency_profile.input_ns)))
         reason=next((name for name,ok in checks if not ok),'continued')
         from dataclasses import asdict
         self.y_hold_continuity=dict(reason=reason,previous=asdict(prior),current=asdict(source),
@@ -680,13 +724,14 @@ class ActionDispatcher:
                 if witnesses is None:
                     # Within this tick, now and authority are unchanged until
                     # a lease expires. Validate each immutable witness once.
-                    witnesses=tuple((intent,edges) for side,(intent,edges) in self._intent_state_witnesses.items()
+                    witnesses=tuple((intent,edges) for side,(intent,edges,_) in self._intent_state_witnesses.items()
                         if s._matches_stamp(intent.stamp,side) and intent.source.valid(now_ns,s.source_clock_epoch)
-                        and intent.source.upper_age(now_ns)<INPUT_LIFETIME_NS)
+                        and intent.source.upper_age(now_ns)<self.supervisor.latency_profile.input_ns)
                 for intent,edges in witnesses:
                     if edges.get(stream)==(cursor.edge_generation,cursor.edge_source_ns) and intent.source.original>source.original:
                         source=intent.source
-            if source.valid(now_ns,s.source_clock_epoch) and source.upper_age(now_ns)<INPUT_LIFETIME_NS:
+            lifetime=self.supervisor.latency_profile.input_ns
+            if source.valid(now_ns,s.source_clock_epoch) and source.upper_age(now_ns)<lifetime:
                 continue
             # Expiry below can invalidate a grab/generation. Recompute before
             # the next lease; a previously valid witness cannot survive it.
@@ -734,7 +779,7 @@ class ActionDispatcher:
             return False
         return (self._fresh_state(stream,True,now_ns) or
                 self._ingress_batch_active and self.handoff_witness_policy=='overlapping_original_true_edges_v1' and
-                self._original_sources_overlap(lease.source,source,s.source_clock_epoch))
+                self._original_sources_overlap(lease.source,source,s.source_clock_epoch,s.latency_profile.input_ns))
 
     def dispatch(self, raw: bytes, now_ns: int, *, authenticated_participant: str, proof: ClockProof) -> WireAck | None:
         try:
@@ -769,6 +814,7 @@ class ActionDispatcher:
         remain here in the single executor owner.
         """
         self.y_hold_continuity=None
+        self.body_health_continuity=None
         if self._ingress_batch_active:
             self._ingress_batch_count+=1
             if self._ingress_batch_count>64:raise ValueError('owned_ingress_batch_capacity64')
@@ -780,21 +826,66 @@ class ActionDispatcher:
         if (not s.connected or action.robot_id != s.robot_id or action.participant_id != authenticated_participant or
             action.participant_id != s.owner or action.stamp.session_epoch != s.session_epoch):
             return None
+        # R19 permits only a current authenticated permission-removing Stop or
+        # original B press when its clock proof or input lifetime is unusable.
+        # The exception never establishes state/lease/order or reset continuity.
+        def unqualified(reason):
+            if priority_action(action):
+                if action.clock_epoch != s.source_clock_epoch:
+                    return self._ack(action,now_ns,False,'clock_epoch')
+                # A lost ACK may be retried after its original proof/lifetime.
+                # Return only the identical original receipt while its complete
+                # post-Stop state is still current; this grants no authority.
+                stream=self._stream(action)
+                cached=self._acks.get((stream,action.sequence))
+                if s.stop_latched and cached is not None and cached[0]==parsed.fingerprint:
+                    old=cached[1]
+                    current=self._ack(action,now_ns,old.accepted,old.reason)
+                    cursor=self._cursors.get(stream)
+                    if (old.accepted and old.reason=='stopped' and old.stamp==current.stamp and
+                            old.grab_generations==current.grab_generations and
+                            (cursor is None or cursor.sequence<=action.sequence)):
+                        return old
+                if (action.stamp.stop_generation != s.stop_generation or
+                        action.stamp.config_hash != s.config_hash or action.stamp.model_hash != s.model_hash or
+                        action.stamp.scene_revision != s.scene_revision):
+                    if action.action_type == 'b' and s.stop_latched:
+                        self._cancel_b_continuity()
+                    return self._ack(action,now_ns,False,'action_generation')
+            if not s.stop_latched and priority_action(action):
+                self._cancel_b_continuity()
+                if action.action_type == 'stop':
+                    # Sequence reuse after reset must not alias the supervisor's
+                    # bounded action cache from an earlier Stop generation.
+                    identity=(s.session_epoch,s.source_clock_epoch,str(s.stop_generation),self._stream(action),str(action.sequence))
+                    server_action_id = 'wire-r19-'+hashlib.sha256('|'.join(identity).encode()).hexdigest()
+                    accepted=s.stop(server_action_id,action.participant_id,s.session_epoch,now_ns) and s.stop_latched
+                else:
+                    s.button_b(True,action.participant_id,s.session_epoch,now_ns)
+                    accepted=s.stop_latched
+                ack=self._ack(action,now_ns,accepted,'stopped' if accepted else reason)
+                if accepted:
+                    return self._remember((self._stream(action),action.sequence),parsed.fingerprint,ack)
+                return ack
+            return self._ack(action,now_ns,False,reason)
+
         if type(proof) is not ClockProof:
-            # A current authenticated request has a terminal negative receipt
-            # even before clock qualification. It cannot alter any input lease.
-            return self._ack(action,now_ns,False,"clock_proof")
+            # No unqualified request may alter an input lease.
+            return unqualified("clock_proof")
         if action.clock_epoch != proof.clock_epoch or action.clock_epoch != s.source_clock_epoch:
-            return self._ack(action,now_ns,False,"clock_epoch")
+            return unqualified("clock_epoch")
         if (s.source_clock_rate_bound_ppm is not None and
                 proof.drift_ppm > s.source_clock_rate_bound_ppm):
-            return self._ack(action,now_ns,False,'clock_rate_bound')
+            return unqualified('clock_rate_bound')
         try:
             source = proof.map(action.source_time_ns,now_ns)
         except ValueError:
+            if not proof.established_ns <= now_ns <= proof.expires_ns:
+                return unqualified("clock_proof")
             return self._ack(action,now_ns,False,"clock_proof")
-        if not source.valid(now_ns,s.source_clock_epoch) or source.upper_age(now_ns) >= INPUT_LIFETIME_NS:
-            return self._ack(action,now_ns,False,"action_expired")
+        lifetime=self.supervisor.latency_profile.input_ns
+        if not source.valid(now_ns,s.source_clock_epoch) or source.upper_age(now_ns) >= lifetime:
+            return unqualified("action_expired")
         if not self._ingress_batch_active:self.tick(now_ns)
         stream = self._stream(action)
         key = (stream,action.sequence)
@@ -872,6 +963,7 @@ class ActionDispatcher:
         park_presentation=False
         if not cancelling and action.stamp != expected:
             if self._enable_health_continuity(action,expected,source,now_ns):
+                self._stamp_handoff_body_fence(action,source,now_ns,owned_received_ns,enable_handoff=True)
                 return finish(True,"enable_health_continuity")
             # Only this admitted park may retain its exact live TRUE health
             # edges across Disable. Original source/order checks still bind.
@@ -881,6 +973,7 @@ class ActionDispatcher:
                 if action.action_type!='presentation':return finish(True,'park_health_continuity')
                 park_presentation=True
             if not park_presentation and self._physical_continuity(action,expected,source,now_ns):
+                self._stamp_handoff_body_fence(action,source,now_ns,owned_received_ns)
                 return finish(True,'physical_continuity')
             if action.action_type=="grip" and action.pressed:
                 lease=self._leases.get(stream)
@@ -893,6 +986,20 @@ class ActionDispatcher:
             if not park_presentation:return finish(False,"action_generation")
         server_action_id = "wire-"+hashlib.sha256((s.session_epoch+"|"+s.source_clock_epoch+"|"+stream+"|"+str(action.sequence)).encode()).hexdigest()
         kind = action.action_type
+        # No new history: the existing pose witness retains its owner-admission
+        # timestamp. A late TRUE cannot erase a proved physical expiry gap.
+        if (self._ingress_batch_active and self.body_fence_handler is not None and
+                kind in ('focus','tracking') and action.pressed is True):
+            old=self._leases.get(stream)
+            if (old is not None and old.pressed and
+                    action.edge_generation==old.edge_generation and
+                    action.edge_source_ns==old.edge_source_ns):
+                continuous=self._body_health_continuous(action,source,now_ns,owned_received_ns)
+                if not continuous:
+                    self.body_health_continuity['fence_scope']='health_and_body'
+                    if kind=='focus':s.set_health(now_ns,focused=False)
+                    else:s.set_tracking(action.channel,False,now_ns)
+                    self.body_fence_handler(None if kind=='focus' else self.body_health_continuity['fenced_channel'],now_ns)
         if kind == "stop":
             self._cancel_b_continuity()
             return finish(s.stop(server_action_id,action.participant_id,s.session_epoch,now_ns),"stopped")
@@ -1012,6 +1119,19 @@ class ActionDispatcher:
             except ValueError:return finish(False,'body_presentation_clock')
             if s._video_reason(frame,now_ns):return finish(False,'body_presentation')
             ready=tuple(self._fresh_state('tracking:'+side,True,now_ns) for side in ('left','right'))
+            # Reject a transient TRUE-but-stale handoff without erasing neutral.
+            # Explicit FALSE still fences its own channel immediately.
+            if (self._ingress_batch_active and self.body_fence_handler is not None and
+                    any(not ready[i] and s.channels[side].tracked for i,side in enumerate(('left','right')))):
+                for i,side in enumerate(('left','right')):
+                    if not ready[i] and not s.channels[side].tracked:
+                        channel=('base','torso')[i]
+                        self.body_health_continuity=dict(stream='tracking:'+side,raw_deadline_ns=None,
+                            effective_deadline_ns=None,native_received_ns=None,prior_ack_ns=None,
+                            failed_check='explicit_tracking_loss',fenced_channel=channel,
+                            raw_fresh=False,continuous=False,fence_scope='health_and_body')
+                        self.body_fence_handler(channel,now_ns)
+                return finish(False,'body_tracking_handoff_unready')
             # Preserve a loss/recovery even when latest-state delivery skipped
             # the intermediate false state. Tokens never come from the wire.
             focus=self._cursors['focus:global'].edge_generation
@@ -1047,7 +1167,7 @@ class ActionDispatcher:
                     except ValueError:
                         self._cancel_b_continuity()
                         return finish(False,"b_edge_clock")
-                    if edge_source.upper_age(now_ns) >= INPUT_LIFETIME_NS:
+                    if edge_source.upper_age(now_ns) >= s.latency_profile.input_ns:
                         self._cancel_b_continuity()
                         return finish(False,"b_edge_expired")
                     rest_bounds=[c.stationary_since_ns for c in s.channels.values()]

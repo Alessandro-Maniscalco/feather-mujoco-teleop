@@ -23,7 +23,7 @@ from teleop_v2.media import CaptureRegistry
 from teleop_v2.motion import JointState
 from teleop_v2.target_references import TargetBodyReferences, TargetWheelReferences
 from teleop_v2.ik_targets import ik_target_factory
-from teleop_v2.target_rejection import TargetValidator
+from teleop_v2.target_rejection import TargetValidator, TargetLimits
 from teleop_v2.workers import LatestWorker, Job, Result
 from collision import ModeledCollision, CollisionResult
 from collision_monitor import CollisionMonitor
@@ -34,6 +34,7 @@ from teleop_v2.contact_policy import HAND_FLOOR_POLICY, hand_floor_enabled
 class MinimalConfiguration:
     """Same typed plant inputs; distinct authority identity and declared assurance."""
     base: BodyConfiguration
+    latency_profile_name: str = 'local-v1'
     motion_policy="rhoda_joint_collision_live_swerve_v1"
     arm_control_policy="ik_position_v1"
     hand_floor_contact_policy=HAND_FLOOR_POLICY
@@ -45,7 +46,9 @@ class MinimalConfiguration:
     def files(self):return self.base.files
     @cached_property
     def identity(self):
-        return hashlib.sha256((self.motion_policy+":"+self.hand_floor_contact_policy+":"+self.base.identity).encode()).hexdigest()
+        original=self.motion_policy+":"+self.hand_floor_contact_policy+":"+self.base.identity
+        if self.latency_profile_name!='local-v1':original+=':'+self.latency_profile_name
+        return hashlib.sha256(original.encode()).hexdigest()
     def load(self):return self.base.load()
     def plant(self):
         arm,body,dynamics,park=self.load()
@@ -59,7 +62,7 @@ class MinimalConfiguration:
         release_startup_heap()
         return plant
 
-def configuration(candidate,path=None):
+def configuration(candidate,path=None,*,latency_profile_name="local-v1"):
     """Reuse the frozen selected numerical/model descriptors unchanged."""
     candidate=Path(candidate)
     default=Path(__file__).resolve().parent/"configuration.json"
@@ -67,7 +70,8 @@ def configuration(candidate,path=None):
     j["files"]=tuple((str(Path(p)if Path(p).is_absolute()else candidate/"profiles"/Path(p).name),h) for p,h in j["files"])
     for key in ("initial_qpos","park_position","root_errors"): j[key]=tuple(j[key])
     j["controls"]=BodyInputPolicy(**j["controls"])
-    return MinimalConfiguration(BodyConfiguration(**j))
+    from teleop_v2.latency_profile import latency_profile
+    return MinimalConfiguration(BodyConfiguration(**j),latency_profile(latency_profile_name).name)
 
 
 class MinimalRuntime:
@@ -83,7 +87,11 @@ class MinimalRuntime:
     qualified=False
     neck=None
 
-    def __init__(self, cfg, *, robot_id="sim", source_clock_epoch="xr", workers=True):
+    def __init__(self, cfg, *, robot_id="sim", source_clock_epoch="xr", workers=True, latency_profile_name=None):
+        from teleop_v2.latency_profile import latency_profile
+        selected=getattr(cfg,"latency_profile_name","local-v1")
+        if latency_profile_name is not None and latency_profile_name!=selected:raise ValueError("latency_profile_configuration_mismatch")
+        self.latency_profile=latency_profile(selected)
         self.configuration=cfg
         self.profile,self.body_profile,self.dynamics,_=cfg.load()
         self.period_ns=round(self.body_profile.executor_period_s*1e9)
@@ -101,18 +109,18 @@ class MinimalRuntime:
             candidate_admission_policy=self.profile.raw["candidate_admission_policy"],
             source_clock_rate_bound_ppm=self.profile.raw["source_clock_rate_bound_ppm"],
             execution_video_policy="current_display_after_admission_v1",
-            presentation_policy="admitted_intent_witness_v1")
-        self.target_validator=TargetValidator(source_clock_rate_bound_ppm=self.supervisor.source_clock_rate_bound_ppm)
+            presentation_policy="admitted_intent_witness_v1",latency_profile_name=self.latency_profile.name)
+        self.target_validator=TargetValidator(source_clock_rate_bound_ppm=self.supervisor.source_clock_rate_bound_ppm,limits=TargetLimits(original_lifetime_ns=self.latency_profile.input_ns))
         self.checked_targets={}
         initial=self.plant._body_observation(self.plant.observe())
-        self.body=TargetBodyReferences(JointState.create(initial.body.position),self.body_profile,enforce_brake_envelope=False)
+        self.body=TargetBodyReferences(JointState.create(initial.body.position),self.body_profile,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
         wheel_limits=replace(self.dynamics.wheels,brake_policy="independent_axis_v1")
-        self.wheels=TargetWheelReferences(JointState.create(initial.wheels.position),wheel_limits,enforce_brake_envelope=False)
+        self.wheels=TargetWheelReferences(JointState.create(initial.wheels.position),wheel_limits,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
         self.guard=RhodaJointGuard(self.plant,self.dynamics,initial)
         self.operations=BodyOperations(self.supervisor,self.plant)
         self._park_health_origin=None
         self.head=BodyHead(self.supervisor,self.body_profile,lambda:self.last_observation.qpos[self.plant.body_qids[14:16]])
-        self.body_inputs=BodyInputGate(cfg.controls,source_clock_epoch)
+        self.body_inputs=BodyInputGate(cfg.controls,source_clock_epoch,latency_profile_name=self.latency_profile.name)
         self.base=BaseKinematics(self.model,self.body_profile,self.dynamics.wheels,stop_policy="rhoda_live_v1")
         self.actions=None; self.body_frame=None; self.body_continuity=((0,0),(0,0))
         self.last_observation=initial.original; self.observation_sequence=0
@@ -128,6 +136,9 @@ class MinimalRuntime:
         self._observe(initial.original)
         self.collision_hold=None
         self.collision_recovery=False;self.recovery_y_edge=None;self.recovery_context=None;self.recovery_continuity=None;self.recovery_blocked_y_edge=None
+        # Held-Y recovery needs a Y press observed after a release in the current
+        # session/Stop/reset authority; a pre-Stop/pre-reset hold cannot re-enable.
+        self._recovery_y_release_seen=None;self.recovery_y_fresh_press=None
         self.collision_monitor=None;self.collision_coverage=None;self.collision_submitted_revision=-1
         self.collision_sample=None;self.collision_checks=0
         self.collision_max_wall_gap_ns=0;self.collision_max_simulation_gap_s=0.
@@ -159,7 +170,7 @@ class MinimalRuntime:
     def dispatcher(self,select):
         if self.actions is not None: raise ValueError("one_owned_dispatcher")
         self.actions=ActionDispatcher(self.supervisor,select=select,head_handler=self.head.accept,
-            body_handler=self.accept_body,operation_handler=self.request_operation,y_state_handler=self._observe_recovery_y,grab_handler=self._begin_grab,
+            body_handler=self.accept_body,body_fence_handler=self._body_health_loss,operation_handler=self.request_operation,y_state_handler=self._observe_recovery_y,grab_handler=self._begin_grab,
             final_transaction_handler=self._final_transaction,
             park_health_handler=(self._park_health_continuity if
                 self.profile.raw.get("park_health_continuity_policy")=="captured_true_edges_original_200ms_v1" else None),
@@ -173,6 +184,16 @@ class MinimalRuntime:
             y_release_policy=self.profile.raw.get("y_release_policy"),
             y_hold_policy=self.profile.raw.get("y_hold_policy"))
         return self.actions
+
+    def _body_health_loss(self,channel,now_ns,*,arming_only=False):
+        # Expired TRUE handoffs can restore the same edge in this batch; the
+        # existing finite modes must observe the intervening loss immediately.
+        self.body_inputs.withdraw(channel)
+        if arming_only:return
+        if self.collision_recovery:self._end_collision_recovery(now_ns)
+        if self.operations.parking:
+            self.operations.abort('park_authority_or_health_lost',now_ns)
+            self.body.brake();self.wheels.brake()
 
     def _continuity(self):
         return tuple(self.actions._cursors[n].edge_generation if self.actions and n in self.actions._cursors else 0
@@ -296,7 +317,16 @@ class MinimalRuntime:
 
     def _recovery_y_source(self,now_ns):return self._recovery_state_source('y:global',now_ns)
 
+    def _recovery_y_authority(self):
+        # Grip rises acquire an arm; other existing input-loss revisions fence Y.
+        s=self.supervisor
+        return (*self._recovery_context(),s._reset_serial,s.input_loss_revision-s._input_grip_rises)
+
     def _observe_recovery_y(self,action,source,now_ns):
+        authority=self._recovery_y_authority()
+        if not action.pressed:self._recovery_y_release_seen=(authority,action.edge_generation)
+        elif self._recovery_y_release_seen==(authority,action.edge_generation-1):
+            self.recovery_y_fresh_press=(authority,(action.edge_generation,action.edge_source_ns))
         if self.collision_recovery:
             # Validate the PREVIOUS accepted lease before renewal/release.
             if not action.pressed:
@@ -307,7 +337,7 @@ class MinimalRuntime:
         # Record the physical modifier even with grips pressed. This alone
         # grants no Enable, calibration, acquisition or movement.
         return bool(action.pressed and self.plant.support_enabled and
-            (self.collision_recovery or self.collision_hold is not None or
+            (self.collision_recovery or (self.collision_hold is not None and not self._collision_check().accepted) or
                 not self.supervisor.operator_enabled and any(c.grip_pressed for c in self.supervisor.channels.values())))
 
     def _record_prepare_failure(self,error,where):
@@ -332,6 +362,7 @@ class MinimalRuntime:
         # One explicit original physical Y hold; a lost recovery gesture cannot
         # be resurrected by a later TRUE sample or another grip.
         if (edge==self.recovery_blocked_y_edge or self.faults or
+                self.recovery_y_fresh_press!=(self._recovery_y_authority(),edge) or
                 not self.plant.support_enabled or self.operations.parking or
                 not self.actions._fresh_state('y:global',True,now_ns) or
                 not self.actions._operation_eligible(now_ns)):
@@ -341,9 +372,11 @@ class MinimalRuntime:
         chosen=self.native
         def fresh():
             checked=time.monotonic_ns();current=self.actions._leases.get('y:global')
+            grip=self.actions._leases.get('grip:'+action.channel)
             return bool(current is y and current.pressed and
                 (current.edge_generation,current.edge_source_ns)==edge and
                 source.valid(checked,s.source_clock_epoch) and source.upper_age(checked)<INPUT_LIFETIME_NS and
+                grip is not None and grip.source.valid(checked,s.source_clock_epoch) and grip.source.upper_age(checked)<INPUT_LIFETIME_NS and
                 self.actions._fresh_state('y:global',True,checked) and
                 self.actions._fresh_state('grip:'+action.channel,True,checked) and
                 self.actions._operation_eligible(checked) and
@@ -552,7 +585,7 @@ class MinimalRuntime:
             checked=time.monotonic_ns();y=self.actions.y_gesture.last
             source=None if y is None else y['source']
             return bool(source is not None and source.original==request.source_original_ns and
-                source.valid(checked,self.supervisor.source_clock_epoch) and source.upper_age(checked)<INPUT_LIFETIME_NS and
+                source.valid(checked,self.supervisor.source_clock_epoch) and source.upper_age(checked)<self.latency_profile.input_ns and
                 request.context==self.operations.context() and self.actions._operation_eligible(checked) and self.at_rest(checked) and
                 all(self.actions._fresh_state(stream,pressed,checked) for stream,pressed in (
                     ('neutral:global',True),('grip:left',False),('grip:right',False))))
@@ -624,10 +657,10 @@ class MinimalRuntime:
                       supervisor.config_hash,supervisor.model_hash,supervisor.scene_revision)
             return bool(identity==prior_identity and not supervisor.stop_latched and source is not None and
                 source.original==request.source_original_ns and source.valid(checked,supervisor.source_clock_epoch) and
-                source.upper_age(checked)<INPUT_LIFETIME_NS and supervisor.healthy and supervisor.focused and supervisor.clock_valid and
+                source.upper_age(checked)<self.latency_profile.input_ns and supervisor.healthy and supervisor.focused and supervisor.clock_valid and
                 all(cursor is not None and self.actions._leases.get(name) is cursor and
                     cursor.source.valid(checked,supervisor.source_clock_epoch) and
-                    cursor.source.upper_age(checked)<INPUT_LIFETIME_NS for name,cursor in witnessed.items()) and
+                    cursor.source.upper_age(checked)<self.latency_profile.input_ns for name,cursor in witnessed.items()) and
                 not any(supervisor._feedback_reason(name,checked) for name in supervisor.channels) and
                 supervisor._video_reason(supervisor.presentation,checked) is None)
         try:
@@ -660,15 +693,18 @@ class MinimalRuntime:
             if request.kind=="enable":
                 self.collision_hold=None
                 body,wheels=self.operations.hold_origin
-                self.body=TargetBodyReferences(body,self.body_profile,enforce_brake_envelope=False)
+                self.body=TargetBodyReferences(body,self.body_profile,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
                 wheel_limits=replace(self.dynamics.wheels,brake_policy="independent_axis_v1")
-                self.wheels=TargetWheelReferences(wheels,wheel_limits,enforce_brake_envelope=False)
+                self.wheels=TargetWheelReferences(wheels,wheel_limits,enforce_brake_envelope=False,input_lifetime_ns=self.latency_profile.input_ns)
                 self.sources={n:None for n in GROUPS};self.arm_intents={n:None for n in ("left","right")}
                 self.wheel_source=None
                 if self.collision_monitor is not None:
                     if not self.collision_monitor.rearm_after_enable():
                         rollback_enable()  # Revoke provisional authority before fallible Hold bookkeeping.
-                        self._collision_hold(CollisionResult(False,'collision_enable_coverage_lost','measured'),time.monotonic_ns())
+                        failed_ns=time.monotonic_ns()
+                        self._collision_hold(CollisionResult(False,'collision_enable_coverage_lost','measured'),failed_ns)
+                        self.operations.reason='collision_enable_coverage_lost'
+                        self.events.append(dict(kind='operation_rejected',operation='enable',reason='collision_enable_coverage_lost',now_ns=failed_ns))
                         return False
                     self.collision_coverage=self.collision_monitor.coverage()
             else:self.body.brake();self.wheels.brake()
@@ -710,8 +746,8 @@ class MinimalRuntime:
         return self.body_inputs.sample(now,context=self._body_context(),base_ready=ready[0],torso_ready=ready[1],continuity=tokens)
 
     def _replace(self,name,target,source,now,velocity=False,max_velocity=None):
-        self.body.replace(name,target,source.earliest_ns+200_000_000,now,velocity=velocity,max_velocity=max_velocity)
-        self.sources[name]=source; self.budgets[name]=source.earliest_ns+200_000_000-now; self.stats["replacements"]+=1
+        self.body.replace(name,target,source.earliest_ns+self.latency_profile.input_ns,now,velocity=velocity,max_velocity=max_velocity)
+        self.sources[name]=source; self.budgets[name]=source.earliest_ns+self.latency_profile.input_ns-now; self.stats["replacements"]+=1
 
     def _reject_target(self,side,intent,reason,now):
         self.pending.pop(side,None);self.body.brake(side)
@@ -742,7 +778,8 @@ class MinimalRuntime:
                 _,intent,submitted,deadline=pending; self.pending.pop(side,None)
                 now=time.monotonic_ns()
                 latest=s.channels[side].latest
-                valid=(result.error is None and type(result.payload) is dict and now<deadline and result.finished_ns<deadline and result.payload.get("accepted") is True and
+                valid=(result.error is None and type(result.payload) is dict and type(result.deadline_ns)is int and result.deadline_ns==deadline and
+                    type(result.started_ns)is int and type(result.finished_ns)is int and submitted<=result.started_ns<=result.finished_ns<=now and result.finished_ns<deadline and result.payload.get("accepted") is True and
                     s._intent_reason(intent,now) is None and latest is not None and
                     intent.sequence<=latest.sequence and intent.source.original<=latest.source.original and
                     result.payload.get("configuration")==self.configuration.identity and result.payload.get("model")==self.model.identity)
@@ -763,7 +800,7 @@ class MinimalRuntime:
             intent=s.channels[side].latest
             if (side not in self.pending and intent is not None and self.checked_targets.get(side)==(intent,None) and s._intent_reason(intent,now) is None and
                     intent.sequence!=self.submitted.get(side)):
-                deadline=min(now+40_000_000,intent.source.earliest_ns+200_000_000)
+                deadline=min(now+40_000_000,intent.source.earliest_ns+self.latency_profile.input_ns)
                 self.serial+=1; identity=self.arm_recovery.identity(side,self.serial) if self.arm_recovery is not None else f"minimal-{side}-{self.serial}"
                 if worker.submit(Job(identity,deadline,dict(intent=intent,qpos=self.last_observation.qpos,
                         configuration=self.configuration.identity,deadline_ns=deadline,collision_recovery=self.collision_recovery))):
@@ -787,8 +824,8 @@ class MinimalRuntime:
             if max(abs(v) for v in setpoint.drive_velocity)<1e-10:self.wheels.brake()
             else:
                 try:
-                    self.wheels.replace(setpoint.drive_velocity,intent.source.earliest_ns+200_000_000,now)
-                    self.wheel_budget=intent.source.earliest_ns+200_000_000-now
+                    self.wheels.replace(setpoint.drive_velocity,intent.source.earliest_ns+self.latency_profile.input_ns,now)
+                    self.wheel_budget=intent.source.earliest_ns+self.latency_profile.input_ns-now
                     self.wheel_source=intent.source
                 except ValueError as error:
                     if "twist_change" not in str(error):raise
@@ -801,7 +838,7 @@ class MinimalRuntime:
 
     def _park_eligible(self,now):
         # Disable increments calibration, while its exact original physical
-        # health leases remain valid until their unchanged 200ms deadline.
+        # health leases remain valid until their selected original-input deadline.
         op=self.operations.operation
         if self.actions is None or op is None or not self.operations.parking or not self.operations._healthy(now):return False
         old,current=op.request.context,op.admitted_context
@@ -814,7 +851,7 @@ class MinimalRuntime:
             if ((stamp.session_epoch,cursor.source.clock_epoch,stamp.stop_generation,stamp.config_hash,stamp.model_hash,stamp.scene_revision)!=current[:-1]
                     or stamp.calibration_revision not in (old[-1],current[-1])
                     or not cursor.source.valid(now,self.supervisor.source_clock_epoch)
-                    or cursor.source.upper_age(now)>=200_000_000):return False
+                    or cursor.source.upper_age(now)>=self.latency_profile.input_ns):return False
         return True
 
     def _park_presentation_frame(self,action,source,frame,now_ns):
@@ -829,9 +866,9 @@ class MinimalRuntime:
         if (type(capture)is not SourceTime or capture.clock_epoch!=self.supervisor.plant_clock_epoch or
                 capture.earliest_ns!=capture.latest_ns or capture.original!=capture.earliest_ns or
                 not capture.valid(now_ns,self.supervisor.plant_clock_epoch)):return None
-        added=min(capture.original+500_000_000,source.earliest_ns+200_000_000,
+        added=min(capture.original+self.latency_profile.video_ns,source.earliest_ns+self.latency_profile.input_ns,
             source.proof_expires_ns,capture.proof_expires_ns)
-        deadline=min(capture.original+500_000_000,capture.proof_expires_ns,
+        deadline=min(capture.original+self.latency_profile.video_ns,capture.proof_expires_ns,
             max(frame.valid_until_ns,added))
         # Supervisor.present still checks original capture age, presentation
         # ordering, clock and identity. This cannot resume an aborted park.
@@ -869,7 +906,7 @@ class MinimalRuntime:
                 action.edge_generation!=edge or action.edge_source_ns!=edge_ns or
                 lease.pressed is not True or lease.edge_generation!=edge or lease.edge_source_ns!=edge_ns or
                 not lease.source.valid(now_ns,self.supervisor.source_clock_epoch)or
-                lease.source.upper_age(now_ns)>=200_000_000):
+                lease.source.upper_age(now_ns)>=self.latency_profile.input_ns):
             return False
         self.events.append(dict(kind='body_park_health_continuity',action_id=action.action_id,
             sequence=action.sequence,stream=stream,source=source,original_stamp=action.stamp,
@@ -897,12 +934,12 @@ class MinimalRuntime:
             if self.body.mode(name)!="pursuit":continue
             source=self.sources[name]
             if (source is None or horizon>=self.body.deadline(name) or
-                    not source.valid(horizon,s.source_clock_epoch) or source.upper_age(horizon)>=200_000_000):
+                    not source.valid(horizon,s.source_clock_epoch) or source.upper_age(horizon)>=self.latency_profile.input_ns):
                 self.body.brake(name)
         if self.wheels.reference.mode=="pursuit":
             source=self.wheel_source
             if (source is None or horizon>=self.wheels.reference.deadline_ns or
-                    not source.valid(horizon,s.source_clock_epoch) or source.upper_age(horizon)>=200_000_000):
+                    not source.valid(horizon,s.source_clock_epoch) or source.upper_age(horizon)>=self.latency_profile.input_ns):
                 self.wheels.brake()
         for side in ("left","right"):
             intent=self.arm_intents[side]
@@ -916,7 +953,7 @@ class MinimalRuntime:
         # _commands/_arms and every final original-time fence.
         if not (self.body.mode("steering")=="pursuit" or self.body.mode("torso")=="pursuit" or self.wheels.reference.mode=="pursuit"):return
         intent=self._fresh_body(now)
-        if intent.source is not None and (intent.source.upper_age(horizon)>=200_000_000 or self.supervisor._execution_video_reason(self.body_frame,horizon)):
+        if intent.source is not None and (intent.source.upper_age(horizon)>=self.latency_profile.input_ns or self.supervisor._execution_video_reason(self.body_frame,horizon)):
             self.body.brake("steering"); self.body.brake("torso"); self.wheels.brake(); return
         if not intent.base_active or abs(intent.forward_m_s)+abs(intent.yaw_rad_s)<1e-12:
             self.body.brake("steering"); self.wheels.brake()

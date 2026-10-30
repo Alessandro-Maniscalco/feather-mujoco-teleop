@@ -101,12 +101,16 @@ class BadPickle:
 def test_failed_completed_row_has_no_fabricated_original_and_visible_history_loss(monkeypatch,failure):
     rec=Recorder();rows=history(monkeypatch,rec);fn=function(H/'minimal/preview.py','completed_cycle',environment(rows,rec,pair()['complete']))
     first=metrics();fn(first,(1,));prior=rows[0];old=len(rec.offers)
-    row=metrics()
+    row=metrics();row['original_sequence']=2
     if failure=='serialization':row['unserializable']=BadPickle()
     if failure=='oversize':row['oversize']='x'*16384
     if failure=='offer':rec.failed=True
     fn(row,(2,))
-    assert rows.dropped==1 and list(rows)==[prior]
+    assert rows.dropped==1
+    if failure=='offer':
+        assert len(rows)==2 and rows[0]==prior and rows[-1]['original_sequence']==2
+        assert pickle.loads(rec.offers[-1][1])==rows[-1]
+    else:assert list(rows)==[prior]
     assert len(rec.offers)==old+(failure=='offer') and rec.events[-1]=='wait'
     assert rows.receipt()['drops']==1
 
@@ -231,7 +235,9 @@ def test_actual_main_marks_history_rejections_incomplete_preserving_primary_erro
     assert result['evidence_incomplete']is True and result['cleanup_errors']==[]
     if failure=='finish':assert result['error']=="RuntimeError('primary finish failure')"
     else:assert result['cycle_history']['drops']>0 and 'error'not in result
-    assert json.loads((staged.output/'cycles.json').read_text())==[]
+    cycles=json.loads((staged.output/'cycles.json').read_text())
+    if failure=='offer':assert cycles and all(row['fake_metric']==1 for row in cycles)
+    else:assert cycles==[]
 
 def test_actual_main_history_constructor_failure_does_not_mask_primary_or_cleanup(monkeypatch,staged):
     def failed(**kw):raise ValueError('primary history startup failure')

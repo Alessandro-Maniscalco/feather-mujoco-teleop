@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {sessionIdentity,compatibleSession,createControlOwner,controlTransportStatus} from '../control-owner.mjs';
+import {ClockProof} from '../rgb-view.mjs';
 import {CLIENT_BUNDLE,CLIENT_PROTOCOL} from '../client-build.mjs';
 const session=()=>({viewOnly:false,expected:{model:'model',mount:'mount',profile:'profile'},client_bundle:CLIENT_BUNDLE,client_protocol:CLIENT_PROTOCOL,
  bootstrap:{robot_id:'sim',participant_id:'operator',executor_participant_id:'simulator',robot_clock_epoch:'robot-clock',clock_epoch:'browser-clock',
@@ -107,4 +108,16 @@ test('collision recovery capability cannot change during a session replacement',
  const old=session(),next=session();next.bootstrap.collision_recovery_policy='held_y_simulation_v1';
  assert.throws(()=>compatibleSession(next,old),/disarmed route/);
  old.bootstrap.collision_recovery_policy='held_y_simulation_v1';assert.equal(compatibleSession(next,old),'session');
+});
+
+test('WAN newer view proof cannot extend the proof attached to accepted feedback',()=>{
+ const value=session();value.bootstrap.latency_profile='wan-mujoco-v1';value.bootstrap.ordinary_transport_policy='ordered-websocket-v1';value.bootstrap.stream_startup_timeout_ms=2000;
+ const p=new ClockProof({epoch:'robot-clock',localSent:'1900',sourceReceived:'1900',sourceSent:'1900',localReceived:'1900',lifetime:'1000000000',driftPpm:0});
+ let failed=0,disarmed=0;
+ const owner=createControlOwner(value,{isCurrent:()=>true,proof:()=>p,onFailure:()=>failed++});
+ owner.client.snapshot=()=>({enabled:true,feedback:{original_ns:'1000',early_ns:'1000',late_ns:'1000',received_ns:'1100',proof_expires_ns:'2000'}});
+ owner.client.status=()=> 'Active';owner.client.disconnect=()=>disarmed++;
+ assert.equal(owner.checkAvailability(1999n),true);
+ assert.equal(owner.checkAvailability(2001n),false);assert.equal(failed,1);assert.equal(disarmed,1);
+ owner.close();
 });

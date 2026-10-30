@@ -446,7 +446,7 @@ def browser_assets(root,*,vendor_root=None):
         '/rgb-decode-worker.mjs':('rgb-decode-worker.mjs','text/javascript')}
     names['/avc-packet.mjs']=('avc-packet.mjs','text/javascript')
     names['/image-detail-capture.mjs']=('image-detail-capture.mjs','text/javascript')
-    for name in ('control-wire.mjs','controller-mapping.mjs','control-client.mjs','control-http.mjs','control-owner.mjs','xr-input.mjs','bounded-history.mjs'):
+    for name in ('control-wire.mjs','controller-mapping.mjs','control-client.mjs','control-http.mjs','control-owner.mjs','xr-input.mjs','bounded-history.mjs','latency-profile.mjs'):
         if (base/name).exists():names['/'+name]=(name,'text/javascript')
     result={route:((base/name).read_bytes(),kind) for route,(name,kind) in names.items()}
     if vendor_root is None:

@@ -1,6 +1,7 @@
 // Bounded operator-host adapter. Robot protocol bytes and original times are
 // never changed here. Priority Stop uses an independent HTTP sender.
 import {readJson,writeJson,identity} from './control-wire.mjs';
+import {latencyProfile} from './latency-profile.mjs';
 import {CLIENT_BUNDLE,CLIENT_PROTOCOL} from './client-build.mjs';
 export const DOCUMENT_EPOCH=globalThis.crypto.randomUUID().replaceAll('-','');
 export const clientHeaders=Object.freeze({'X-Teleop-Client-Bundle':CLIENT_BUNDLE,'X-Teleop-Client-Protocol':CLIENT_PROTOCOL,'X-Teleop-Document-Epoch':DOCUMENT_EPOCH});
@@ -9,15 +10,16 @@ const base64=bytes=>btoa(String.fromCharCode(...bytes));
 const bytes=text=>Uint8Array.from(atob(text),x=>x.charCodeAt(0));
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Approved S13 ordinary receipt margin; never a motion lease or robot ACK.
-export const ORDINARY_CONTROL_TIMEOUT_MS=250;
+export const ORDINARY_CONTROL_TIMEOUT_MS=1000;
 // One ordered lane with finite original offers. Receipts never gate the next
 // submission. Temporary credit pressure waits before dequeue; expired or
 // invalid transport closes without retrying or redating original input.
 class OrderedControlStream {
-  #socket;#pending=new Map();#serial=0;#closed=false;#ready;#resolve;#reject;#startup;#pendingBytes=0;#creditWaiter=null;#creditPoll=null;#creditDeadline=null;#pendingBodyBytes;
-  constructor(factory,headers,onFailure,onFeedback,startupTimeoutMs=150,onAck,streamAcks=false,pendingBodyBytes=65536){
+  #socket;#pending=new Map();#serial=0;#closed=false;#ready;#resolve;#reject;#startup;#pendingBytes=0;#creditWaiter=null;#creditPoll=null;#creditDeadline=null;#pendingBodyBytes;#receiptMs;
+  constructor(factory,headers,onFailure,onFeedback,startupTimeoutMs=150,onAck,streamAcks=false,pendingBodyBytes=65536,profileName){
     this.#pendingBodyBytes=pendingBodyBytes;
-    if(![150,350].includes(startupTimeoutMs))throw Error("Explicit startup-only deadline");
+    const profile=latencyProfile(profileName);this.#receiptMs=profile.receiptMs;
+    if(profile.name!=='local-v1'?startupTimeoutMs!==2000:![150,350].includes(startupTimeoutMs))throw Error("Explicit startup-only deadline");
     this.onFailure=onFailure;
     this.#ready=new Promise((resolve,reject)=>{this.#resolve=resolve;this.#reject=reject;});
     // start() owns this promise immediately, even before the first offer.
@@ -81,7 +83,7 @@ class OrderedControlStream {
     if(this.#creditWaiter)throw Error('One ordinary credit waiter');
     // No input is removed from the FIFO/latest slots while credit is absent.
     // Receipt deadlines keep running; this local wait cannot renew any source.
-    if(this.#creditDeadline===null)this.#creditDeadline=setTimeout(()=>this.#fail(Error('Ordinary stream credit timeout')),ORDINARY_CONTROL_TIMEOUT_MS);
+    if(this.#creditDeadline===null)this.#creditDeadline=setTimeout(()=>this.#fail(Error('Ordinary stream credit timeout')),this.#receiptMs);
     return new Promise(resolve=>{
       this.#creditWaiter=resolve;
       // WebSocket has no bufferedamountlow event. Poll only during actual
@@ -100,7 +102,7 @@ class OrderedControlStream {
     if(body.length>32767||this.#pending.size>=8||this.#pendingBytes+body.length>this.#pendingBodyBytes||this.#socket.bufferedAmount+body.length>65536){
       const error=Error('Bounded ordinary stream capacity');error.stream_request_id=request_id;this.#fail(error);throw error;
     }
-    const timer=setTimeout(()=>this.#fail(Error('Unconfirmed control stream receipt')),ORDINARY_CONTROL_TIMEOUT_MS);
+    const timer=setTimeout(()=>this.#fail(Error('Unconfirmed control stream receipt')),this.#receiptMs);
     this.#pending.set(request_id,{receipt,failure,count:packets.length,timer,bytes:body.length});
     this.#pendingBytes+=body.length;
     try{this.#socket.send(body);}catch(error){error.stream_request_id=request_id;this.#fail(error);throw error;}
@@ -116,11 +118,12 @@ class OrderedControlStream {
 export class ControlHttp {
   #actions=[];#poses=new Map();#priority=[];#closed=false;#started=false;#lastFeedback=null;
   #originals=new Map();#window=false;#compact=false;#retirement=null;#headers;
-  #sendWaiters=[];#priorityWaiters=[];#ordinaryLanes;#streamFactory;#stream;#ordinaryFailed=false;#ordinaryFailure=null;#startupTimeoutMs;#streamAcks=false;#pendingBodyBytes;#receiptRequesting=false;
-  constructor({onAck,onFeedback,onFailure,intentWindowPolicy,intentWirePolicy,pendingBodyBytes,sessionEpoch,ordinaryLanes=3,streamFactory,streamStartupTimeoutMs=150,ackReturnPolicy,fetcher=(...args)=>globalThis.fetch(...args)}={}){
+  #sendWaiters=[];#priorityWaiters=[];#ordinaryLanes;#streamFactory;#stream;#ordinaryFailed=false;#ordinaryFailure=null;#startupTimeoutMs;#profile;#streamAcks=false;#pendingBodyBytes;#receiptRequesting=false;
+  constructor({onAck,onFeedback,onFailure,intentWindowPolicy,intentWirePolicy,pendingBodyBytes,sessionEpoch,ordinaryLanes=3,streamFactory,streamStartupTimeoutMs=150,ackReturnPolicy,latencyProfileName,fetcher=(...args)=>globalThis.fetch(...args)}={}){
     if(![1,3].includes(ordinaryLanes))throw Error('Bounded ordinary HTTP lanes');
     if(streamFactory!==undefined&&(typeof streamFactory!=='function'||ordinaryLanes!==1))throw Error('One explicit ordinary stream');
-    if(![150,350].includes(streamStartupTimeoutMs))throw Error("Explicit startup-only deadline");
+    this.#profile=latencyProfile(latencyProfileName);
+    if(this.#profile.name!=='local-v1'?streamStartupTimeoutMs!==2000:![150,350].includes(streamStartupTimeoutMs))throw Error("Explicit startup-only deadline");
     if(ackReturnPolicy!==undefined&&(ackReturnPolicy!=='ordered-stream-receipts-v1'||streamFactory===undefined))throw Error('Explicit stream ACK return policy');
     if(pendingBodyBytes!==undefined&&(pendingBodyBytes!==131072||streamFactory===undefined))throw Error('Explicit cloud stream pending body budget');
     this.#pendingBodyBytes=pendingBodyBytes??65536;
@@ -218,7 +221,7 @@ export class ControlHttp {
     }
     try{
       const response=await this.fetcher(path,{method:'POST',headers:{'Content-Type':'application/octet-stream',...this.#headers},
-        body:JSON.stringify(packets),signal:AbortSignal.timeout(path==='/priority'?150:ORDINARY_CONTROL_TIMEOUT_MS)});
+        body:JSON.stringify(packets),signal:AbortSignal.timeout(path==='/priority'?this.#profile.priorityMs:this.#profile.receiptMs)});
       if(!response.ok)throw Error('Control HTTP refusal');
       const offered=await response.json();
       if(!Array.isArray(offered)||offered.length!==packets.length||offered.some(x=>typeof x!=='boolean'))throw Error('Control offer receipt');
@@ -307,7 +310,7 @@ export class ControlHttp {
     while(!this.#closed){
       const poll_id=++serial,started_ns=String(BigInt(Math.floor(performance.now()*1e6)));
       try{
-        const response=await this.fetcher('/control',{headers:this.#headers,cache:'no-store',signal:AbortSignal.timeout(ORDINARY_CONTROL_TIMEOUT_MS)});
+        const response=await this.fetcher('/control',{headers:this.#headers,cache:'no-store',signal:AbortSignal.timeout(this.#profile.receiptMs)});
         if(!response.ok)throw Error('Control poll refusal');const data=await response.json();
         if(data.failure||!Array.isArray(data.acks)||data.acks.length>64)throw Error('Control reader failure');
         if(this.#streamAcks&&data.acks.length)throw Error('One selected stream ACK consumer');
@@ -331,7 +334,7 @@ export class ControlHttp {
     // and original-time fences decide reordered requests. Stop stays separate.
     try{if(this.#streamFactory)this.#stream=new OrderedControlStream(this.#streamFactory,this.#headers,error=>{
       this.#ordinaryFailed=true;this.#ordinaryFailure=String(error).slice(0,256);this.#wakeSender(false);this.onFailure?.(error);
-    },encoded=>this.#receiveFeedback(encoded,'/control-stream'),this.#startupTimeoutMs,(ack,path)=>this.#receiveAck(ack,path),this.#streamAcks,this.#pendingBodyBytes);}catch(error){this.#ordinaryFailed=true;this.#ordinaryFailure=String(error).slice(0,256);this.onFailure?.(error);}
+    },encoded=>this.#receiveFeedback(encoded,'/control-stream'),this.#startupTimeoutMs,(ack,path)=>this.#receiveAck(ack,path),this.#streamAcks,this.#pendingBodyBytes,this.#profile.name);}catch(error){this.#ordinaryFailed=true;this.#ordinaryFailure=String(error).slice(0,256);this.onFailure?.(error);}
     for(let n=0;n<this.#ordinaryLanes;n++)void this.#sender(false);
     void this.#sender(true);void this.#poll();
   }
@@ -353,11 +356,11 @@ export class ControlHttp {
   get retirement(){return this.#retirement?structuredClone(this.#retirement):null;}
   snapshot(){return {...this.counts,pendingActions:this.#actions.length,pendingPoses:this.#poses.size,closed:this.#closed,...(this.#streamFactory?{ordinaryTransport:{policy:'ordered-websocket-v1',failed:this.#ordinaryFailed,reason:this.#ordinaryFailure,recovery:this.#ordinaryFailed?'Restart operator session':null}}:{}),...(this.#stream?{stream:this.#stream.snapshot()}: {})};}
 }
-export async function confirmClock(exchange,received,epoch,now,{fetcher=(...args)=>globalThis.fetch(...args),sessionEpoch}={}){
+export async function confirmClock(exchange,received,epoch,now,{fetcher=(...args)=>globalThis.fetch(...args),sessionEpoch,latencyProfileName}={}){
   const sent=now();
   const response=await fetcher('/clock-confirm',{method:'POST',headers:{'Content-Type':'application/octet-stream',...controlHeaders(sessionEpoch)},
     body:writeJson({kind:'confirm',nonce:exchange.nonce,clock_epoch:epoch,browser_received_ns:BigInt(received),browser_sent_ns:BigInt(sent)}),
-    signal:AbortSignal.timeout(150)});
+    signal:AbortSignal.timeout(latencyProfile(latencyProfileName).clockMs)});
   if(!response.ok)throw Error('Robot clock confirmation refused');
 }
 

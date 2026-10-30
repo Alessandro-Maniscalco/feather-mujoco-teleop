@@ -27,11 +27,12 @@ def validate_course(course):
             g=r['goals'][side];values=g['position']+g['orientation'];pins.need(len(g['position'])==3 and len(g['orientation'])==4 and all(math.isfinite(x)for x in values) and abs(sum(x*x for x in g['orientation'])-1)<1e-6,'finite unit source goals')
     return True
 
-def adapt_browser(original,output):
+def adapt_browser(original,output,candidate=None):
     raw=Path(original).read_text();replacements=[("course.schema!=='minimal-qualification-course-v1'||course.duration_s!==32||course.source_hz!==60||course.samples.length!==1921","course.schema!=='minimal-moving-endurance-course-v1'||course.duration_s!==180||course.source_hz!==60||course.samples.length!==10801"),("Math.min(32,Number(source-p.start)/1e9)","Math.min(180,Number(source-p.start)/1e9)"),("Math.min(1919,Math.floor(t*60))","Math.min(10799,Math.floor(t*60))"),("await pump(32000)","await pump(180000)"),("written>64*1024**2","written>256*1024**2")]
     for before,after in replacements:pins.need(raw.count(before)==1,'exact original browser anchor: '+before);raw=raw.replace(before,after,1)
     with Path(output).open('x')as f:f.write(raw)
-    return dict(original=pins.reference(original),generated=pins.reference(output),replacements=replacements,semantics='Only declared course length and bounded browser retention change; original timestamps/control/acquisition/release/park/Stop/cleanup stay intact.')
+    helper=route.relocate_browser_helper(original,output,candidate)
+    return dict(original=pins.reference(original),generated=pins.reference(output),park_readiness=helper,replacements=replacements,semantics='Only declared course length and bounded browser retention change; original timestamps/control/acquisition/release/park/Stop/cleanup stay intact.')
 
 def resource_snapshot(seeds, *, proc_root=None):
     """Bounded sampled descendant observations, never an atomic Linux census.
@@ -215,7 +216,7 @@ def run(a):
         text=(minimal/'preview.py').read_text();pins.need('--qualification-retention' in text and '--qualification-retention-sha256' in text,'root preview retention hook required')
         binding=route.source_binding(minimal,candidate,(a.python,a.node,__file__));route.write(out/'source-before.json',binding);identity=route.runtime_identity();route.write(out/'runtime-identity-before.json',identity)
         with (out/'course.log').open('x')as log:subprocess.run([a.python,'-B',str(minimal/'qualification_course.py'),'--candidate',str(candidate),'--output',str(out/'course32.json')],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=15,check=True)
-        course=build_course(json.loads((out/'course32.json').read_text()));validate_course(course);route.write(out/'course.json',course);adapter=adapt_browser(minimal/'qualification_browser.mjs',out/'endurance-browser.mjs');route.write(out/'browser-binding.json',adapter)
+        course=build_course(json.loads((out/'course32.json').read_text()));validate_course(course);route.write(out/'course.json',course);adapter=adapt_browser(minimal/'qualification_browser.mjs',out/'endurance-browser.mjs',candidate);route.verify_browser_binding(adapter,binding);route.write(out/'browser-binding.json',adapter)
         def launch(argv,name):
             f=(out/(name+'.log')).open('x');logs.append(f);return subprocess.Popen(argv,env=env,stdout=f,stderr=subprocess.STDOUT)
         owner=launch([a.python,'-B',str(minimal/'preview.py'),'--candidate',str(candidate),'--attended','--record-qualification','--course',str(out/'course.json'),'--seconds','240','--qualification-retention',str(retention),'--qualification-retention-sha256',pins.digest(retention),'--output',str(out/'runtime'),*route.owner_arguments(a)],'owner')
@@ -236,7 +237,7 @@ def run(a):
             except BaseException as error:result['owner_cleanup_error']=repr(error)
         for f in logs:f.close()
         try:
-            pins.need(binding is not None,'source manifest missing');route.unchanged(binding);pins.need(route.runtime_identity()==identity,'dependency identity changed');pins.verify(adapter['generated']);pins.verify(result['retention']);result['cleanup']=route.cleanup_originals(out/'runtime')
+            pins.need(binding is not None,'source manifest missing');route.unchanged(binding);pins.need(route.runtime_identity()==identity,'dependency identity changed');route.verify_browser_binding(adapter,binding);pins.verify(result['retention']);result['cleanup']=route.cleanup_originals(out/'runtime')
             pins.need(result.get('browser_returncode')==result.get('owner_returncode')==0 and not result.get('error') and not result.get('owner_cleanup_error'),'actual execution incomplete')
             with (out/'readback.log').open('x')as log:code=subprocess.run([a.python,'-B',str(minimal/'read_endurance.py'),str(out/'runtime'),'--candidate',str(candidate),'--course',str(out/'course.json'),'--browser',str(out/'browser'),'--output',str(out/'readback.json')],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=120,check=False).returncode
             result['reader_returncode']=code;result['scoped_pass']=code==0

@@ -12,13 +12,14 @@ const zero={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<1e-12,`${a} != ${b}`));
 
 class Harness {
-  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false){
+  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false,latencyProfile=null){
     this.child=spawn(process.env.TELEOP_PYTHON??root+'.venv/bin/python',['-B',fileURLToPath(new URL('./native-authority.py',import.meta.url)),...(requiresEnable?['--enable-workflow']:[]),...(bodyControls?['--body-controls']:[]),...(bodyControls==='direct'?['--direct-sticks']:[]),...(streaming?['--streaming']:[]),...(lifecycleFeedback?['--lifecycle-feedback']:[]),...(recoveryGrab?['--recovery-grab']:[])],{stdio:['pipe','pipe','inherit']});
     this.lines=createInterface({input:this.child.stdout})[Symbol.asyncIterator]();
     t.after(async()=>{this.client?.close();this.child.stdin.end();await new Promise(resolve=>this.child.once('exit',resolve));});
     this.row=await this.rpc({kind:'snapshot'});this.now=BigInt(this.row.now);this.actions=[];this.intents=[];
     this.proof=new ClockProof({epoch:this.row.bootstrap.robot_clock_epoch,localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'100000000000',driftPpm:0});
     if(heartbeat!==null)this.row.bootstrap.state_heartbeat_ns=heartbeat;
+    if(latencyProfile!==null)this.row.bootstrap.latency_profile=latencyProfile;
     if(numericalSamples){this.row.bootstrap.numerical_history_policy='acquired_grab_pose_samples_v2';
       this.row.bootstrap.intent_window_policy='original_browser_intent_window_v1';}
     if(streaming)this.row.bootstrap.input_authority_policy='acquired_input_frame_witness_v1';
@@ -26,6 +27,7 @@ class Harness {
     if(immediatePresentation)this.row.bootstrap.presentation_publication_policy=typeof immediatePresentation==='string'?immediatePresentation:'changed_frame_immediate_v2';
     if(neckFollowing)this.row.bootstrap.neck_following=true;
     if(lifecycleFeedback)this.row.bootstrap.collision_recovery_policy='held_y_simulation_v1';
+    if(lifecycleFeedback==='v3')this.row.bootstrap.feedback_schema='operator-feedback-v3';
     if(recoveryGrab){this.row.bootstrap.collision_recovery_policy='held_y_grab_simulation_v2';this.row.bootstrap.selection_policy='direct_proximity_v1';}
     this.client=new ControlClient(this.row.bootstrap,(bytes,priority)=>{this.actions.push({bytes,priority});return true;},bytes=>{this.intents.push(readJson(bytes));return true;},
       numericalSamples?bytes=>{numericalSamples.push(readJson(bytes));return true;}:null);
@@ -44,7 +46,7 @@ class Harness {
     const outgoing=this.actions.splice(0),received=[];
     for(const p of outgoing){const row=await this.rpc({kind:'dispatch',bytes:Buffer.from(p.bytes).toString('base64')});
       if(row.ack){const bytes=new Uint8Array(Buffer.from(row.ack,'base64'));received.push({bytes,action:decodeAction(p.bytes),...row});
-        if(ack)this.client.receiveAck('simulator',bytes,this.now,this.proof);}}
+        if(ack){const accepted=this.client.receiveAck('simulator',bytes,this.now,this.proof);const action=decodeAction(p.bytes);if(accepted&&action.action_type==='y'&&action.payload.pressed)this.lastYLease=action.source_time_ns;}}}
     return received;
   }
   async step({ack=true,present=true,ns=17_000_000}={}){
@@ -63,6 +65,165 @@ class Harness {
   }
 }
 const rig=async t=>new Harness().start(t);
+
+// The existing Python peer emits authentic v2 lifecycle bytes. These tests add
+// only the v3 schema and a synthetic blocker list; that list is not a robot measurement.
+async function f5Feedback(h){
+  const x=readJson(new Uint8Array(Buffer.from((await h.rpc({kind:'feedback'})).raw,'base64')));
+  x.schema='operator-feedback-v3';x.reset_blockers=['focus'];return writeJson(x);
+}
+for(const kind of ['b','stop'])test(`F5 late ${kind} Stop uses later owner evidence for diagnostics`,async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3',false,false,'wan-mujoco-v1');await h.step();
+ let original;
+ if(kind==='b'){
+  h.input.b=true;h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);h.presentation();h.client.sample({...h.input,source_ns:h.now});
+  original=h.actions.splice(0).find(x=>{const a=decodeAction(x.bytes);return a.action_type==='b'&&a.payload.pressed&&x.priority});assert.ok(original);
+  h.input.b=false;h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);h.presentation();h.client.sample({...h.input,source_ns:h.now});h.actions=[];
+ }else{h.client.requestStop(h.now);original=h.actions.splice(0).find(x=>decodeAction(x.bytes).action_type==='stop');assert.ok(original);}
+ const source=decodeAction(original.bytes).source_time_ns;h.row=await h.rpc({kind:'advance',ns:600_000_000});h.now=BigInt(h.row.now);
+ const reply=await h.rpc({kind:'dispatch',bytes:Buffer.from(original.bytes).toString('base64')});assert.equal(reply.stopped,true);
+ const bytes=new Uint8Array(Buffer.from(reply.ack,'base64'));assert.equal(decodeAck(bytes).reason,'stopped');
+ const wait=Number(source+(kind==='b'?1_000_000_001n:400_000_001n)-h.now);if(wait>0){h.row=await h.rpc({kind:'advance',ns:wait});h.now=BigInt(h.row.now);}
+ assert.equal(h.client.receiveAck('simulator',bytes,h.now,h.proof),false,'expired original ACK remains rejected');
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ await h.step();h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);
+ assert.equal(h.client.snapshot().stopped,true);assert.equal(h.client.snapshot().enabled,false);assert.deepEqual(h.client.snapshot().granted,[]);
+ h.input.b=true;await h.step();for(let n=0;n<120;n++)await h.step();h.input.b=false;
+ const reset=await h.step();assert.ok(reset.some(r=>decodeAck(r.bytes).reason==='reset_acknowledged'));assert.equal(h.client.snapshot().stopped,false);
+ assert.equal(h.client.receiveAck('simulator',bytes,h.now,h.proof),false,'old Stop ACK cannot cross reset');
+ if(kind==='stop'){
+  // Deliver a separate original Stop without invoking this client's requestStop.
+  const action=decodeAction(original.bytes),stamp=h.client.snapshot().stamp;
+  const external={...action,...stamp,action_id:'owner-initiated-stop-after-reset',sequence:action.sequence+1,source_time_ns:h.now};
+  const later=await h.rpc({kind:'dispatch',bytes:Buffer.from(writeJson(external)).toString('base64')});
+  assert.equal(later.stopped,true);assert.equal(h.client.snapshot().stopped,false);
+  h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+  assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+  assert.equal(h.client.snapshot().stopped,true);assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);
+ }
+});
+
+test('F5 completed reset retires the old wait before a later owner-originated Stop',async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.client.requestStop(h.now);const first=(await h.dispatch({ack:false})).find(x=>x.action.action_type==='stop');assert.ok(first);
+ h.row=await h.rpc({kind:'advance',ns:201_000_000});h.now=BigInt(h.row.now);assert.equal(h.client.receiveAck('simulator',first.bytes,h.now,h.proof),false);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ await h.step();h.input.b=true;await h.step();for(let n=0;n<120;n++)await h.step();h.input.b=false;
+ const reset=await h.step();assert.ok(reset.some(r=>decodeAck(r.bytes).reason==='reset_acknowledged'));assert.equal(h.client.snapshot().stopped,false);
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ // Synthetic later owner lifecycle; it supplies no actual Stop-delivery claim.
+ const later=readJson(await f5Feedback(h));later.label='Stopped';later.stamp.stop_generation+=1n;
+ later.grab_generations=later.grab_generations.map(v=>v+1n);later.lifecycle.reason='owner_stop';
+ assert.equal(h.client.receiveFeedback('simulator',writeJson(later),h.now,h.proof),true);
+ assert.equal(h.client.snapshot().stopped,true);assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);
+ assert.equal(h.client.snapshot().enabled,false);assert.equal(h.client.calibrated,false);assert.deepEqual(h.client.snapshot().granted,[]);
+});
+
+test('F5 redundant Stop while already stopped does not hide fresh diagnostics',async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.client.requestStop(h.now);await h.dispatch();assert.equal(h.client.snapshot().stopped,true);
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);h.client.requestStop(h.now);h.actions=[];
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);assert.equal(h.client.snapshot().stopped,true);
+});
+
+test('F5 redundant Stop preserves the still-unresolved first Stop marker',async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.client.requestStop(h.now);const first=(await h.dispatch({ack:false})).find(x=>x.action.action_type==='stop');assert.ok(first);
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);h.client.requestStop(h.now);h.actions=[];
+ assert.equal(h.client.receiveAck('simulator',first.bytes,h.now,h.proof),true,'original ACK stays matchable');
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);assert.equal(h.client.snapshot().stopped,true);
+});
+
+test('F5 fresh Stop feedback cannot replace the exact pending B-release ACK',async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.input.b=true;await h.step();h.input.b=false;
+ const rows=await h.step({ack:false}),release=rows.find(x=>x.action.action_type==='b'&&!x.action.payload.pressed);assert.ok(release,rows.map(x=>[x.action.action_type,decodeAck(x.bytes).reason]));
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.equal(h.client.resetBlockers(h.now,h.proof),null,'feedback must not invent the B release ACK');
+ assert.equal(h.client.receiveAck('simulator',release.bytes,h.now,h.proof),true);
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.deepEqual(h.client.resetBlockers(h.now,h.proof),['focus']);assert.equal(h.client.snapshot().stopped,true);
+});
+
+test('F5 reset ACK does not erase a newer pending B edge',async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.client.requestStop(h.now);await h.dispatch();h.input.b=false;await h.step();
+ h.input.b=true;await h.step();for(let n=0;n<120;n++)await h.step();h.input.b=false;
+ const resetRows=await h.step({ack:false}),reset=resetRows.find(x=>decodeAck(x.bytes).reason==='reset_acknowledged');assert.ok(reset);
+ h.input.b=true;await h.step({ack:false});
+ assert.equal(h.client.receiveAck('simulator',reset.bytes,h.now,h.proof),true);
+ h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
+ assert.equal(h.client.snapshot().stopped,true);assert.equal(h.client.resetBlockers(h.now,h.proof),null);
+});
+
+function f5Synthetic(){
+ const at=1_000_000_000n,stamp={session_epoch:'f5-session',grab_generation:0,stop_generation:0,config_hash:'config',model_hash:'model',scene_revision:0,calibration_revision:0};
+ const bootstrap={robot_id:'sim',participant_id:'operator',executor_participant_id:'simulator',clock_epoch:'browser',robot_clock_epoch:'robot',stamp,grab_generations:[0,0],rotation_bx:[[1,0,0],[0,1,0],[0,0,1]],requires_enable:true,feedback_schema:'operator-feedback-v3'};
+ const proof=new ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'10000000000',driftPpm:0});
+ const client=new ControlClient(bootstrap,()=>true,()=>true);client.requestStop(at);
+ const value={schema:'operator-feedback-v3',robot_id:'sim',participant_id:'operator',stamp:{...stamp,stop_generation:1},grab_generations:[1,1],clock_epoch:'robot',original_ns:at+1n,label:'Stopped',observation_sequence:1,stationary:[true,true],lifecycle:{observed_ns:at+1n,support_enabled:true,operator_enabled:false,phase:'supported_hold',operation_generation:1,reason:'stop'},reset_blockers:['focus']};
+ return {at,client,proof,value};
+}
+
+for(const failure of ['same-generation','not-stopped','pre-request-original','same-source-time','foreign-sender','foreign-session','stale-proof'])
+test(`F5 diagnostic reconciliation rejects ${failure}`,()=>{
+ const {at,client,proof,value}=f5Synthetic();let sender='simulator',receipt=at+10n;
+ if(failure==='same-generation')value.stamp.stop_generation=0;
+ if(failure==='not-stopped')value.label='Stopping';
+ if(failure==='pre-request-original'){value.original_ns=at-1n;value.lifecycle.observed_ns=at+1n;}
+ if(failure==='same-source-time'){value.original_ns=at;value.lifecycle.observed_ns=at+1n;}
+ if(failure==='foreign-sender')sender='foreign';
+ if(failure==='foreign-session')value.stamp.session_epoch='other-session';
+ if(failure==='stale-proof')receipt=at+1_000_000_001n;
+ const received=client.receiveFeedback(sender,writeJson(value),receipt,proof);
+ if(['foreign-sender','foreign-session','stale-proof'].includes(failure))assert.equal(received,false);
+ else assert.equal(received,true);
+ assert.equal(client.resetBlockers(receipt,proof),null);assert.equal(client.snapshot().stopped,true);
+ assert.equal(client.snapshot().enabled,false);assert.equal(client.calibrated,false);assert.deepEqual(client.snapshot().granted,[]);client.close();
+});
+
+test('F5 later Stopped feedback is diagnostic only even if owner enabled flag remains true',()=>{
+ const {at,client,proof,value}=f5Synthetic();value.lifecycle.operator_enabled=true;value.lifecycle.phase='enabled';
+ const before=client.snapshot();
+ assert.equal(client.receiveFeedback('simulator',writeJson(value),at+10n,proof),true);
+ assert.deepEqual(client.resetBlockers(at+10n,proof),['focus']);
+ const after=client.snapshot();assert.deepEqual(after.counts,before.counts);assert.equal(after.pending,before.pending,'feedback does not invent or consume an ACK');
+ assert.equal(after.stopped,true);assert.equal(after.enabled,false);assert.equal(client.calibrated,false);client.close();
+});
+
+test('F5 uncertainty spanning original Stop cannot establish later feedback',()=>{
+ const {at,client,value}=f5Synthetic();value.original_ns=at+5n;value.lifecycle.observed_ns=at+20n;
+ const proof=new ClockProof({epoch:'robot',localSent:String(at-10n),sourceReceived:String(at),sourceSent:String(at),localReceived:String(at+10n),lifetime:'1000000000',driftPpm:0});
+ assert.equal(client.receiveFeedback('simulator',writeJson(value),at+40n,proof),true);
+ assert.equal(client.resetBlockers(at+40n,proof),null,'observation uncertainty overlaps original Stop');
+ assert.equal(client.snapshot().stopped,true);client.close();
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])for(const kind of ['calibrate','ordinary-grab'])
+test(`F5 ${profile} ${kind} newer Stop ACK cannot grant authority`,async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,false,false,false,profile);
+ await h.step();h.input.y=true;await h.step();h.input.y=false;await h.step();
+ let row;
+ if(kind==='calibrate'){
+  const id=h.client.requestCalibrate(h.now);assert.ok(id);row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);
+ }else{
+  await h.prepare();row=await h.grab({ack:false});
+ }
+ assert.ok(row);assert.equal(decodeAck(row.bytes).accepted,true);const before=h.client.snapshot(),ack=readJson(row.bytes);
+ ack.stop_generation=BigInt(before.stamp.stop_generation)+1n;
+ assert.equal(h.client.receiveAck('simulator',writeJson(ack),h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.stopped,true);assert.equal(after.enabled,false);assert.equal(after.calibrated,false);
+ assert.deepEqual(after.granted,[]);assert.equal(after.stamp.stop_generation,before.stamp.stop_generation+1);
+});
 test('new displayed frame publishes immediately without waiting for a control sample or renewing input',async t=>{
   const h=await new Harness().start(t,'50000000',null,true,false,false,false,true);
   h.presentation();
@@ -796,6 +957,19 @@ test('collision Hold gives persistent measured-overlap recovery guidance',async 
  assert.equal(h.client.recoveryHint(h.now+250_000_001n,h.proof,false),null,'expired owner evidence suppresses recovery wording');
 });
 
+for(const reason of ['collision_threshold','collision_coverage_stale','collision_coverage_unavailable','collision_recovery_ended','enable_transaction_rejected','park_horizon_or_health_lost','not_collision_threshold'])
+test(`v2 recovery hint distinguishes supported Hold reason ${reason}`,async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true);await h.step();h.input.y=true;await h.step();
+ const value=readJson(await nativeLifecycle(h));value.label='Holding';value.lifecycle={...value.lifecycle,support_enabled:true,operator_enabled:false,phase:'supported_hold',reason};
+ assert.equal(h.client.receiveFeedback('simulator',writeJson(value),h.now,h.proof),true);
+ const collision=reason.startsWith('collision_');assert.equal(h.client.recoveryHint(h.now,h.proof,true),collision?'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null);
+ h.input.y=false;await h.step();assert.equal(h.client.recoveryHint(h.now,h.proof,false),collision?'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null);
+});
+test('v2 active collision recovery retains the collision enforcement warning',async t=>{
+ const h=await recoveryFixture(t);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);await h.dispatch();await h.step();
+ assert.equal(h.client.receiveFeedback('simulator',await nativeLifecycle(h),h.now,h.proof),true);
+ assert.equal(h.client.recoveryHint(h.now,h.proof,true),'RECOVERY: collisions NOT enforced\nRelease Y when clear to resume');
+});
 test('legacy feedback remains explicitly unknown support and cannot produce a recovery instruction',async t=>{
  const h=await new Harness().start(t,null,null,true);await h.step();
  const state=h.client.snapshot(),value={schema:'operator-feedback-v1',robot_id:'sim',participant_id:'operator',
@@ -995,8 +1169,8 @@ test('direct sticks carry no-click torso bytes and independent neutral/expiry fe
  assert.equal(row.body.forward_m_s,0);assert.equal(row.body.lift_m_s,0);
 });
 
-async function recoveryFixture(t){
- const h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true);
+async function recoveryFixture(t,profile=null,heartbeat=null){
+ const h=await new Harness().start(t,heartbeat,null,true,false,false,false,false,true,false,true,profile);
  await h.step();h.input.y=true;await h.step();assert.equal(h.client.snapshot().enabled,true);
  h.input.y=false;await h.step();assert.ok(h.client.requestCalibrate(h.now));await h.dispatch();
  await h.rpc({kind:'collision_hold'});await h.step();
@@ -1008,6 +1182,86 @@ async function recoveryFixture(t){
  h.input.controllers.left.grip=true;await h.step();
  return h;
 }
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])for(const kind of ['recovery','enable'])
+test(`${profile}: ${kind} ACK carrying a newer Stop never grants authority`,async t=>{
+ let h,row;
+ if(kind==='recovery'){
+  h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+  row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);
+ }else{
+  h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true,profile);await h.step();h.input.y=true;
+  row=(await h.step({ack:false})).find(x=>decodeAck(x.bytes).reason==='enable_acknowledged');
+ }
+ assert.ok(row);const before=h.client.snapshot(),wire=readJson(row.bytes);wire.stop_generation+=1n;
+ assert.equal(h.client.receiveAck('simulator',writeJson(wire),h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.stopped,true);assert.equal(after.enabled,false);assert.equal(after.calibrated,false);
+ assert.deepEqual(after.granted,[]);assert.equal(after.stamp.stop_generation,before.stamp.stop_generation+1);
+});
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])
+test(`${profile}: enabled uncalibrated cannot request a direct recovery grab`,async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true,profile);await h.step();h.input.y=true;await h.step();
+ assert.equal(h.client.snapshot().enabled,true);assert.equal(h.client.calibrated,false);
+ assert.equal(h.client.receiveFeedback('simulator',await nativeLifecycle(h),h.now,h.proof),true);await h.step();h.input.controllers.left.grip=true;await h.step();
+ assert.equal(h.client.selectionReady('left',h.now),false);const n=h.actions.length;assert.equal(h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now),null);assert.equal(h.actions.length,n);
+});
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])
+test(`${profile}: released and repressed Y cannot validate the prior recovery ACK`,async t=>{
+ const h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);const row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);assert.ok(row);
+ const old=h.lastYLease;h.input.y=false;await h.step();h.input.y=true;const repressed=await h.step();
+ assert.ok(repressed.some(x=>x.action.action_type==='y'&&x.action.payload.pressed&&decodeAck(x.bytes).accepted));assert.ok(h.lastYLease>old);
+ const before=h.client.snapshot();assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);const after=h.client.snapshot();
+ assert.equal(after.enabled,before.enabled);assert.equal(after.calibrated,before.calibrated);assert.deepEqual(after.granted,before.granted);assert.deepEqual(after.stamp,before.stamp);
+});
+test('malformed Y cannot consume an acquired priority B edge',async t=>{
+ const h=await new Harness().start(t,null,null,true);await h.step();const before=h.client.snapshot(),bad={...h.input,source_ns:h.now+1n,b:true,y:undefined};
+ assert.throws(()=>h.client.sample(bad));assert.deepEqual(h.client.snapshot(),before);
+ h.actions=[];h.client.sample({...h.input,source_ns:h.now+2n,b:true,y:false});const b=h.actions.map(x=>({...decodeAction(x.bytes),priority:x.priority})).find(x=>x.action_type==='b'&&x.payload.pressed);
+ assert.ok(b);assert.equal(b.priority,true);assert.equal(b.source_time_ns,h.now+2n);assert.equal(b.payload.edge_source_ns,h.now+2n);
+});
+for(const type of ['stop','b'])
+test(`WAN bounded pending retains exact ${type} Stop ACK through zero-heartbeat saturation`,async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,false,false,false,'wan-mujoco-v1');await h.step();assert.equal(h.row.bootstrap.state_heartbeat_ns,undefined);
+ let row;if(type==='stop'){h.client.requestStop(h.now);row=(await h.dispatch({ack:false})).find(x=>x.action.action_type==='stop');}
+ else{h.input.b=true;row=(await h.step({ack:false})).find(x=>x.action.action_type==='b'&&x.action.payload.pressed&&decodeAck(x.bytes).reason==='stopped');}
+ assert.ok(row);h.input.y=true;for(let i=0;i<32;i++)await h.step({ack:false,ns:11_000_000});assert.ok(h.client.snapshot().pending<=256);
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),true);assert.equal(h.client.snapshot().stopped,true);
+});
+test('WAN bounded pending retains an exact B reset ACK through zero-heartbeat saturation',async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,false,false,false,'wan-mujoco-v1');await h.step();h.input.y=true;await h.step();h.input.y=false;await h.step();await h.prepare();h.input.controllers.left.grip=false;
+ h.input.b=true;await h.step();h.input.b=false;await h.step();h.input.b=true;await h.step();for(let n=0;n<120;n++)await h.step();h.input.b=false;
+ const resetRows=await h.step({ack:false});const row=resetRows.find(x=>decodeAck(x.bytes).reason==='reset_acknowledged');assert.ok(row,JSON.stringify(resetRows.map(x=>decodeAck(x.bytes).reason)));assert.equal(h.client.snapshot().stopped,true);
+ for(let i=0;i<32;i++)await h.step({ack:false,ns:11_000_000});assert.ok(h.client.snapshot().pending<=256);
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),true);assert.equal(h.client.snapshot().stopped,false);assert.equal(h.client.snapshot().enabled,false);
+});
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])for(const age of [199_999_999n,200_000_000n])
+test(`${profile}: Y lease alone gates recovery ACK at ${age}ns`,async t=>{
+ const h=await recoveryFixture(t,profile,'50000000'),lease=h.lastYLease;
+ const renewals=await h.step({ack:false,ns:100_000_000});for(const update of renewals)if(update.action.action_type!=='y')assert.equal(h.client.receiveAck('simulator',update.bytes,h.now,h.proof),true);
+ const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);const row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);assert.ok(row);
+ const receipt=lease+age;assert.ok(receipt-row.action.source_time_ns<200_000_000n,'grab request remains inside local 200ms limit');assert.ok(receipt-h.now<200_000_000n,'health and controller remain fresh');h.now=receipt;
+ const accepted=h.client.receiveAck('simulator',row.bytes,h.now,h.proof);assert.equal(accepted,age<200_000_000n);assert.equal(h.client.snapshot().enabled,accepted);assert.deepEqual(h.client.snapshot().granted,accepted?['left']:[]);
+});
+test('invalid recovery witness still latches an authenticated newer Stop',async t=>{
+ const h=await recoveryFixture(t,'wan-mujoco-v1');const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);const row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);assert.ok(row);
+ h.input.y=false;await h.step();const before=h.client.snapshot(),wire=readJson(row.bytes);wire.stop_generation=BigInt(before.stamp.stop_generation)+1n;
+ assert.equal(h.client.receiveAck('simulator',writeJson(wire),h.now,h.proof),false);const after=h.client.snapshot();assert.equal(after.stopped,true);assert.equal(after.enabled,false);assert.equal(after.calibrated,false);assert.deepEqual(after.granted,[]);assert.equal(after.stamp.stop_generation,before.stamp.stop_generation+1);
+});
+test('release after a discarded recovery ACK reaches the owner with the old generation',async t=>{
+ const h=await recoveryFixture(t,'wan-mujoco-v1');const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);const row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);assert.ok(row);assert.equal(decodeAck(row.bytes).accepted,true);
+ h.input.y=false;h.input.controllers.left.grip=false;const rows=await h.step();assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);
+ const release=rows.find(r=>r.action.action_type==='release'&&r.action.channel==='left');assert.ok(release);assert.equal(decodeAck(release.bytes).accepted,true);assert.equal(h.client.snapshot().enabled,false);assert.deepEqual(h.client.snapshot().granted,[]);
+});
+test('WAN recovery ACK requires fresh original focus and both tracking leases',async t=>{
+ const h=await recoveryFixture(t,'wan-mujoco-v1');const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);const row=(await h.dispatch({ack:false})).find(x=>x.action.action_id===id);assert.ok(row);const start=h.now;
+ const later=await h.step({ack:false,ns:180_000_000});const renewal=later.find(r=>r.action.action_type==='y'&&r.action.payload.pressed&&decodeAck(r.bytes).accepted);assert.ok(renewal);assert.equal(h.client.receiveAck('simulator',renewal.bytes,h.now,h.proof),true);
+ h.now=start+201_000_000n;const before=h.client.snapshot();assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);const after=h.client.snapshot();assert.equal(after.enabled,before.enabled);assert.equal(after.calibrated,before.calibrated);assert.deepEqual(after.granted,before.granted);
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])
+test(`${profile}: disabled collision recovery permits a fresh right-hand direct grab`,async t=>{
+ const h=await recoveryFixture(t,profile);h.input.controllers.left.grip=false;h.input.controllers.right.grip=true;await h.step();
+ const id=h.client.requestDirectGrab('right',h.shown,[0,0,0],h.now);assert.ok(id);const row=(await h.dispatch()).find(x=>x.action.action_id===id);assert.ok(row);assert.equal(decodeAck(row.bytes).reason,'recovery_grab_acknowledged');assert.deepEqual(h.client.snapshot().granted,['right']);
+});
 test('held-Y direct recovery acquires from collision Hold through exact owner ACK, not feedback',async t=>{
  const h=await recoveryFixture(t);
  const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
@@ -1019,6 +1273,41 @@ test('held-Y direct recovery acquires from collision Hold through exact owner AC
  assert.equal(h.client.snapshot().enabled,true);assert.equal(h.client.calibrated,true);
  assert.deepEqual(h.client.snapshot().granted,['left']);
 });
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])for(const age of [199_999_999n,200_000_000n])
+test(`${profile}: recovery grab ACK requires original Y lease younger than 200ms at ${age}ns`,async t=>{
+ const h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);assert.equal(decodeAck(row.bytes).reason,'recovery_grab_acknowledged');
+ assert.equal(typeof h.lastYLease,'bigint');const receipt=h.lastYLease+age;assert.ok(receipt>=h.now);h.now=receipt;
+ const accepted=h.client.receiveAck('simulator',row.bytes,h.now,h.proof);assert.equal(accepted,age<200_000_000n);
+ assert.equal(h.client.snapshot().enabled,accepted);assert.equal(h.client.calibrated,accepted);assert.deepEqual(h.client.snapshot().granted,accepted?['left']:[]);
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])
+test(`${profile}: same-edge renewed Y lease permits a fresh recovery ACK`,async t=>{
+ const h=await recoveryFixture(t,profile,'50000000'),old=h.lastYLease;const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);
+ await h.step({ns:100_000_000});assert.ok(h.lastYLease>old,'renewal must have its own acknowledged original source');
+ h.now=old+200_000_000n;assert.ok(h.now>=h.lastYLease);assert.ok(h.now-h.lastYLease<200_000_000n);
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),true);assert.deepEqual(h.client.snapshot().granted,['left']);
+});
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])for(const loss of ['release','grip','focus','stop','controller'])
+test(`${profile}: ${loss} fences pending recovery ACK`,async t=>{
+ const h=await recoveryFixture(t,profile);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
+ const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);assert.ok(row);
+ if(loss==='release'){h.input.y=false;await h.step();}
+ if(loss==='grip'){h.input.controllers.left.grip=false;await h.step();}
+ if(loss==='focus'){h.input.focus=false;await h.step();}
+ if(loss==='stop'){h.client.requestStop(h.now);}
+ if(loss==='controller'){
+  // Reordered callback: receipt predates the latest acquired controller pose.
+  const receipt=h.now+50_000_000n;await h.step({ack:false,ns:100_000_000});h.now=receipt;
+ }
+ const before=h.client.snapshot(),calibrated=h.client.calibrated;
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.enabled,before.enabled);assert.equal(h.client.calibrated,calibrated);
+ assert.deepEqual(after.granted,before.granted);assert.deepEqual(after.stamp,before.stamp);assert.deepEqual(after.grabGenerations,before.grabGenerations);
+});
+
 test('Y release fences a pending recovery grab ACK',async t=>{
  const h=await recoveryFixture(t);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);
  const rows=await h.dispatch({ack:false}),row=rows.find(x=>x.action.action_id===id);
@@ -1134,4 +1423,53 @@ test('batched presentation stays absent when only independent priority B and Sto
  assert.deepEqual(h.actions.map(p=>[decodeAction(p.bytes).action_type,p.priority]),[['b',true],['stop',true]]);
  assert.equal(h.actions.some(p=>decodeAction(p.bytes).action_type==='presentation'),false);
  assert.equal(h.client.snapshot().enabled,false);assert.equal(h.intents.length,0);
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])test(`${profile}: delayed exact B ACK never renews authority`,async t=>{
+ const h=await rig(t);h.client.close();
+ h.client=new ControlClient({...h.row.bootstrap,latency_profile:profile},(bytes,priority)=>{h.actions.push({bytes,priority});return true;},bytes=>{h.intents.push(readJson(bytes));return true;});
+ h.input.b=true;const rows=await h.step({ack:false});
+ const stop=rows.find(r=>r.action.action_type==='b'&&decodeAck(r.bytes).accepted);assert.ok(stop);
+ h.now+=300_000_000n;
+ assert.equal(h.client.receiveAck('simulator',stop.bytes,h.now,h.proof),profile!=='local-v1');
+ assert.equal(h.client.snapshot().stopped,true);assert.deepEqual(h.client.snapshot().granted,[]);assert.equal(h.intents.length,0);
+ assert.equal(h.client.receiveAck('simulator',stop.bytes,h.now,h.proof),false,'each ACK has a single consumer');
+});
+
+for(const profile of ['local-v1','wan-mujoco-v1','wan-mujoco-v2'])test(`${profile}: late ACK retires expired pending without an acquired sample or authority`,async t=>{
+ const h=await rig(t);h.client.close();
+ h.client=new ControlClient({...h.row.bootstrap,latency_profile:profile},(bytes,priority)=>{h.actions.push({bytes,priority});return true;},bytes=>{h.intents.push(readJson(bytes));return true;});
+ h.input.b=true;const rows=await h.step({ack:false});assert.ok(h.client.snapshot().pending>0);
+ const before=h.client.snapshot();h.now+=1_500_000_000n;
+ for(const row of rows)assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),false);
+ const after=h.client.snapshot();assert.equal(after.pending,0);assert.equal(after.stopped,true);assert.equal(after.calibrated,false);assert.deepEqual(after.granted,[]);assert.equal(h.intents.length,0);
+ assert.equal(after.counts.sent,before.counts.sent);assert.ok(after.counts.expired>before.counts.expired);
+});
+
+for(const age of [499_999_999n,500_000_000n])
+test(`wan-mujoco-v2: ordinary tracking ACK expires at ${age}ns`,async t=>{
+ const h=await new Harness().start(t,null,null,true,false,false,false,false,false,false,false,'wan-mujoco-v2');
+ const rows=await h.step({ack:false}),row=rows.find(x=>x.action.action_type==='tracking'&&x.action.channel==='left');assert.ok(row);
+ h.now=row.action.source_time_ns+age;
+ assert.equal(h.client.receiveAck('simulator',row.bytes,h.now,h.proof),age<500_000_000n);
+});
+
+test('local 1000ms ordinary wait: late Enable ACK cannot renew expired input authority',async t=>{
+ const h=await new Harness().start(t,null,null,true);await h.step();h.input.y=true;
+ const rows=await h.step({ack:false}),enabled=rows.find(r=>decodeAck(r.bytes).reason==='enable_acknowledged');assert.ok(enabled);
+ h.row=await h.rpc({kind:'advance',ns:201_000_000});h.now=BigInt(h.row.now);
+ h.client.receiveAck('simulator',enabled.bytes,h.now,h.proof);
+ assert.equal(h.client.calibrated,false);assert.equal(h.client.selectionReady('left',h.now),false);assert.equal(h.client.authority('left',h.now),null);assert.equal(h.client.goal('left',h.now),null);assert.deepEqual(h.client.snapshot().granted,[]);
+});
+test('local 1000ms ordinary wait: Enable ACK at 500ms remains expired',async t=>{
+ const h=await new Harness().start(t,null,null,true);await h.step();h.input.y=true;
+ const rows=await h.step({ack:false}),enabled=rows.find(r=>decodeAck(r.bytes).reason==='enable_acknowledged');assert.ok(enabled);
+ h.row=await h.rpc({kind:'advance',ns:500_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveAck('simulator',enabled.bytes,h.now,h.proof),false);assert.equal(h.client.snapshot().enabled,false);assert.equal(h.client.authority('left',h.now),null);
+});
+test('local 1000ms ordinary wait: tracking ACK after 200ms cannot refresh original input',async t=>{
+ const h=await new Harness().start(t,null,null,true);const rows=await h.step({ack:false});
+ const tracking=rows.find(r=>r.action.action_type==='tracking'&&r.action.channel==='left');assert.ok(tracking);
+ h.row=await h.rpc({kind:'advance',ns:201_000_000});h.now=BigInt(h.row.now);
+ assert.equal(h.client.receiveAck('simulator',tracking.bytes,h.now,h.proof),false);assert.equal(h.client.selectionReady('left',h.now),false);assert.equal(h.client.authority('left',h.now),null);
 });

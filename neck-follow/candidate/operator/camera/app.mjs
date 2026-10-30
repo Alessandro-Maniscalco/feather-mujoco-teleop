@@ -1,3 +1,4 @@
+import {latencyProfile} from './latency-profile.mjs';
 import {resetHint} from './control-wire.mjs';
 import {ClockProof,drawMatchesFrame} from './rgb-view.mjs';
 import {RgbPacketDecoder} from './rgb-packet.mjs';
@@ -24,7 +25,7 @@ let mediaRecovery=null,mediaAttempts=0,mediaReopens=0,mediaFaulted=false,mediaEv
 let displayFaulted=false;
 let retireFrameTransport=()=>{};
 const mediaEvent=(kind,details={})=>{const row={kind,source_ns:nsNow(),...details};if(mediaEvents.length<128)mediaEvents.push(row);else mediaEventsDropped++;};
-function disarm(){control?.disconnect();shown=null;shownFrame=null;selections.clear();}
+function disarm(reason='unspecified'){sessionEvent('disarm',{reason:String(reason).slice(0,256),callsite:String(new Error().stack).split('\n').slice(1,4).join('\n').slice(0,768)});control?.disconnect();shown=null;shownFrame=null;selections.clear();}
 function displayUnavailable(reason){
   if(closed)return;
   if(!displayFaulted)mediaEvent('display_unavailable',{reason});
@@ -32,20 +33,21 @@ function displayUnavailable(reason){
 }
 view.renderer.domElement.addEventListener('webglcontextlost',()=>displayUnavailable('context_lost'));
 function installControl(inheritStop=false){
+  view.setLatencyProfile(session.bootstrap?.latency_profile);
   view.setPlacementPolicy(session.bootstrap?.view_placement_policy??'capture-calibrated-v1');
   if(session.bootstrap?.frame_poll_policy!==undefined&&!['distinct_packet_no_idle_v1','distinct_frame_long_poll40_v1','distinct_frame_long_poll40_idle_cycle16_v1','distinct_frame_long_poll40_lookahead1_v1'].includes(session.bootstrap.frame_poll_policy))
     throw Error('Explicit frame poll policy required');
   if(session.bootstrap?.frame_transport_policy!==undefined&&session.bootstrap.frame_transport_policy!=='latest-packet-push-v1')throw Error('Explicit frame transport policy required');
   const generation=controlGeneration;let created;
   created=createControlOwner(session,{isCurrent:()=>controlOwner===created&&controlGeneration===generation&&!sessionTransition,
-    proof:()=>view.proof,onFailure:()=>disarm(),inheritStop});
+    proof:()=>view.proof,onFailure:error=>disarm(String(error)),inheritStop});
   controlOwner=created;control=created?.client??null;http=created?.http??null;
   created?.start();
 }
 installControl();
 const detailCapture=session.bootstrap?.image_detail?new ImageDetailCapture(session.bootstrap.image_detail,
   {session_epoch:session.bootstrap.stamp.session_epoch,clock_epoch:session.bootstrap.clock_epoch,document_epoch:clientHeaders['X-Teleop-Document-Epoch'],client_bundle:clientHeaders['X-Teleop-Client-Bundle'],generation:controlGeneration},
-  {now:()=>BigInt(nsNow()),fresh:(frame,now)=>frame.usable(String(now),view.proof),validUntil:(frame,now)=>frame.validUntilNs(String(now),view.proof)}):null;
+  {now:()=>BigInt(nsNow()),fresh:(frame,now)=>frame.usable(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video),validUntil:(frame,now)=>frame.validUntilNs(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video)}):null;
 const Decoder=session.bootstrap?.media_codec==='annexb_intra_h264_16m_v1'?AvcPacketDecoder:
   session.bootstrap?.rgb_decoder_policy==='off_main_rgba_v1'?WorkerRgbPacketDecoder:RgbPacketDecoder;
 if(session.bootstrap?.avc_upload_policy!==undefined&&Decoder!==AvcPacketDecoder)throw Error('AVC upload policy requires AVC');
@@ -128,10 +130,10 @@ async function sessions(){
 
 function presentation(draw){
   if(!control||sessionTransition)return;
-  const now=BigInt(nsNow()),frame=view.selection.current(String(now),view.proof);
+  const now=BigInt(nsNow()),frame=view.selection.current(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video);
   if(!frame||!drawMatchesFrame(draw,frame)){control.setPresentation(null);shown=null;shownFrame=null;return;}
   displayFaulted=false;
-  shown={reference:frame.capture().reference,presented_ns:now,valid_until_ns:frame.validUntilNs(String(now),view.proof)};
+  shown={reference:frame.capture().reference,presented_ns:now,valid_until_ns:frame.validUntilNs(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video)};
   shownFrame=frame;
   control.setPresentation(shown,frame,now,view.proof);
 }
@@ -190,14 +192,14 @@ async function clock() {
       if(generation===controlGeneration&&!sessionTransition){
         if(exchange.localSent!==sent)throw Error('Clock exchange identity');
         const proof=new ClockProof({...exchange,localReceived:received}).refine(view.proof);
-        if(control)await confirmClock(exchange,received,active.bootstrap.clock_epoch,nsNow,{sessionEpoch:active.bootstrap.stamp.session_epoch});
+        if(control)await confirmClock(exchange,received,active.bootstrap.clock_epoch,nsNow,{sessionEpoch:active.bootstrap.stamp.session_epoch,latencyProfileName:active.bootstrap.latency_profile});
         if(generation===controlGeneration&&!sessionTransition){
           view.proof=proof;
           clockHistory.push({...exchange,localReceived:received,generation});
         }
       }
     }catch{if(generation===controlGeneration&&!sessionTransition){view.proof=null;disarm();}}
-    await new Promise(resolve=>setTimeout(resolve,200));
+    await new Promise(resolve=>setTimeout(resolve,latencyProfile(session.bootstrap?.latency_profile).clockIdleMs));
   }
 }
 const frameRequestHistory=[];let frameRequestDropped=0,frameRequestDrained=0;
@@ -374,9 +376,12 @@ async function lookaheadPixels(){
 }
 void clock();void pixels();void sessions();
 view.renderer.setAnimationLoop((_time,xrFrame)=>{
-  let draw=null;
+  let draw=null,statusFailed=false;
+  const failStatus=(where,error)=>{statusFailed=true;if(errors.length<128)errors.push(where+': '+String(error));
+    control?.setPresentation(null);shown=null;shownFrame=null;};
   if(control){
     controlOwner?.checkAvailability(BigInt(nsNow()));
+    try{
     const now=BigInt(nsNow()),label=control.status(now,view.proof),state=control.snapshot();let hint=null;
     const owner=control.ownerState(now,view.proof),recovery=control.recoveryHint(now,view.proof,lastInput?.y===true),alignment=control.initialCalibrationHint(now);
     if(state.stopped&&['Stopped','Stopping','Disconnected'].includes(label)&&session.bootstrap.feedback_schema==='operator-feedback-v3')
@@ -403,7 +408,13 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
     if(session.bootstrap.image_detail)hint='Image test; controls disabled';
     const display=controlTransportStatus(http.snapshot(),label,hint);
     view.setEnableHint(display.hint);if(view.label!==display.label)view.setLabel(display.label);
+    }catch(error){failStatus('status presentation',error);}
   }
+  const safeInteraction=()=>{
+    try{if(statusFailed)view.setInteraction(null,{eligible:{},goals:{}});else updateInteraction();}
+    catch(error){failStatus('status interaction',error);
+      try{view.setInteraction(null,{eligible:{},goals:{}});}catch(fallbackError){if(errors.length<128)errors.push('interaction fallback: '+String(fallbackError));}}
+  };
   if(xrFrame&&immersive) {
     let acquired=null;
     if(control||sessionTransition){
@@ -422,14 +433,14 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
       const m=Array.from(head.transform.matrix),rows=Array.from({length:16},(_,i)=>m[(i%4)*4+Math.floor(i/4)]);
       view.beginView(rows,ipd);initialXr=false;
     }
-    updateInteraction();
+    safeInteraction();
     try{draw=view.renderXR(nsNow(),head);}catch{displayUnavailable('render_failed');}
   } else {
-    updateInteraction();
+    safeInteraction();
     try{draw=view.renderDesktop({width:innerWidth,height:innerHeight,translation:lastInput?.head?.position??[0,0,0],orientation:lastInput?.head?.orientation??null,nowNs:nsNow(),samplingPolicy:session.bootstrap?.desktop_sampling_policy??'source2x_v1'});}catch{displayUnavailable('render_failed');}
   }
   if(draw?.reason==='drawing_buffer_unavailable')displayUnavailable(draw.reason);
-  presentation(draw);
+  if(!statusFailed)presentation(draw);
 });
 function updateInteraction(){
   const now=BigInt(nsNow()),eligible={},goals={};

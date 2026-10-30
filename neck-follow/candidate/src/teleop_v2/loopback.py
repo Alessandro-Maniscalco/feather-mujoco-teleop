@@ -238,7 +238,7 @@ async def _native_loop(cfg, channels, stop, data_stalls):
     operator_link = None
     if cfg.get('browser_clock_epoch') is not None:
         from .operator_link import NativeOperatorLink, CLOCK_REQUEST, CLOCK_REPLY, FEEDBACK
-        operator_link = NativeOperatorLink(channels,cfg['browser_clock_epoch'])
+        operator_link = NativeOperatorLink(channels,cfg['browser_clock_epoch'],latency_profile_name=cfg.get('latency_profile_name','local-v1'))
     decode_timing = {"first_unique_ns": None, "last_unique_ns": None, "max_unique_gap_ns": 0}
     unidentified_decodes=[]
     unidentified_decodes_overflow=0
@@ -537,7 +537,10 @@ class LoopbackTransport:
     Use only for the explicitly authorized local qualification route. The
     constructor refuses occupied ports. Parent poll/offer calls are nonblocking.
     """
-    def __init__(self, evidence_dir, *, server_path="livekit-server", frame_source=None, executor_period_ns=10_000_000, decoded_rgb=False, browser_clock_epoch=None, intent_window=False,owner_ipc_policy=None,control_lane_policy=None,action_handoff_policy=None, control_delivery_policy=None, control_binding=None,video_max_bitrate=3_000_000,image_detail=None):
+    def __init__(self, evidence_dir, *, server_path="livekit-server", frame_source=None, executor_period_ns=10_000_000, decoded_rgb=False, browser_clock_epoch=None, intent_window=False,owner_ipc_policy=None,control_lane_policy=None,action_handoff_policy=None, control_delivery_policy=None, control_binding=None,video_max_bitrate=3_000_000,image_detail=None,latency_profile_name="local-v1"):
+        from .latency_profile import latency_profile
+        self.latency_profile_name=latency_profile(latency_profile_name).name
+        if self.latency_profile_name!='local-v1' and browser_clock_epoch is None:raise ValueError('wan_profile_requires_browser_clock')
         if type(video_max_bitrate)is not int or video_max_bitrate not in(3_000_000,8_000_000,12_000_000):
             raise ValueError('explicit_bounded_video_bitrate_required')
         self.video_max_bitrate=video_max_bitrate
@@ -579,6 +582,7 @@ class LoopbackTransport:
                "control_publish_trace_path":str((self.output/"control-publish-spans.json").resolve())}
         self.room = cfg["room"]
         cfg['browser_clock_epoch']=browser_clock_epoch
+        cfg['latency_profile_name']=self.latency_profile_name
         cfg['control_delivery_policy']=control_delivery_policy
         cfg['control_binding']=control_binding
         cfg['intent_window']=intent_window

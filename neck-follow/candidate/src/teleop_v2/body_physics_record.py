@@ -2,6 +2,7 @@
 import numpy as np
 
 SCHEMA='complete-body-physics-fixed-layout-v1'
+WAN_SCHEMA='complete-body-physics-fixed-layout-wan-v1'
 GROUPS=('left','right','head','torso','steering','wheels')
 MODES=('hold','pursuit','braking')
 PHASES=('disabled','enabled','parking','parked_disabled','supported_hold')
@@ -22,7 +23,15 @@ def dtype_for(nq,nv,nu):
         ('wrists_world','<f8',(2,12)),('base_world','<f8',(12,))],align=False)
 
 
-def decode(raw):
+def decode(raw,*,schema=SCHEMA,latency_profile_name=None):
+    if schema not in (SCHEMA,WAN_SCHEMA):raise ValueError('explicit_known_body_record_schema_required')
+    # Old callers retain local and WAN-v1 interpretation. WAN-v2 must be
+    # explicitly selected after its original metadata has been verified.
+    name=('local-v1' if schema==SCHEMA else 'wan-mujoco-v1') if latency_profile_name is None else latency_profile_name
+    from .latency_profile import latency_profile
+    profile=latency_profile(name)
+    if (schema==SCHEMA)!=(profile.name=='local-v1'):raise ValueError('body_record_profile_schema_mismatch')
+    limit=profile.input_ns
     if type(raw)is not bytes:raise ValueError('immutable_body_record_bytes_required')
     dtype=dtype_for(30,29,23)
     if len(raw)!=dtype.itemsize:raise ValueError('exact_complete_body_record_size_required')
@@ -33,7 +42,7 @@ def decode(raw):
     for group,state,clock in zip(GROUPS,row['authority'],row['clock']):
         mode,deadline,original,early,late,expiry,budget,revision,size=map(int,state)
         if (mode not in range(3)or deadline<0 or revision<0 or not 0<=size<=256 or
-                budget< -1 or budget>200_000_000 or mode!=1 and budget!=-1 or mode==1 and budget<0):
+                budget< -1 or budget>limit or mode!=1 and budget!=-1 or mode==1 and budget<0):
             raise ValueError('body_record_authority')
         encoded=bytes(clock)
         if len(encoded)!=size:raise ValueError('body_record_exact_clock_length')

@@ -38,7 +38,7 @@ def original_seed(*,selected=True):
  for side,row in f["previous_witnesses"].items():
   w=decode_intent(bytes.fromhex(row["original"]["raw_hex"]));it=to_domain_intent(w,ClockProof(**row["proof"]),row["original"]["received_ns"],expected_robot_id=w.robot_id,authenticated_participant=w.participant_id)
   assert s.submit_intent(it,row["original"]["received_ns"])
-  edges={k:(d._leases[k].edge_generation,d._leases[k].edge_source_ns)for k in("tracking:"+side,"grip:"+side,"focus:global")};d._intent_state_witnesses[side]=(it,edges)
+  edges={k:(d._leases[k].edge_generation,d._leases[k].edge_source_ns)for k in("tracking:"+side,"grip:"+side,"focus:global")};d._intent_state_witnesses[side]=(it,edges,row["original"]["received_ns"])
  last=max(x["original_ns"]for x in f["physics"]if x["context"][-2:]==[3,3]);observe(last);d.tick(last);s.tick(last)
  assert all(c.grabbed for c in s.channels.values())and s.focused
  return f,s,d,observe
@@ -143,6 +143,8 @@ def test_actual_browser_pump_admits_original_actions_then_both_poses_then_one_ex
  times=[f["batch_started_ns"],f["batch_started_ns"],*[x["original"]["received_ns"]for x in f["events"]],f["events"][-1]["original"]["received_ns"]+1,f["events"][-1]["original"]["received_ns"]+2]
  if not selected:times=[f["batch_started_ns"],f["batch_started_ns"],*[x["original"]["received_ns"]for x in f["events"]if x["original"]["kind"]=="action"],f["batch_finished_ns"],f["batch_finished_ns"]+1,*[x["original"]["received_ns"]for x in f["events"]if x["original"]["kind"]=="intent"]]
  clock=iter(times)
+ # This replay fixes owner event timestamps, not passive CPU timing.
+ monkeypatch.setattr(browser_actions,"_timing_stamp",lambda wall_ns=None:None)
  monkeypatch.setattr(browser_actions.time,"monotonic_ns",lambda:next(clock))
  ticks=[];tick=d.tick
  def ticking(now):ticks.append(now);tick(now)

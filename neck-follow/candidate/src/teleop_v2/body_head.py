@@ -53,7 +53,7 @@ class BodyHead:
     def accept(self,action,source,frame,now_ns):
         s=self.supervisor;stamp=self.stamp()
         if (action.stamp!=stamp or type(source)is not SourceTime or
-                not source.valid(now_ns,s.source_clock_epoch)or source.upper_age(now_ns)>=INPUT_LIFETIME_NS or
+                not source.valid(now_ns,s.source_clock_epoch)or source.upper_age(now_ns)>=s.latency_profile.input_ns or
                 not s.connected or not s.operator_enabled or not s.calibrated or s.stop_latched or
                 not s.healthy or not s.focused or not s.clock_valid or
                 any(s._feedback_reason(side,now_ns)for side in s.channels)or s._video_reason(frame,now_ns)):
@@ -83,5 +83,5 @@ class BodyHead:
         return bool(type(sample)is HeadInput and self._matches_stamp(sample.stamp)and
             s.connected and s.operator_enabled and s.calibrated and not s.stop_latched and
             s.healthy and s.focused and s.clock_valid and
-            sample.source.valid(now_ns,s.source_clock_epoch)and sample.source.upper_age(now_ns)<INPUT_LIFETIME_NS and
+            sample.source.valid(now_ns,s.source_clock_epoch)and sample.source.upper_age(now_ns)<s.latency_profile.input_ns and
             not any(s._feedback_reason(side,now_ns)for side in s.channels)and not s._execution_video_reason(sample.frame,now_ns))

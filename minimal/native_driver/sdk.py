@@ -49,12 +49,13 @@ def prepare():
  return library
 
 class Driver:
- def __init__(self,plant,collision=True,initial_positions=None):
+ def __init__(self,plant,collision=True,initial_positions=None,*,input_lifetime_ns=200_000_000):
+  if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError("explicit_native_input_lifetime_required")
   if collision:
    from collision import ModeledCollision
   self.p=plant;plant.observed_stages.validate();self.authority_generations=np.zeros(6,dtype=np.int64);self.collision=ModeledCollision(plant.model,plant.body_qids)if collision else None;self.collisions=[];self.history=[];self.sequence=0;self.program=None;self.wheel_basis=None;self.wheel_anchor=None
   self.lib=prepare();L=self.lib
-  L.driver_create.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_void_p];L.driver_create.restype=ct.c_void_p
+  L.driver_create.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int64];L.driver_create.restype=ct.c_void_p
   L.driver_fault.argtypes=[ct.c_void_p];L.driver_destroy.argtypes=[ct.c_void_p];L.driver_generation.argtypes=[ct.c_void_p,ct.c_int];L.driver_generation.restype=ct.c_uint64
   L.driver_rearm.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int64,ct.c_int];L.driver_rearm.restype=ct.c_int
   L.driver_rollback_rearm.argtypes=[ct.c_void_p,ct.c_void_p];L.driver_rollback_rearm.restype=ct.c_int
@@ -63,7 +64,7 @@ class Driver:
   p=plant;ids=np.array([*p.body_qids,*p.wheel_qids,*p.body_dofs,*p.wheel_dofs,*p.body_actuators,*p.wheel_actuators],dtype=np.int32)
   caps=np.empty((23,9));caps[:20]=np.array([p.limits.lower,p.limits.upper,p.limits.reference_velocity,p.limits.reference_acceleration,p.limits.reference_jerk,p.limits.motion_velocity,p.limits.array('effort'),p._kp,p._kv]).T
   w=p.drive_limits;caps[20:]=np.array([[-1e100,1e100,w.reference_velocity_rad_s,w.reference_acceleration_rad_s2,w.reference_jerk_rad_s3,w.velocity_rad_s,w.effort_nm,p._drive_gain[j],0]for j in range(3)])
-  self.caps=caps;self.ctx=L.driver_create(p.model.mj._address,p.data._address,ids.ctypes.data,caps.ctypes.data)
+  self.caps=caps;self.ctx=L.driver_create(p.model.mj._address,p.data._address,ids.ctypes.data,caps.ctypes.data,input_lifetime_ns)
   if not self.ctx:raise RuntimeError('unsupported_model')
   try:
    self.execution_artifacts=(Path(__file__).resolve(),ROOT/'native_driver/driver.c',ROOT/'build/native-driver/BUILD_V1.json',ROOT/'build/native-driver/driver.so')

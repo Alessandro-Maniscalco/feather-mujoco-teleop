@@ -143,13 +143,12 @@ def test_unauthenticated_or_retired_action_has_no_authority(fault):
     assert not r.s.stop_latched
 
 
-@pytest.mark.parametrize("age,accepted",((199*MS,True),(200*MS,False),(201*MS,False)))
-def test_control_actions_use_original_source_expiry(age,accepted):
+@pytest.mark.parametrize("age",(199*MS,200*MS,201*MS))
+def test_current_stop_latches_across_original_source_expiry(age):
     r=ActionRig();action=r.action("stop")
     r.refresh(r.now+age)
     ack=r.send(action)
-    assert ack.accepted is accepted
-    assert r.s.stop_latched is accepted
+    assert ack.accepted and r.s.stop_latched
 
 
 def test_duplicate_action_is_idempotent_and_later_release_supersedes_old_ack():

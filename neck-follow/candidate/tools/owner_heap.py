@@ -54,11 +54,18 @@ class FrozenHistory(Sequence):
             self.dropped+=1
             return False
         if self.stream is not None:
-            if not self.recorder.offer(self.stream,row):self.dropped+=1;return False
-            self.recorded+=1
-            while self._rows and (len(self._rows)>=self.max_records or self.total_bytes+len(row)>self.max_total_bytes):
-                self.total_bytes-=len(self._rows.pop(0));self.window_replacements+=1
-        elif self.total_bytes+len(row)>self.max_total_bytes:
+            offered=False
+            try:
+                offered=self.recorder.offer(self.stream,row)
+            finally:
+                if offered:self.recorded+=1
+                else:self.dropped+=1
+                # The recent debug window is independent of recorder health.
+                while self._rows and (len(self._rows)>=self.max_records or self.total_bytes+len(row)>self.max_total_bytes):
+                    self.total_bytes-=len(self._rows.pop(0));self.window_replacements+=1
+                self._rows.append(row);self.total_bytes+=len(row)
+            return bool(offered)
+        if self.total_bytes+len(row)>self.max_total_bytes:
             self.dropped+=1;return False
         self._rows.append(row)
         self.total_bytes+=len(row)
@@ -73,7 +80,7 @@ class FrozenHistory(Sequence):
 
     def receipt(self):
         return {**({'stream':self.stream,'stream_offers':self.recorded,'window_replacements':self.window_replacements,
-                    'complete_history':'original stream recording; this is a rolling debug window'}if self.stream is not None else {}),
+                    'complete_history':('original stream recording incomplete; this is a rolling debug window' if self.dropped else 'original stream recording; this is a rolling debug window')}if self.stream is not None else {}),
             "records":len(self),"retained_bytes":self.total_bytes,"drops":self.dropped,
             "max_records":self.max_records,"max_record_bytes":self.max_record_bytes,
             "max_total_bytes":self.max_total_bytes,"encoding":"owned internal pickle5"}

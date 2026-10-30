@@ -21,7 +21,7 @@ def source_binding(minimal,candidate,extra=()):
     paths=set()
     for folder in (Path(minimal),Path(minimal).parent/'operator-app'):
         paths.update(p for p in folder.iterdir() if p.is_file() and p.suffix in ('.py','.mjs','.js','.json'))
-    for folder in (Path(candidate)/'src',Path(candidate)/'tools',Path(candidate)/'profiles',Path(candidate)/'qualification/build',Path(candidate)/'build'):
+    for folder in (Path(candidate)/'src',Path(candidate)/'tools',Path(candidate)/'profiles',Path(candidate)/'operator',Path(candidate)/'qualification/build',Path(candidate)/'build'):
         paths.update(p for p in folder.rglob('*') if p.is_file() and not {'__pycache__','node_modules'}.intersection(p.parts) and p.suffix in ('.py','.mjs','.js','.json','.xml','.so','.yaml'))
     paths.update(p for name in ('REQUIREMENTS_and_SPECS.md','REQUIREMENTS.md') if (p:=Path(minimal).parent/name).is_file())
     paths.update(Path(p).resolve() for p in extra)
@@ -34,7 +34,43 @@ def runtime_identity():
 def unchanged(binding):
     for p,h in binding.items():pins.need(Path(p).is_file() and pins.digest(p)==h,'source/build/config drift: '+p)
 
-def adapt_browser(original,output,port):
+def relocate_browser_helper(original,output,candidate=None):
+    """Pin the canonical decoder and rewrite only its relative import."""
+    marker="import {createParkReadiness} from './park_readiness.mjs';"
+    pins.need(Path(original).read_text().count(marker)==1,'exact browser helper import')
+    source=Path(original).absolute().with_name('park_readiness.mjs')
+    target=Path(output).absolute().with_name('park_readiness.mjs')
+    root=Path(candidate).absolute() if candidate is not None else Path(original).absolute().parent.parent/'neck-follow/candidate'
+    decoder=root/'operator/camera/control-wire.mjs'
+    source_ref=pins.reference(source);decoder_ref=pins.reference(decoder)
+    pins.need(source!=target,'separate browser helper output required')
+    anchor=b"'../neck-follow/candidate/operator/camera/control-wire.mjs'"
+    data=source.read_bytes();pins.need(data.count(anchor)==1,'exact canonical decoder import')
+    output_data=data.replace(anchor,("'"+decoder.as_uri()+"'").encode(),1)
+    with target.open('xb') as dst:dst.write(output_data)
+    return dict(original=source_ref,generated=pins.reference(target),control_wire=decoder_ref)
+
+def verify_browser_binding(adapter,source):
+    original=pins.verify(adapter['original']);generated=pins.verify(adapter['generated'])
+    marker="import {createParkReadiness} from './park_readiness.mjs';"
+    requires=generated.read_text().count(marker)
+    pins.need(requires in (0,1) and original.read_text().count(marker)==requires,'exact browser helper import')
+    if requires:pins.need(source.get(str(original))==adapter['original']['sha256'],'browser source manifest binding')
+    if not requires:
+        pins.need('park_readiness' not in adapter,'unexpected browser helper binding')
+        return
+    helper=adapter.get('park_readiness');pins.need(type(helper)is dict and set(helper)=={'original','generated','control_wire'},'browser helper binding required')
+    expected=original.with_name('park_readiness.mjs');copy=generated.with_name('park_readiness.mjs')
+    pins.need(helper['original']['path']==str(expected) and helper['generated']['path']==str(copy),'browser helper path binding')
+    pins.need(source.get(str(expected))==helper['original']['sha256'],'browser helper source manifest binding')
+    decoder=pins.verify(helper['control_wire'])
+    pins.need(source.get(str(decoder))==helper['control_wire']['sha256'],'control-wire source manifest binding')
+    source_helper=pins.verify(helper['original']);copy_helper=pins.verify(helper['generated'])
+    anchor=b"'../neck-follow/candidate/operator/camera/control-wire.mjs'"
+    data=source_helper.read_bytes();pins.need(data.count(anchor)==1,'exact canonical decoder import')
+    pins.need(copy_helper.read_bytes()==data.replace(anchor,("'"+decoder.as_uri()+"'").encode(),1),'browser helper derived bytes mismatch')
+
+def adapt_browser(original,output,port,candidate=None):
     pins.need(type(port)is int and 1<=port<=65535 and port!=17890,'bounded SOCKS port')
     raw=Path(original).read_text();anchor='const browser=await chromium.launch({'
     pins.need(raw.count(anchor)==1,'exact browser launch anchor')
@@ -49,7 +85,8 @@ def adapt_browser(original,output,port):
     args="args:['--use-gl=angle'";pins.need(adapted.count(args)==1,'exact Chromium args anchor')
     adapted=adapted.replace(args,"args:['--proxy-bypass-list=<-loopback>','--use-gl=angle'",1)
     with Path(output).open('x') as f:f.write(adapted)
-    return dict(original=pins.reference(original),generated=pins.reference(output),proxy='socks5://127.0.0.1:'+str(port),loopback_bypass_disabled=True,browser_uncompressed_limit_bytes=cap)
+    helper=relocate_browser_helper(original,output,candidate)
+    return dict(original=pins.reference(original),generated=pins.reference(output),park_readiness=helper,proxy='socks5://127.0.0.1:'+str(port),loopback_bypass_disabled=True,browser_uncompressed_limit_bytes=cap)
 
 def compress_proxy(proxy_path,auditor_path,out):
     """Byte-bound storage-only variants; all logical wire bytes remain original."""
@@ -143,7 +180,7 @@ def route_run(a):
         binding=source_binding(minimal,candidate,(a.python,a.node,a.proxy,a.proxy_auditor,__file__,retention));write(out/'source-before.json',binding);identity=runtime_identity();write(out/'runtime-identity-before.json',identity)
         course=out/'course.json'
         with (out/'course.log').open('x') as log:subprocess.run([a.python,'-B',str(minimal/'qualification_course.py'),'--candidate',str(candidate),'--output',str(course)],env=env,stdout=log,stderr=subprocess.STDOUT,timeout=15,check=True)
-        write(out/'proxy-profile.json',config);adapter=adapt_browser(minimal/'qualification_browser.mjs',out/'browser-adapter.mjs',config['listen_port']);write(out/'browser-binding.json',adapter)
+        write(out/'proxy-profile.json',config);adapter=adapt_browser(minimal/'qualification_browser.mjs',out/'browser-adapter.mjs',config['listen_port'],candidate);verify_browser_binding(adapter,binding);write(out/'browser-binding.json',adapter)
         def launch(argv,name):
             f=(out/(name+'.log')).open('x');logs.append(f);return subprocess.Popen(argv,env=env,stdout=f,stderr=subprocess.STDOUT)
         proxy=launch([a.python,'-B',str(generated[0]),'--plan',str(out/'proxy-profile.json'),'--plan-sha256',pins.digest(out/'proxy-profile.json'),'--output',str(out/'proxy')],'proxy')
@@ -157,13 +194,15 @@ def route_run(a):
         browser=launch([a.node,str(out/'browser-adapter.mjs'),str(out/'browser'),str(course)],'browser');result['browser_returncode']=browser.wait(timeout=85)
     except BaseException as error:result['error']=type(error).__name__+':'+str(error)
     finally:
-        result['browser_cleanup']=terminate(browser)
+        try:result['browser_cleanup']=terminate(browser)
+        except Exception as error:result['browser_cleanup_error']=repr(error)
         if owner is not None:
             try:
                 if owner.poll()is None:result['stop_returncode']=stop_owner(out/'runtime',minimal)
                 result['owner_returncode']=owner.wait(timeout=20)
             except BaseException as error:result['owner_cleanup_error']=repr(error)
-        result['proxy_cleanup']=terminate(proxy)
+        try:result['proxy_cleanup']=terminate(proxy)
+        except Exception as error:result['proxy_cleanup_error']=repr(error)
         for f in logs:f.close()
         try:
             result['owned_cleanup']=cleanup_originals(out/'runtime')
@@ -172,8 +211,9 @@ def route_run(a):
             if binding is not None:
                 unchanged(binding);pins.need(runtime_identity()==identity,'dependency/interpreter drift');result['source_unchanged']=True
                 for ref in compression['generated']:pins.verify(ref)
-                pins.verify(adapter['generated'])
+                verify_browser_binding(adapter,binding)
             pins.need('owned_cleanup' in result,'independent owned cleanup readback failed')
+            pins.need(not result.get('browser_cleanup_error') and not result.get('proxy_cleanup_error'),'independent process cleanup failed')
             with gzip.open(out/'browser/browser-originals.jsonl.gz','rt')as stream:first=json.loads(next(stream))
             ready_mark=next(m for m in first['markers']if m['name']=='ready');pins.need(ready_mark['session_epoch']==result['session_id'],'bootstrap/original browser session');result['native_capture_epoch']=json.loads((out/'runtime/preview-result.json').read_text())['route']['capture_epoch']
             result['proxy_readback']=auditor.audit_proxy(out/'proxy',config)
@@ -197,7 +237,11 @@ def audit_courses(outputs,*,rtts=None,count=None):
         if boot is None:boot=receipt['host_boot_id']
         pins.need(receipt['host_boot_id']==boot and receipt['clock_domain']=='host-monotonic','same original runner boot clock')
         fresh=(boot,receipt['process']['pid'],receipt['process']['start_ticks']);pins.need(fresh not in seen and receipt['scope_id']not in scopes and receipt['session_id']not in sessions and receipt['source_clock_epoch']not in epochs,'fresh actual process/session/clock/scope');seen.add(fresh);scopes.add(receipt['scope_id']);sessions.add(receipt['session_id']);epochs.add(receipt['source_clock_epoch'])
-        source=json.loads((out/'source-before.json').read_text());unchanged(source);environment=json.loads((out/'runtime-identity-before.json').read_text());current=(source,environment)
+        source=json.loads((out/'source-before.json').read_text());unchanged(source)
+        browser_binding=out/'browser-binding.json'
+        if browser_binding.is_file():verify_browser_binding(json.loads(browser_binding.read_text()),source)
+        else:pins.need(not any(Path(p).name=='park_readiness.mjs' for p in source),'browser helper binding required')
+        environment=json.loads((out/'runtime-identity-before.json').read_text());current=(source,environment)
         if identity is None:identity=current
         pins.need(current==identity,'same exact source/build/dependency identity across courses')
         report=json.loads((out/'normal-readback.json').read_text());pins.need(report['passed'] is True,'independent complete original course reader')

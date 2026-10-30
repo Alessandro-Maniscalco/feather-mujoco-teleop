@@ -113,7 +113,10 @@ class AttendedTests(unittest.TestCase):
                     def poll_preview_health(self,now):self.poll(now)
                     def feedback(self):self.actions.feedback()
                     def close(self):return {"view":self.view.close(),"route":self.route.close()}
-                modules={"teleop_v2.stream_recording":types.SimpleNamespace(StreamingRecorder=Recorder),"runtime":types.SimpleNamespace(MinimalRuntime=Runtime,configuration=lambda _:types.SimpleNamespace(load=lambda:(types.SimpleNamespace(raw={}),))),
+                def selected_configuration(candidate,*,latency_profile_name="local-v1"):
+                    self.assertEqual(latency_profile_name,"local-v1")
+                    return types.SimpleNamespace(load=lambda:(types.SimpleNamespace(raw={}),))
+                modules={"teleop_v2.stream_recording":types.SimpleNamespace(StreamingRecorder=Recorder),"runtime":types.SimpleNamespace(MinimalRuntime=Runtime,configuration=selected_configuration),
                     "native_route":types.SimpleNamespace(NativeRoute=Route),"browser_actions":types.SimpleNamespace(BrowserActions=Actions),
                     "operator_view":types.SimpleNamespace(OperatorView=View,browser_assets=lambda *a,**k:None),
                     "session_data":types.SimpleNamespace(SessionData=DataSession)}

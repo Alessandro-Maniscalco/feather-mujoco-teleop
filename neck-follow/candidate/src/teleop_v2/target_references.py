@@ -97,7 +97,9 @@ class TargetExecutor:
     def at_rest(self):return self.mode=="hold"
 
 class TargetBodyReferences:
-    def __init__(self,state,profile,*,enforce_brake_envelope=True):
+    def __init__(self,state,profile,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
+        self.input_lifetime_ns=input_lifetime_ns
         self.profile=profile;self.epoch=uuid.uuid4().hex;self._step_index=0;self._now=-1
         self._refs={n:TargetExecutor(JointState.create(state.position[INDICES[n]],state.velocity[INDICES[n]],state.acceleration[INDICES[n]]),GroupProfile(profile,n),synchronize=n in("left","right"),enforce_brake_envelope=enforce_brake_envelope)for n in GROUPS}
         self._revisions={n:0 for n in GROUPS};self._committed_brakes={};self._state_key=None;self._state_value=None
@@ -152,7 +154,7 @@ class TargetBodyReferences:
     def adopt(self,now_ns):
         for n,r in self._refs.items():
             old=r.mode;r.adopt()
-            r.pursuit_budget_ns=max(0,min(200_000_000,r.deadline_ns-now_ns))if r.mode=="pursuit"else None
+            r.pursuit_budget_ns=max(0,min(self.input_lifetime_ns,r.deadline_ns-now_ns))if r.mode=="pursuit"else None
             if old!=r.mode:self._revisions[n]+=1
         self._state_key=tuple(r.state for r in self._refs.values())
         self._state_value=self._preview_state
@@ -160,7 +162,9 @@ class TargetBodyReferences:
 
 class WheelTargetExecutor:
     """One normalized scalar OTG preserves the selected proportional wheel law."""
-    def __init__(self,state,limits,*,enforce_brake_envelope=True):
+    def __init__(self,state,limits,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
+        self.input_lifetime_ns=input_lifetime_ns
         self.enforce_brake_envelope=enforce_brake_envelope
         self.profile=limits;self.state=_frozen_state(JointState.create(state.position,state.velocity,state.acceleration))
         self.mode="hold";self.deadline_ns=0;self.pursuit_budget_ns=None
@@ -220,12 +224,14 @@ class WheelTargetExecutor:
         elif kind=="pursuit":
             self._fallback=None
             self._scalar.adopt();self.mode=self._scalar.mode
-        self.pursuit_budget_ns=max(0,min(200_000_000,self.deadline_ns-now_ns))if self.mode=="pursuit"else None
+        self.pursuit_budget_ns=max(0,min(self.input_lifetime_ns,self.deadline_ns-now_ns))if self.mode=="pursuit"else None
 
 
 class IndependentWheelTargetExecutor:
     """Persistent per-wheel velocity OTG for the active non-strict swerve path."""
-    def __init__(self,state,limits,*,enforce_brake_envelope=True):
+    def __init__(self,state,limits,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
+        if input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError('explicit_reference_lifetime_required')
+        object.__setattr__(self,'input_lifetime_ns',input_lifetime_ns)
         if type(limits.brake_policy)is not str or limits.brake_policy!='independent_axis_v1':
             raise ValueError('independent_wheel_policy_required')
         object.__setattr__(self,'policy','independent_axis_v1')
@@ -234,7 +240,7 @@ class IndependentWheelTargetExecutor:
             enforce_brake_envelope=enforce_brake_envelope))
     def __getattr__(self,name):return getattr(self._executor,name)
     def __setattr__(self,name,value):
-        if name in ('policy','_executor','_native_braking'):object.__setattr__(self,name,value)
+        if name in ('policy','_executor','_native_braking','input_lifetime_ns'):object.__setattr__(self,name,value)
         else:setattr(self._executor,name,value)
     def native_sync(self,state,mode):
         e=self._executor
@@ -264,16 +270,16 @@ class IndependentWheelTargetExecutor:
         return self._executor.preview_brake()
     def adopt(self,now_ns):
         self._executor.adopt()
-        self._executor.pursuit_budget_ns=(max(0,min(200_000_000,self._executor.deadline_ns-now_ns))
+        self._executor.pursuit_budget_ns=(max(0,min(self.input_lifetime_ns,self._executor.deadline_ns-now_ns))
             if self._executor.mode=='pursuit'else None)
 
 
 class TargetWheelReferences:
-    def __init__(self,state,limits,*,enforce_brake_envelope=True):
+    def __init__(self,state,limits,*,enforce_brake_envelope=True,input_lifetime_ns=200_000_000):
         if limits.brake_policy=='independent_axis_v1':
-            self.reference=IndependentWheelTargetExecutor(state,limits,enforce_brake_envelope=enforce_brake_envelope)
+            self.reference=IndependentWheelTargetExecutor(state,limits,enforce_brake_envelope=enforce_brake_envelope,input_lifetime_ns=input_lifetime_ns)
         elif limits.brake_policy=='proportional_twist_v1':
-            self.reference=WheelTargetExecutor(state,limits,enforce_brake_envelope=enforce_brake_envelope)
+            self.reference=WheelTargetExecutor(state,limits,enforce_brake_envelope=enforce_brake_envelope,input_lifetime_ns=input_lifetime_ns)
         else:raise ValueError('explicit_wheel_reference_policy_required')
         self.epoch=uuid.uuid4().hex;self.revision=0;self.step=0;self._committed_brake=None
     @property

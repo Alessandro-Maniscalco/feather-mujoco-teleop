@@ -24,7 +24,9 @@ class EnableDisableRequest:
 
 
 class YGesture:
-    def __init__(self, *, release_policy=None):
+    def __init__(self, *, release_policy=None, input_lifetime_ns=INPUT_LIFETIME_NS):
+        if type(input_lifetime_ns)is not int or input_lifetime_ns not in (200_000_000,400_000_000,500_000_000):raise ValueError("explicit_y_input_lifetime_required")
+        self.input_lifetime_ns=input_lifetime_ns
         if release_policy not in (None, COMPLETED_RELEASE_POLICY):
             raise ValueError("explicit_completed_y_release_policy_required")
         self.release_policy = release_policy
@@ -48,11 +50,10 @@ class YGesture:
             self.last = None
             self.context = context
 
-    @staticmethod
-    def _fresh(source, now_ns):
+    def _fresh(self,source, now_ns):
         return (type(source) is SourceTime and
                 source.valid(now_ns, source.clock_epoch) and
-                source.upper_age(now_ns) < INPUT_LIFETIME_NS)
+                source.upper_age(now_ns) < self.input_lifetime_ns)
 
     def _time(self, now_ns):
         if type(now_ns) is not int or now_ns < self.last_now_ns:

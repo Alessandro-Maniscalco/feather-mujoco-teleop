@@ -15,7 +15,7 @@ def validate_setup(source,projected=False):
         raise ValueError('consume exact preinstalled course')
     if re.search(r'page\.evaluate\((?:async\s*)?course\s*=>',source) or re.search(r'},\s*course\);',source):
         raise ValueError('live bulk course argument')
-    expression='projectPageCourse(course)' if projected else 'course'
+    expression='{...projectPageCourse(course), periodic_source: course.periodic_source}' if projected else 'course'
     if "Object.defineProperty(globalThis,'qualificationCourse',{value:${JSON.stringify("+expression+")}})" not in source:
         raise ValueError('exact generated source required')
 
@@ -23,6 +23,10 @@ class BrowserCourseSetup(unittest.TestCase):
     def test_current_fixtures_preinstall_before_navigation(self):
         for name in ('qualification_browser.mjs','g4_browser.mjs'):
             with self.subTest(name=name):validate_setup((ROOT/name).read_text(),projected=name=='g4_browser.mjs')
+    def test_projected_course_requires_periodic_source(self):
+        source=(ROOT/'g4_browser.mjs').read_text()
+        with self.assertRaisesRegex(ValueError,'exact generated source'):
+            validate_setup(source.replace(', periodic_source: course.periodic_source',''),projected=True)
     def test_late_preload_is_rejected(self):
         source=(ROOT/'qualification_browser.mjs').read_text()
         start=source.index(' await page.addInitScript(');end=source.index('\n',start)

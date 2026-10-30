@@ -14,6 +14,15 @@
 
 ## Testing and evidence
 
+- Exercise the actual callback, client and display contract with both controllers visible during collision Hold. An unrecognized hint aborted XR acquisition/rendering and hid short Stop presses; UI status errors must remain isolated from input, frame drawing and robot authority. Offline callback proof is distinct from optical wearer confirmation.
+- Join each transport boundary separately: owner acceptance, native ACK receive, gateway queue/write and browser raw ACK. A successful socket write does not prove browser receipt. Event-loop timers are nominal budgets; late receipts never renew original input. Preserve unknown delivery instead of weakening the reader.
+- Preflight the exact sealed reader/source pairing and strict regular-file constraints before long actuals. Hashes through a symlink and successful imports did not exercise the launcher guard. Test command-line restoration as well as its function: the actual restore exposed a journal argument collision after correct byte restoration.
+
+- Separate a usability revision from a repair. A16.4% slowdown result against15% can justify a prospective20% experimental WAN allowance under delegated authority, but never improved-motion claims or rewriting the old failure. Retain dip, eligibility and all unrelated gates; reassess retained originals instead of repeating unchanged motion.
+- Validate rejected attempts as carefully as delivered actions: original source≤local refusal≤containing observation, exact source clock/authority, a shared grip/release edge stream and matching original request/ACK. A future-source mutation exposed a reader gap that passing real runs did not reveal. Keep byte accounting independent of an unrelated motion verdict.
+
+- A test's readiness witness must fence observed loss even if transport refuses that sample. Pin the decoder actually imported by a helper, including when the selected candidate is in another directory. Reproduce failures first, then replay retained originals before scheduling another expensive actual.
+
 - Reproduce and isolate a failure before changing limits or rerunning a long campaign. V24 lost journal observations because the observer queue filled; this did not prove transport loss. Preserve the failed evidence and distinguish observer failures from robot behavior.
 - V25 missed the resource-count gate: sleeping one second *after* a roughly 40 ms collection drifted to 7,064 samples rather than 7,200. A zero-cost mock missed this. Test timing code with realistic nonzero collection cost before an endurance run; use absolute schedules without inventing missed observations.
 - V26 passed the declared MuJoCo G4, not the entire product. Its maximum resource-sample gap was 1.9842 s against a 2 s gate; that 15.8 ms margin is a measured result, not a scheduling guarantee. Thirty cold starts were historical with reviewed deltas, not thirty fresh starts. Older rolling raw was evicted after online validation and cannot be re-read under new rules. See [G4 result](DECISIONS_INDEX.md#decision-f737f3c16475).
@@ -25,6 +34,12 @@
 - Resolve prerequisites through the exact owned-service environment. Hashing an existing LiveKit binary did not catch its missing service `PATH`; preserve that disabled startup failure and verify lookup before retrying.
 - Run supported checks from a clean source checkout. A private fixture present on the developer machine can mask a broken export. Missing historical originals must skip explicitly; malformed supplied originals must still fail.
 - Retain bounded failure context and concise durable summaries; avoid recording every successful test indefinitely. Preserve unique failures, provenance, current evidence and restore indexes. Only remove local originals after a verified private archive and dependency review.
+
+- Check owner health for the current session and grab generations after release, before starting the park gesture. Browser Ready and empty grants alone did not establish post-release health; the first park request was correctly refused.
+- When relocating a browser script, bind and test its full import chain. Copying the readiness helper alone left its relative control-wire decoder unresolved. Recheck both source and generated helper bytes before and after a run.
+- Preserve 64-bit wire times as integers. JavaScript Number parsing can lose original timestamp precision; test boundaries beyond 2^53 using the shared typed decoder.
+- Separate refused pre-transport attempts from accepted actions and ACKs. Account the exact original sequence, identity and disposition; do not infer receipt, rebase time or grant authority. A retry of the same B action is not a new action.
+- After a broad external review, send only exact changed code and the enclosing guards needed for the next question. Include the actual call/branch: saying a loop “skips intervening_edge” was misread as omitting a guard, while the code rejects a candidate when that guard is true. Repeated full-context maximum-effort requests consumed time and quota without a verdict. A silent or interrupted review is not approval. Distinguish historical source pins from later qualification-only files before comparing hashes.
 
 ## SO101 and physical readiness
 
@@ -39,3 +54,10 @@
 - Persist the statistics needed by an acceptance gate. Evicted per-cycle work values made the combined p99 unrecoverable; local percentiles cannot be averaged. A future recorder can retain bounded mergeable timing evidence, but this release makes no combined percentile claim.
 - Preflight the actual private snapshot’s complete owner manifest, including transitive documents. Preparation and an owner-start receipt did not establish readiness; the omitted requirements file caused a zero-motion setup failure.
 - Use the pinned interpreter and fail-fast orchestration. Distinguish local pending retirement from original ACK delivery, setup errors from plant faults, and microbenchmark savings from whole-cycle improvements. Preserve failures instead of rerunning until green.
+
+## Collision-Hold follow-up
+
+- Exercise the actual producer, display and XR callback together. A valid recovery hint missing from a display allowlist could abort both input and drawing before a unit-isolated display test noticed it. Presentation failures must not block original Stop acquisition; failed presentation evidence must remain invalid.
+- Separate native acceptance, operator receipt and raw browser ACK proof. Socket-write success does not establish delivery; a later receipt never renews original motion input. Size qualification collection separately from transport patience, and preserve unknown delivery.
+- Validate the full manifest builder and relative imports in the actual isolated layout. A sealed canonical candidate did not supply the overlay-relative camera path; preserve that zero-motion setup failure and test the exact reference before retrying. Compare relocation-sensitive identities from their original fields rather than ignoring changed hashes.
+- Give maximum-effort external review enough bounded time to finish, and resume useful context instead of repeatedly creating hash-only sessions. Record tool access, findings and terminal results separately. A timeout or written interim finding is not completed approval.

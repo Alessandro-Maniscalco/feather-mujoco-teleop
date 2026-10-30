@@ -46,7 +46,7 @@ set +e
 "$python" -B -m pytest -v -ra -p no:cacheprovider "${tests[@]}" 2>&1 | tee "$run_dir/python.log"
 python_status=${PIPESTATUS[0]}
 export TELEOP_RESET_PACKET="$TELEOP_RESET_PACKET_OUTPUT"
-"$node" --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,control-wire,compact-intent-wire,control-http,control-http-capacity,cloud-transport,cloud-pending-body-budget,reset-report,reset-producer-roundtrip,display-buffer,gravity-view-placement}.test.mjs minimal/test_qualification_terminal_drain.mjs minimal/test_capture_course_grants.mjs minimal/test_terminal_receipt_closure.mjs 2>&1 | tee "$run_dir/node.log"
+"$node" --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,latency-profile,control-client,control-wire,compact-intent-wire,control-http,control-http-capacity,stream-ack-return,cloud-transport,cloud-pending-body-budget,reset-report,reset-producer-roundtrip,display-buffer,gravity-view-placement,hold-hint-regression}.test.mjs minimal/park_readiness.test.mjs minimal/park_admission_fixture.test.mjs minimal/park_operation_guard.test.mjs minimal/course_authority_guard.test.mjs minimal/test_qualification_terminal_drain.mjs minimal/test_g4_terminal_drain.mjs minimal/test_capture_course_grants.mjs minimal/test_terminal_receipt_closure.mjs 2>&1 | tee "$run_dir/node.log"
 node_status=${PIPESTATUS[0]}
 set -e
 if ((python_status || node_status)); then echo "Checks failed: Python=$python_status Node=$node_status" >&2; exit 1; fi

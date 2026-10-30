@@ -88,7 +88,7 @@ def test_actual_node_compact_stream_reaches_real_handler_and_strict_native_sende
  rows=originals();c=setup_control();c['bootstrap'].update(intent_wire_policy=COMPACT,intent_window_policy=POLICY,frame_transport_policy='latest-packet-push-v1');left,right=Queue(),Queue()
  c['endpoint']=replace(c['endpoint'],intent_sender=IntentSender(left,right,threading.Event(),None,True))
  with endpoint(monkeypatch,control=c)as state:
-  for name in ('control-http.mjs','control-wire.mjs'):(tmp_path/name).write_bytes((ROOT/'operator/camera'/name).read_bytes())
+  for name in ('control-http.mjs','control-wire.mjs','latency-profile.mjs'):(tmp_path/name).write_bytes((ROOT/'operator/camera'/name).read_bytes())
   (tmp_path/'client-build.mjs').write_text('export const CLIENT_BUNDLE='+json.dumps(state['headers']['X-Teleop-Client-Bundle'])+';export const CLIENT_PROTOCOL='+json.dumps(state['headers']['X-Teleop-Client-Protocol'])+';')
   script=tmp_path/'actual.mjs';script.write_text("""import fs from 'node:fs';import{ControlHttp}from './control-http.mjs';
 const v=JSON.parse(fs.readFileSync(0,'utf8'));globalThis.location={href:v.base};const errors=[];

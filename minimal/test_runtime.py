@@ -140,7 +140,7 @@ def test_late_ik_result_never_replaces_executing_state(rig):
     rt,f=rig;f.acquire();intent=target(rt,f,"left")
     before=rt.body.state
     now=time.monotonic_ns();deadline=now-1;identity="late-fixture"
-    result=Result(identity,deadline,now-4,now-2,dict(accepted=True,target=[0.]*7,
+    result=Result(identity,deadline,now-4,deadline,dict(accepted=True,target=[0.]*7,
         configuration=rt.configuration.identity,model=rt.model.identity),None)
     fake=SimpleNamespace(poll=lambda:result,submit=lambda job:False)
     rt.workers={"left":fake};rt.pending["left"]=(identity,intent,now-40_000_001,deadline)

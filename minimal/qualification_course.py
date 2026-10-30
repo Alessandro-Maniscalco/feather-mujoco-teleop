@@ -34,12 +34,12 @@ def controls(t):
                 head_pitch_rad=.15 * math.sin(.7 * t) if moving else .15 * math.sin(.7 * HELD_BEGIN_S))
 
 
-def build(candidate):
+def build(candidate,*,latency_profile_name="local-v1"):
     candidate = Path(candidate).resolve()
     sys.path[:0] = [str(Path(__file__).parent), str(candidate / 'src')]
     from runtime import configuration
     from teleop_v2.mapping import matrix_quaternion
-    cfg = configuration(candidate)
+    cfg = configuration(candidate,latency_profile_name=latency_profile_name)
     plant = cfg.plant()  # Disabled initialization only; no owner/workers/physics.
     initial = plant.data.qpos.copy()
     q0 = initial[plant.body_qids].copy()
@@ -87,8 +87,8 @@ def validate(course):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-    course=build(a.candidate);validate(course)
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--candidate',type=Path,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--latency-profile',choices=('local-v1','wan-mujoco-v1','wan-mujoco-v2'),default='local-v1');a=p.parse_args()
+    course=build(a.candidate,latency_profile_name=a.latency_profile);validate(course)
     with a.output.open('x') as f:json.dump(course,f,separators=(',',':'));f.write('\n')
     print(json.dumps({k:v for k,v in course.items() if k!='samples'}))
 

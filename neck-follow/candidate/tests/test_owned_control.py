@@ -194,12 +194,12 @@ def test_priority_removal_keeps_legacy_old_model_config_and_scene_stamp_semantic
     event=c['received_stop'].get_nowait();ack=r.dispatcher.dispatch_parsed(event['parsed_action'],r.now,authenticated_participant='operator',proof=r.proof)
     assert ack.accepted and r.s.stop_latched
 
-@pytest.mark.parametrize('age,accepted',[(199_000_000,True),(200_000_000,False)])
-def test_local_delivery_does_not_renew_original_action_expiry(age,accepted):
+@pytest.mark.parametrize('age',[199_000_000,200_000_000])
+def test_local_delivery_current_stop_latches_across_original_expiry(age):
     r,i,c,n,e,t=setup();a=r.action('stop');r.refresh(r.now+age)
     assert i.local_operator(encode_action(a),'teleop.stop.v1')
     event=c['received_stop'].get_nowait();ack=r.dispatcher.dispatch_parsed(event['parsed_action'],r.now,authenticated_participant='operator',proof=r.proof)
-    assert ack.accepted is accepted and r.s.stop_latched is accepted
+    assert ack.accepted and r.s.stop_latched
 
 @pytest.mark.parametrize('field,value',[('robot_id','other'),('participant_id','other'),('session_epoch','old'),('config_hash','old'),('model_hash','old'),('scene_revision',99)])
 def test_exact_ack_binding_cannot_rebind_the_selected_endpoint(field,value):

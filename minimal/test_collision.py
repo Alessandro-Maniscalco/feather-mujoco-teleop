@@ -115,7 +115,7 @@ def test_invalid_checker_results_are_refused(geometry,monkeypatch):
 
 
 def test_collision_hold_brakes_revokes_targets_and_requires_fresh_enable(rig,monkeypatch,tmp_path):
-    """Preserve the historical test ID; selected recovery needs fresh Y plus grab."""
+    """Clear geometry needs fresh Enable; explicit held-Y grab remains available."""
     rt,f=rig;f.acquire();target(rt,f,"left");target(rt,f,"right")
     rt.step();before=rt.body.state
     assert np.max(abs(before.velocity))>0
@@ -140,13 +140,15 @@ def test_collision_hold_brakes_revokes_targets_and_requires_fresh_enable(rig,mon
     f.state("y",False);monkeypatch.setattr(rt.collision,"check",original)
     # Healthy geometry alone cannot restore Enable or the old targets.
     f.health();rt.step();assert rt.collision_hold is reason and not rt.supervisor.operator_enabled
-    f.health();ack=f.state("y",True);assert ack.accepted and ack.reason=="y_recovery_modifier",ack
-    # Y alone does not clear the latched hazard or restore any authority.
-    assert rt.collision_hold is reason and not rt.collision_recovery
-    assert not rt.supervisor.operator_enabled and not rt.supervisor.calibrated
+    f.health();ack=f.state("y",True);assert ack.accepted and ack.reason=="enable_acknowledged",ack
+    # Fresh Enable clears the hold but does not restore any previous targets,
+    # grabs or calibration. The same physical Y hold may then select recovery.
+    assert rt.collision_hold is None and not rt.collision_recovery
+    assert rt.supervisor.operator_enabled and not rt.supervisor.calibrated
     assert all(not c.grabbed and c.latest is None for c in rt.supervisor.channels.values())
     assert not rt.pending
     # Only a fresh direct measured-wrist grab under the held Y enters recovery.
+    f.health();assert f.state("y",True).accepted
     from teleop_v2.actions import DirectSelectionWitness
     assert f.state("grip",True,"left").accepted
     edge=f.states[("grip","left")];point=rt.last_observation.wrists["left"][0]

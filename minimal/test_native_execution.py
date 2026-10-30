@@ -84,7 +84,7 @@ def test_partial_fault_keeps_originals(rig):
  # original intervals; the selected plant/model and commands remain untouched.
  caps=d.caps.copy();jerk=rt.body._refs['left'].profile.reference_jerk[0];caps[0,2]=jerk*.006**2/2+1e-8
  ids=np.array([*p.body_qids,*p.wheel_qids,*p.body_dofs,*p.wheel_dofs,*p.body_actuators,*p.wheel_actuators],np.int32)
- d.lib.driver_destroy(d.ctx);d.ctx=d.lib.driver_create(p.model.mj._address,p.data._address,ids.ctypes.data,caps.ctypes.data);geometry=np.array([*(site for side,site in p.site_ids),p.base_body_id],np.int32);d.lib.driver_geometry(d.ctx,geometry.ctypes.data);d.lib.driver_sync(d.ctx,d.state.ctypes.data,p.revision)
+ d.lib.driver_destroy(d.ctx);d.ctx=None;d.ctx=d.lib.driver_create(p.model.mj._address,p.data._address,ids.ctypes.data,caps.ctypes.data,200_000_000);assert d.ctx;geometry=np.array([*(site for side,site in p.site_ids),p.base_body_id],np.int32);d.lib.driver_geometry(d.ctx,geometry.ctypes.data);d.lib.driver_sync(d.ctx,d.state.ctypes.data,p.revision)
  rows=[];metric=rt.step(sink=lambda *args:rows.append(args));assert 0<len(rows)<20,(len(rows),metric,rt.faults)
  assert metric['final_revision']-metric['first_revision']==len(rows)
  assert any(x['reason']=='native_reference_point_rejected'for x in rt.faults)

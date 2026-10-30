@@ -10,8 +10,9 @@ const THREE=await import(pathToFileURL(vendor));
 const rgb=await import(pathToFileURL(candidate+'/operator/camera/rgb-view.mjs'));
 const mapping=await import(pathToFileURL(candidate+'/operator/camera/controller-mapping.mjs'));
 const wire=await import(pathToFileURL(candidate+'/operator/camera/control-wire.mjs'));
+const latency=await import(pathToFileURL(candidate+'/operator/camera/latency-profile.mjs'));
 let source=await readFile(candidate+'/operator/camera/stereo-display.mjs','utf8');
-assert.equal((source.match(/^import /gm)||[]).length,4);
+assert.equal((source.match(/^import /gm)||[]).length,5);
 source=source.replace(/^import .*;\n/gm,'').replace('export class StereoDisplay','globalThis.StereoDisplay=class StereoDisplay');
 class NoGpuRenderer{
  constructor(){this.xr={enabled:false};this.domElement={width:0,height:0};this.sizes=[];this.renders=0;this.errors=0;this.lost=false;this.glError=0;}
@@ -25,7 +26,7 @@ class NoGpuRenderer{
 }
 const canvas=()=>({width:0,height:0,getContext:()=>({clearRect(){},fillRect(){},fillText(){}})});
 const context=vm.createContext({THREE:{...THREE,WebGLRenderer:NoGpuRenderer},
- ...rgb,...mapping,...wire,Uint8Array,Uint8ClampedArray,structuredClone,document:{createElement:canvas}});
+ ...rgb,...mapping,...wire,...latency,Uint8Array,Uint8ClampedArray,structuredClone,document:{createElement:canvas}});
 new vm.Script(source,{filename:'actual-stereo-display-no-gpu.mjs'}).runInContext(context);
 const Display=context.StereoDisplay;
 const rows=m=>Array.from(m.elements).map((_,i)=>m.elements[(i%4)*4+Math.floor(i/4)]);

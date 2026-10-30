@@ -149,7 +149,7 @@ def test_actual_node_client_receives_exact_owner_ack_through_real_server(monkeyp
  c=selected();made=capture(monkeypatch)
  with endpoint(monkeypatch,control=c)as state:
   c['endpoint'].ack_receiver.put(('simulator',RAW));wait_for(lambda:made[0].counts['acks']==1)
-  for name in ('control-http.mjs','control-wire.mjs'):(tmp_path/name).write_bytes((ROOT/'operator/camera'/name).read_bytes())
+  for name in ('control-http.mjs','control-wire.mjs','latency-profile.mjs'):(tmp_path/name).write_bytes((ROOT/'operator/camera'/name).read_bytes())
   (tmp_path/'client-build.mjs').write_text('export const CLIENT_BUNDLE='+json.dumps(state['headers']['X-Teleop-Client-Bundle'])+';export const CLIENT_PROTOCOL='+json.dumps(state['headers']['X-Teleop-Client-Protocol'])+';')
   (tmp_path/'real.mjs').write_text("""import fs from 'node:fs';import {ControlHttp}from './control-http.mjs';
 const v=JSON.parse(fs.readFileSync(0,'utf8'));globalThis.location={href:v.base};const acks=[],failures=[];

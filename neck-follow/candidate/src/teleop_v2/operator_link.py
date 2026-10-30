@@ -117,8 +117,10 @@ class ClockExchange:
             self.browser_sent_ns,self.robot_received_ns,lifetime_ns=1_000_000_000)
 
 class NativeOperatorLink:
-    def __init__(self, channels, browser_epoch):
+    def __init__(self, channels, browser_epoch, *, latency_profile_name="local-v1"):
         _identity(browser_epoch, 'browser_epoch')
+        from .latency_profile import latency_profile
+        self.latency_profile=latency_profile(latency_profile_name)
         self.channels, self.browser_epoch = channels, browser_epoch
         self.replies = Queue(maxsize=8)
         self.challenges = OrderedDict()
@@ -162,7 +164,7 @@ class NativeOperatorLink:
                 received = _integer(v['browser_received_ns'], 'browser_received')
                 sent = _integer(v['browser_sent_ns'], 'browser_sent')
                 prior = self.challenges.pop(v['nonce'], None)
-                if prior is None or not 0 <= now_ns-prior[2] < 500_000_000:
+                if prior is None or not 0 <= now_ns-prior[2] < (1_000_000_000 if self.latency_profile.name!='local-v1' else 500_000_000):
                     raise ValueError('clock_challenge_missing_or_expired')
                 exchange = ClockExchange(v['nonce'],self.browser_epoch,prior[2],received,sent,now_ns)
                 self.channels['clock_proofs'].put_nowait(exchange)

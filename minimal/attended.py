@@ -37,6 +37,7 @@ def attended_diagnostic_retention_identity(a,budget):
 
 def qualification_arguments(a):
     args=[]
+    if getattr(a,'latency_profile','local-v1')!='local-v1':args+=['--latency-profile',a.latency_profile]
     if getattr(a,'record_qualification',False):args+=['--record-qualification','--course',str(a.course.resolve())]
     if getattr(a,'owner_cpu',None)is not None:args+=['--owner-cpu',str(a.owner_cpu)]
     if getattr(a,'configuration',None)is not None:args+=['--configuration',str(a.configuration.resolve())]

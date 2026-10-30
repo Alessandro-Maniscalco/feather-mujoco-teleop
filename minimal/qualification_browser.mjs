@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import {createParkReadiness} from './park_readiness.mjs';
 const [out, coursePath, url='http://127.0.0.1:17890/'] = process.argv.slice(2);
 if(!out||!coursePath)throw Error('usage: qualification_browser.mjs NEW_OUTPUT COURSE [URL]');
 const course=JSON.parse(fs.readFileSync(coursePath,'utf8'));
@@ -10,8 +11,9 @@ if(!/^http:\/\/(127\.0\.0\.1|localhost):17890\/?$/.test(url))throw Error('declar
 const modulePath=process.env.TELEOP_PLAYWRIGHT_MODULE||'/home/alessandro/teleop-rebuild-2026-10-16/teleop-v2/operator/preview/node_modules/playwright/index.mjs';
 // Stop only the qualification input source, then collect existing receipts.
 // No new controller sample, input timestamp or motion authority is created.
-async function terminalDrain(page,observe,wait){
- let last=null,initialPending=null,attempts=0,error=null,confirmedReceiptRequest=false,settled=false,submitted=new Set(),completed=new Set(),baseline=-1;
+async function terminalDrain(page,observe,wait,{budgetMs=3000,now=()=>performance.now()}={}){
+ if(budgetMs!==3000)throw Error('exact bounded terminal receipt budget');
+ let last=null,initialPending=null,attempts=0,error=null,confirmedReceiptRequest=false,settled=false,submitted=new Set(),completed=new Set(),baseline=-1,deadline=null;
  const inspect=()=>{
   for(const row of last?.http?.rows??[]){
    if(row.kind==='stream-submission'&&row.packet_count===0&&Number.isSafeInteger(row.request_id)&&row.request_id>baseline)submitted.add(row.request_id);
@@ -25,18 +27,20 @@ async function terminalDrain(page,observe,wait){
  };
  try{
   await page.evaluate(()=>{qualification.stopped=true;clearTimeout(qualification.timer);});
-  last=await observe();initialPending=last.state.pending;baseline=last.http_transport?.requests;
+  deadline=now()+budgetMs;
+  last=await observe();if(now()>deadline)throw Error('terminal receipt deadline exceeded before initial observation');
+  initialPending=last.state.pending;baseline=last.http_transport?.requests;
   if(!Number.isSafeInteger(baseline)||baseline<0)throw Error('terminal receipt baseline unavailable');
   inspect();
-  while(attempts<5&&!(settled&&confirmedReceiptRequest)){
+  while(now()<deadline&&!(settled&&confirmedReceiptRequest)){
    try{await page.evaluate(()=>teleopCamera.http.requestReceipts());}
    catch(e){error=String(e);}
-   await wait(75);last=await observe();attempts++;inspect();
    if(error)break;
+   const remaining=deadline-now();if(remaining<=0)break;
+   await wait(Math.min(75,remaining));attempts++;
+   if(now()>deadline)break;
+   const observed=await observe();if(now()>deadline)break;last=observed;inspect();
   }
-  // A request returns at submission, not response. Bound one final readback
-  // of any outstanding ordinary-stream receipt without issuing more input.
-  if(!error&&last?.http_transport?.stream?.pendingOffers>0){await wait(250);last=await observe();inspect();}
  }catch(e){error=error?error+'; '+String(e):String(e);}
  return {last,initialPending,attempts,error,settled,confirmedReceiptRequest};
 }
@@ -63,6 +67,7 @@ const stream=fs.createWriteStream(path.join(out,'browser-originals.jsonl.gz'),{f
 let written=0;const write=row=>{const raw=JSON.stringify(row,(_,v)=>typeof v==='bigint'?String(v):v)+'\n';written+=Buffer.byteLength(raw);if(written>64*1024**2)throw Error('bounded_browser_originals_exceeded');zip.write(raw);};
 const browser=await chromium.launch({headless:true,executablePath:process.env.TELEOP_CHROMIUM||'/home/alessandro/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome',args:['--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan','--disable-vulkan-surface','--disable-gpu-compositing']});
 let courseAuthorityEstablished=false;
+let parkReadiness=null;
 const checkCourseAuthority=row=>{
  if(!courseAuthorityEstablished||row.phase!=='course')return;
  const missing=[];if(row.state.enabled!==true)missing.push('enabled');if(row.state.calibrated!==true)missing.push('calibrated');
@@ -135,7 +140,7 @@ try{
   };tick();
  });
  const observe=async()=>{const r=JSON.parse(await page.evaluate(()=>{const a=teleopCamera,p=qualification,cp=a.view.proof;return JSON.stringify({kind:'browser_snapshot',original_ns:a.nsNow(),phase:p.phase,state:a.control.snapshot(),frames:a.frames,shown:a.shown,capture:a.view.frame?.capture(),interaction:a.view.interactionReceipt,samples:p.samples.splice(0,512),markers:p.markers.splice(0,32),grant_bindings:p.bindings??[],attachment:a.session.bootstrap.attachment??[0,0,0],translation_gain:a.session.bootstrap.translation_gain??2,draws:p.draws.splice(0,512),captures:p.captures.splice(0,512),frameHistory:a.drainFrameHistory(512),frameRequests:a.drainFrameRequestHistory(512),http:a.http.drainHistory(2048),http_transport:a.http.snapshot(),clocks:a.clocks,sessions:a.sessions,errors:a.errors,probe_errors:p.errors,clock_proof:cp?{epoch:cp.epoch,lower:cp.lower,upper:cp.upper,established:cp.established,expires:cp.expires,drift:cp.drift}:null},(_,v)=>typeof v==='bigint'?String(v):v);}));const exchanges=r.clocks.exchanges;r.clocks={dropped:r.clocks.dropped,start:clocksDrained,exchanges:exchanges.slice(clocksDrained)};clocksDrained=exchanges.length;write(r);checkCourseAuthority(r);checkParkOperation(r);return r;};
- const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&await predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
+ const pump=async(ms,predicate=null)=>{const end=performance.now()+ms;do{await new Promise(r=>setTimeout(r,Math.min(100,Math.max(1,end-performance.now()))));const row=await observe();parkReadiness?.observe(row);if(row.errors.length||row.probe_errors.length)throw Error('browser errors: '+JSON.stringify([row.errors,row.probe_errors]));if(predicate&&await predicate(row))return row;}while(performance.now()<end);if(predicate)throw Error('completion not observed: '+ms+'ms');};
  const set=async fields=>page.evaluate(fields=>Object.assign(qualification,fields),fields);
  const mark=async name=>page.evaluate(name=>qualification.mark(name),name);
  const enable=async()=>{await set({y:false,enableRequested:false,grip:false,start:null,stopStart:null,anchors:{},grants:{},phase:'enable_released'});await pump(300);await set({enableRequested:true,phase:'enable_wait_ready'});await pump(3000,r=>r.state.enabled);await set({y:false,phase:'calibrating'});await pump(4000,r=>r.state.calibrated&&r.state.enabled);await pump(300);};
@@ -145,12 +150,13 @@ try{
  if(!courseAuthorityEstablished)throw Error('course_authority_baseline_required original_ns='+acquired.original_ns);
  await page.evaluate(()=>{qualification.phase='course';qualification.start=BigInt(teleopCamera.nsNow());qualification.mark('motion_start');});
  await pump(32000);await mark('motion_end');
- await set({start:null,grip:false,phase:'release'});await mark('release');await pump(2000,r=>r.state.granted.length===0&&r.state.feedback?.label==='Ready');
+ await set({start:null,grip:false,phase:'release'});const releaseInfo=await page.evaluate(()=>{qualification.mark('release');return {original_ns:qualification.markers.at(-1).original_ns.toString(),profile:teleopCamera.session.bootstrap.latency_profile??'local-v1'};});parkReadiness=createParkReadiness(releaseInfo.original_ns,acquired.state.stamp.session_epoch,releaseInfo.profile);await pump(2000,r=>parkReadiness.ready(r));await mark('park_health_ready');
  await set({y:true,phase:'park_gesture'});await pump(4000,parkAdmissionObserved);await mark('park_admission_observed');await set({y:false,phase:'parking'});await mark('park_y_released');await pump(20000,r=>r.state.feedback?.label==='Parked');await mark('parked');
  await enable();await acquire();await page.evaluate(()=>{qualification.phase='moving_stop';qualification.stopStart=BigInt(teleopCamera.nsNow());qualification.mark('stop_motion_start');});await pump(5500);
  await set({b:true,phase:'stop'});await mark('b_pressed');await pump(2000,r=>r.state.stopped);await set({b:false,stopStart:null,phase:'stopped'});await pump(1000);await mark('end');
  const last=await observe();result={verdict:errors.length===0&&last.state.stopped?'Pass browser stimulus':'Fail',g1_admission:false,errors,course_sha256:(await import('node:crypto')).createHash('sha256').update(fs.readFileSync(coursePath)).digest('hex'),scope:'Original synthetic controller input over real local RGB/native/browser decode and software submissions. Independent readers required; no Quest/optical/cloud/hardware claim.'};
- const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)));result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error,settled:drain.settled,confirmed_receipt_request:drain.confirmedReceiptRequest};
+ const terminalOptions={};
+ const drain=await terminalDrain(page,observe,ms=>new Promise(r=>setTimeout(r,ms)),terminalOptions);result.terminal_drain={initial_pending:drain.initialPending,final_pending:drain.last?.state.pending??null,attempts:drain.attempts,error:drain.error,settled:drain.settled,confirmed_receipt_request:drain.confirmedReceiptRequest};
 }catch(e){result={...result,verdict:'Fail',error:String(e),stack:e.stack,errors,...(e.course_failure?{course_failure:e.course_failure}:{}),...(e.park_failure?{park_failure:e.park_failure}:{})};}
 finally{if(page)await page.evaluate(()=>{qualification.stopped=true;clearTimeout(qualification.timer);}).catch(()=>{});await browser.close();zip.end();await new Promise((resolve,reject)=>{stream.on('finish',resolve);stream.on('error',reject);zip.on('error',reject);});fs.writeFileSync(path.join(out,'browser-result.json'),JSON.stringify({...result,uncompressed_original_bytes:written},null,2)+'\n',{flag:'wx'});}
 console.log(JSON.stringify(result));if(result.verdict!=='Pass browser stimulus')process.exitCode=1;
