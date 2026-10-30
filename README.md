@@ -8,6 +8,8 @@ This export is prepared for a **private GitHub source-only handoff**. It contain
 
 [Release verification](RELEASE.md) records the tested implementation, measured local course and remaining operational scope.
 
+[Context](CONTEXT.md), [status](STATUS.md), the [orchestrator prompt](orchestrator-prompt.md), [worker prompt](sub-agent-prompt.md) and [assignment log](sub-agents.md) provide a portable starting point for coordinating further work. The original private orchestration history is not included.
+
 ## Start without robot assets
 
 From the repository root, the receipt-collection tests need Node.js and no installed project dependencies or assets:
