@@ -33,6 +33,8 @@ minimal/test_qualification.py
 minimal/test_route_cleanup_independence.py
 minimal/test_route_retention.py
 minimal/test_g4_cleanup_readback.py
+minimal/test_g4_interpreter_portability.py
+minimal/test_g4_timing_scope.py
 minimal/test_g4_storage_report.py
 minimal/test_startup_pose.py
 minimal/test_startup_identity.py

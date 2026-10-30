@@ -111,6 +111,7 @@ class CliFailClosedTests(unittest.TestCase):
 def motion_reader():
     r = object.__new__(reader.CampaignReader)
     r.timing_limits = dict(work_ns=65_000_000, p99_ns=50_000_000, start_gap_ns=65_000_000)
+    r.timing_scope = reader.LEGACY_WINDOW_P99
     r.origin_ns = 1_000_000_000_000
     r.demand_spans = [{s: 1.0 for s in ("left", "right")}] * 240
     r.windows = {}
@@ -561,7 +562,18 @@ class RealWireJoinTests(unittest.TestCase):
         b.input_ring[source]["arm_goals"]={"left":copy.deepcopy(pose)}
         basis=dict(source_ns=source,controller_anchor=copy.deepcopy(pose),source_goal=copy.deepcopy(pose),rotation_bx=np.eye(3).tolist())
         b.grant_bindings["left"][0]["stimulus_basis"]=basis
+        request=dict(action_id="grab",source_ns=source - 1,rotation_bx=np.eye(3).tolist())
+        b.grant_bindings["left"][0]["request_basis"]=request
         self.assertEqual(b.match_intent(row,wire,proof)["source_ns"],source)
+        for corrupt in ("action_id", "source_ns", "rotation_bx"):
+            bad=copy.deepcopy(request)
+            if corrupt=="action_id":bad[corrupt]="other"
+            elif corrupt=="source_ns":bad[corrupt]+=1
+            else:bad[corrupt][0][0]=0.
+            b.grant_bindings["left"][0]["request_basis"]=bad
+            with self.assertRaisesRegex(ValueError,"original_grab_request_basis_binding"):
+                b.match_intent(row,wire,proof)
+        b.grant_bindings["left"][0]["request_basis"]=request
         for damage in ("source", "goal", "missing"):
             with self.subTest(stimulus_damage=damage):
                 b.stimulus_bases_checked.clear(); bad=copy.deepcopy(basis)

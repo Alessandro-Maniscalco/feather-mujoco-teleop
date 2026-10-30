@@ -89,7 +89,7 @@ class MinimalRuntime:
         self.period_ns=round(self.body_profile.executor_period_s*1e9)
         prepare_native_execution()
         self.native=None
-        self._transaction_uncertain=[];self._pending_transaction=None
+        self._pending_transaction=None
         self.plant=cfg.plant(); self.model=self.plant.model
         self._enable_saved_ctrl=np.empty_like(self.plant.data.ctrl)
         self.registry=CaptureRegistry(); self.events=deque(maxlen=256)
@@ -488,18 +488,6 @@ class MinimalRuntime:
             return
         self.collision_hold=None
         self._collision_hold(CollisionResult(False,'collision_recovery_ended','measured'),now_ns)
-
-    def _uncertain_retirement(self,old,error,where):
-        """Retain an uncertain owner once, then preserve every handling error."""
-        failures=[]
-        for action in (lambda:self._transaction_uncertain.append((old,error)),
-                lambda:self.faults.append(dict(reason='retired_native_cleanup_uncertain',error=repr(error))),
-                lambda:self._record_prepare_failure(error,where),self.body.brake,self.wheels.brake):
-            try:action()
-            except BaseException as failure:failures.append(failure)
-        if failures:
-            raise BaseExceptionGroup('retirement_and_failure_handling_failed',[error,*failures]) from error
-        if not isinstance(error,Exception):raise error
 
     def _final_transaction(self,kind,source,frame,commit=True):
         pending=self._pending_transaction;self._pending_transaction=None
@@ -1181,8 +1169,6 @@ class MinimalRuntime:
             starting('collision')
             try:self.cleanup['collision']=self.collision_monitor.close()
             except BaseException as error:failed('collision',error)
-        for i,(_,error) in enumerate(self._transaction_uncertain):
-            failed('retired_native_'+str(i),error)
         if failures:
             self.cleanup['cleanup_status']='incomplete'
             self.cleanup['cleanup_failures']=[dict(component=name,error=repr(error)) for name,error in failures]

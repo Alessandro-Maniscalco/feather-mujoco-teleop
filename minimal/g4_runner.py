@@ -205,6 +205,12 @@ def validate_resource_sample(row,limits):
         'declared_g4_resource_limit_exceeded')
     return True
 
+def runner_python():
+    path=Path(sys.executable)
+    pins.need(bool(sys.executable) and path.is_absolute() and path.is_file() and os.access(path,os.X_OK),
+        'runner_python_executable_required')
+    return str(path)
+
 def prepare(*,candidate,minimal,cold_audit,output,owner_cpu,rolling=False,diagnostic=False):
     candidate=Path(candidate).resolve();minimal=Path(minimal).resolve();output=Path(output).resolve()
     pins.need(type(owner_cpu) is int and owner_cpu>=0,'explicit_g4_owner_cpu_required')
@@ -213,7 +219,7 @@ def prepare(*,candidate,minimal,cold_audit,output,owner_cpu,rolling=False,diagno
     cold=json.loads(Path(cold_audit).read_text()) if not diagnostic else None
     retention_path=minimal/('g4_rolling_retention.json' if rolling else 'g4_diagnostic_retention.json' if diagnostic else 'g4_retention.json');retention_sha=pins.digest(retention_path)
     preflight=(g4.storage_preflight(output.parent,g4.load_retention(retention_path,retention_sha)) if diagnostic else g4.verify_campaign_retention(retention_path,retention_sha,cold,storage_path=output.parent))
-    pins.need(candidate.is_dir() and (candidate/'.venv/bin/python').is_file(),'exact_current_candidate_required')
+    pins.need(candidate.is_dir(),'exact_current_candidate_required')
     pins.need((candidate/'operator/camera/control-wire.mjs').is_file(),'current_control_wire_reader_required')
     environment=route.environment();node=node_binding(environment)
     browser_dependencies=complete_browser_dependency_binding(environment,minimal)
@@ -224,11 +230,11 @@ def prepare(*,candidate,minimal,cold_audit,output,owner_cpu,rolling=False,diagno
     vendor_files=[dict(path=str((vendor_root/name).resolve(strict=True)),
         sha256=pins.digest((vendor_root/name).resolve(strict=True)))
         for name in ('three.module.js','three.core.js')]
-    python=str(candidate/'.venv/bin/python')
+    python=runner_python()
     output.mkdir(parents=True,exist_ok=False)
     camera_sources=[candidate/'operator/camera'/name.lstrip('/') for name in assets
         if name not in ('/','/client-build.mjs') and not name.startswith('/vendor/')]
-    extra_paths=(*camera_sources,Path(__file__),minimal/'g4_browser.mjs',
+    extra_paths=(*camera_sources,Path(__file__),Path(python),minimal/'g4_browser.mjs',
         minimal/'native_driver/sdk.py',minimal/'native_driver/driver.c',
         minimal/'build/native-driver/BUILD_V1.json',minimal/'build/native-driver/driver.so',
         candidate/'pyproject.toml',candidate/'uv.lock',
@@ -239,6 +245,7 @@ def prepare(*,candidate,minimal,cold_audit,output,owner_cpu,rolling=False,diagno
         *(Path(row['path']) for row in vendor_files))
     before=route.source_binding(minimal,candidate,extra_paths)
     before[node['invoked_path']]=node['resolved_file']['sha256']
+    before[python]=pins.digest(python)
     identity=route.runtime_identity()
     write_new(output/'source-before.json',before);write_new(output/'runtime-identity-before.json',identity)
     course32=output/'qualification-course-32.json'
@@ -312,7 +319,7 @@ def run(*,candidate,minimal,output,owner_cpu):
     retention_path=Path(preparation['retention']['path']);retention_sha=preparation['retention']['sha256']
     course_path=Path(preparation['course']['path'])
     diagnostic=preparation.get('diagnostic_seconds')==90
-    python=str(candidate/'.venv/bin/python')
+    python=runner_python()
     env=route.environment()
     browser_dependencies=complete_browser_dependency_binding(env,minimal)
     pins.need(browser_dependencies==preparation.get('browser_dependencies'),
@@ -335,7 +342,6 @@ def run(*,candidate,minimal,output,owner_cpu):
     cold=json.loads(Path(preparation['cold_audit']['path']).read_text()) if not diagnostic else None
     storage=(g4.storage_preflight(output.parent,g4.load_retention(retention_path,retention_sha)) if diagnostic else g4.verify_campaign_retention(retention_path,retention_sha,cold,storage_path=output.parent))
     write_new(output/'storage-preflight-before-run.json',storage)
-    python=str(candidate/'.venv/bin/python')
     browser_env=browser_child_environment(env,browser_dependencies)
     online=g4.load_retention(retention_path,retention_sha).get('retention_mode')=='rolling60'
     validator=None

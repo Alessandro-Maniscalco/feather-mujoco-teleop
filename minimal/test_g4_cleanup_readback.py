@@ -80,6 +80,8 @@ def test_g4_independent_cleanup(tmp_path, monkeypatch, online, source_drift, cle
     children = []
     def popen(argv, **kwargs):
         role = 'owner' if argv == ['owner'] else 'browser' if argv == ['browser'] else 'validator'
+        if role=='validator':
+            assert argv[:3]==[sys.executable, '-B', str(HERE/'read_g4_campaign.py')]
         child=Child(role);children.append(child);return child
     monkeypatch.setattr(runner.subprocess, 'Popen', popen)
     def wait_file(path, owner, seconds):
@@ -112,6 +114,7 @@ def test_g4_independent_cleanup(tmp_path, monkeypatch, online, source_drift, cle
     monkeypatch.setattr(runner, 'publish_closed_inputs', lambda *args, **kwargs: {'closed': True})
     reader_calls=[]
     def read_originals(argv, **kwargs):
+        assert argv[:3]==[sys.executable, '-B', str(HERE/'read_g4_campaign.py')]
         reader_calls.append(argv)
         (out/'g4-readback.json').write_text('{}')
         return SimpleNamespace(returncode=1 if reader_failure else 0)

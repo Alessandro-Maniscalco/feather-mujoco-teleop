@@ -10,6 +10,10 @@ OWNER_WAIT_GRACE_S = 30
 RESOURCE_ROW_MAX = OWNER_SESSION_S + OWNER_WAIT_GRACE_S + 2
 SOURCE_HZ = 60
 WINDOW_S = 30
+# Only this explicit marker selects complete-campaign supported p99.
+FULL_SUPPORTED_P99 = 'full_supported_campaign_p99_v1'
+LEGACY_WINDOW_P99 = 'legacy_window_p99_v1'
+
 COLD_STARTS = 30
 GRABS_PER_ARM = 100
 RECOVERIES = 50
@@ -23,6 +27,13 @@ RESOURCE_BOUNDS = dict(max_processes=64, max_threads=512,
 def need(condition, reason):
     if not condition:
         raise ValueError(reason)
+
+
+def timing_scope(course):
+    if 'timing_scope' not in course:
+        return LEGACY_WINDOW_P99
+    need(course['timing_scope'] == FULL_SUPPORTED_P99, 'unknown_g4_timing_scope')
+    return FULL_SUPPORTED_P99
 
 
 def digest(path):
@@ -129,7 +140,7 @@ def build_course(motif, *, motif_ref, retention_ref=None):
          'exactly_50_paired_tracking_recoveries_required')
     need(sum(row['counts_as_recovery'] is False for row in events) == 49,
          'exactly_49_routine_regrabs_required')
-    return dict(schema='minimal-g4-endurance-course-v1', duration_s=DURATION_S,
+    return dict(schema='minimal-g4-endurance-course-v1', timing_scope=FULL_SUPPORTED_P99, duration_s=DURATION_S,
         owner_session_seconds=OWNER_SESSION_S,
         driver_motion_seconds=DRIVER_MOTION_S,
         source_hz=SOURCE_HZ, motif_duration_s=MOTIF_S,
@@ -152,6 +163,7 @@ def build_course(motif, *, motif_ref, retention_ref=None):
 
 
 def validate_course(course):
+    timing_scope(course)
     need(course.get('schema') == 'minimal-g4-endurance-course-v1', 'exact_g4_course_schema_required')
     need(course.get('duration_s') == DURATION_S and course.get('source_hz') == SOURCE_HZ,
          'exact_7200s_60hz_g4_course_required')

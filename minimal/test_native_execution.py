@@ -152,3 +152,37 @@ def test_native_sync_uses_the_actual_python_transition_simulation_time(rig):
  assert len(rows)==20 and all(v.accepted for _,v in rows),rt.faults
  assert all(abs(rows[i][0].original.simulation_time_s-rows[i-1][0].original.simulation_time_s-.002)<1e-10 for i in range(1,len(rows)))
  assert not rt.faults
+
+
+def test_native_substep_originals_remain_readonly_after_buffer_reuse(rig,monkeypatch):
+ """All 20 original rows survive output-buffer reuse and match stored records."""
+ rt,f=rig;f.acquire();target(rt,f,'left');target(rt,f,'right');f.health()
+ class Recorder:
+  def __init__(self):self.rows=[]
+  def stream(self,name,metadata):return name
+  def offer(self,name,data):self.rows.append((name,data));return True
+ rec=Recorder();sink=StreamMinimalPhysics(rt,rec);seen=[];captured=[];run=rt.native.driver.run
+ def recording_run(*args,**kwargs):
+  row=run(*args,**kwargs);captured.append(row);return row
+ def recording_sink(measured,verdict,body,wheels):
+  seen.append((measured,body,wheels));return sink.record(measured,verdict,body,wheels)
+ monkeypatch.setattr(rt.native.driver,'run',recording_run)
+ metrics=rt.step(sink=recording_sink,health_ingress=lambda n:None)
+ assert metrics['native_rows']==len(seen)==20 and sink.receipt()['complete']
+ original=captured[0]['raw'].copy();stamps=captured[0]['stamps'].copy();model=rt.plant.model.mj
+ frames=np.frombuffer(b''.join(data for name,data in rec.rows if name=='complete-body-physics-substeps'),dtype=dtype_for(model.nq,model.nv,model.nu))
+ boundaries=np.array([np.frombuffer(data,dtype='<i8')for name,data in rec.rows if name=='minimal-interval-boundaries'])
+ assert len(frames)==len(boundaries)==20
+ assert np.array_equal(frames['qpos'],original[:,73:73+model.nq])
+ assert np.array_equal(frames['qvel'],original[:,73+model.nq:73+model.nq+model.nv])
+ assert np.array_equal(frames['qacc'],original[:,73+model.nq+model.nv:73+model.nq+2*model.nv])
+ assert np.array_equal(frames['body_reference'],original[:,4:73].reshape(20,3,23)[:,:,:20])
+ assert np.array_equal(frames['wheel_reference'],original[:,4:73].reshape(20,3,23)[:,:,20:])
+ assert np.array_equal(boundaries[:,2],stamps[:,0]) and np.array_equal(boundaries[:,4],stamps[:,1])
+ snapshots=[(m.original.qpos.copy(),m.original.qvel.copy(),b.position.copy(),w.position.copy())for m,b,w in seen]
+ for m,b,w in seen:
+  for arr in (m.original.qpos,m.original.qvel,b.position,w.position):assert not arr.flags.writeable
+ with pytest.raises(ValueError):seen[0][0].original.qpos[0]=123.
+ captured[0]['raw'][:]=float('nan')
+ for (m,b,w),saved in zip(seen,snapshots):
+  assert all(np.array_equal(actual,expected) for actual,expected in zip((m.original.qpos,m.original.qvel,b.position,w.position),saved))
