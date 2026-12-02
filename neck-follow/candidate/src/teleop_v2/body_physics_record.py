@@ -3,6 +3,10 @@ import numpy as np
 
 SCHEMA='complete-body-physics-fixed-layout-v1'
 WAN_SCHEMA='complete-body-physics-fixed-layout-wan-v1'
+GRIPPER_SCHEMA='complete-body-and-4310-physics-fixed-layout-v1'
+GRIPPER_WAN_SCHEMA='complete-body-and-4310-physics-fixed-layout-wan-v1'
+BODY_DIMENSIONS=(30,29,23)
+GRIPPER_DIMENSIONS=(34,33,27)
 GROUPS=('left','right','head','torso','steering','wheels')
 MODES=('hold','pursuit','braking')
 PHASES=('disabled','enabled','parking','parked_disabled','supported_hold')
@@ -13,27 +17,30 @@ OPERATION=('generation','phase','admitted_ns','deadline_ns','recognized_ns','edg
 
 
 def dtype_for(nq,nv,nu):
-    if (type(nq),type(nv),type(nu))!=(int,int,int)or(nq,nv,nu)!=(30,29,23):
+    if (type(nq),type(nv),type(nu))!=(int,int,int)or(nq,nv,nu) not in (BODY_DIMENSIONS,GRIPPER_DIMENSIONS):
         raise ValueError('exact_complete_body_record_model_dimensions_required')
     return np.dtype([('times','<i8',(4,)),('simulation_time_s','<f8'),('flags','<i8',(8,)),('authority','<i8',(6,9)),
         ('clock','S256',(6,)),('operation','<i8',(8,)),('operation_hash','S64'),('last_commit','S64'),
         ('session','S256'),('context','<i8',(5,)),('body_measured','<f8',(4,20)),('wheel_measured','<f8',(4,3)),
-        ('body_reference','<f8',(3,20)),('wheel_reference','<f8',(3,3)),('actuator_force','<f8',(23,)),
-        ('qpos','<f8',(30,)),('qvel','<f8',(29,)),('qacc','<f8',(29,)),
+        ('body_reference','<f8',(3,20)),('wheel_reference','<f8',(3,3)),('actuator_force','<f8',(nu,)),
+        ('qpos','<f8',(nq,)),('qvel','<f8',(nv,)),('qacc','<f8',(nv,)),
         ('wrists_world','<f8',(2,12)),('base_world','<f8',(12,))],align=False)
 
 
 def decode(raw,*,schema=SCHEMA,latency_profile_name=None):
-    if schema not in (SCHEMA,WAN_SCHEMA):raise ValueError('explicit_known_body_record_schema_required')
+    local=schema in (SCHEMA,GRIPPER_SCHEMA)
+    grippers=schema in (GRIPPER_SCHEMA,GRIPPER_WAN_SCHEMA)
+    if not local and schema not in (WAN_SCHEMA,GRIPPER_WAN_SCHEMA):
+        raise ValueError('explicit_known_body_record_schema_required')
     # Old callers retain local and WAN-v1 interpretation. WAN-v2 must be
     # explicitly selected after its original metadata has been verified.
-    name=('local-v1' if schema==SCHEMA else 'wan-mujoco-v1') if latency_profile_name is None else latency_profile_name
+    name=('local-v1' if local else 'wan-mujoco-v1') if latency_profile_name is None else latency_profile_name
     from .latency_profile import latency_profile
     profile=latency_profile(name)
-    if (schema==SCHEMA)!=(profile.name=='local-v1'):raise ValueError('body_record_profile_schema_mismatch')
+    if local!=(profile.name=='local-v1'):raise ValueError('body_record_profile_schema_mismatch')
     limit=profile.input_ns
     if type(raw)is not bytes:raise ValueError('immutable_body_record_bytes_required')
-    dtype=dtype_for(30,29,23)
+    dtype=dtype_for(*(GRIPPER_DIMENSIONS if grippers else BODY_DIMENSIONS))
     if len(raw)!=dtype.itemsize:raise ValueError('exact_complete_body_record_size_required')
     row=np.frombuffer(raw,dtype=dtype,count=1)[0];authority=[]
     if (np.any(row['times']<0)or np.any((row['flags']!=0)&(row['flags']!=1))or

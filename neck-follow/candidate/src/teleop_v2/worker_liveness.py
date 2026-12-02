@@ -12,9 +12,9 @@ import re
 
 PF_EXITING = 0x4
 MAX_STAT_BYTES = 4096
-_KERNEL_RELEASE = '6.8.0-142-generic'
-_KERNEL_SIGNATURE = b'Ubuntu 6.8.0-142.142-generic 6.8.12\n'
-_KERNEL_HEADER = Path('/usr/src/linux-headers-6.8.0-142-generic/include/linux/sched.h')
+_KERNEL_RELEASE = '6.8.0-147-generic'
+_KERNEL_SIGNATURE = b'Ubuntu 6.8.0-147.147-generic 6.8.12\n'
+_KERNEL_HEADER = Path('/usr/src/linux-headers-6.8.0-147-generic/include/linux/sched.h')
 _HEADER_SHA256 = 'fa2ceb3a0388d0335a25e7acc56b922594589cd065e39cccd2204b5978ad6e42'
 _LIVE_STATES = frozenset('RSDTtKWPI')
 _KNOWN_STATES = _LIVE_STATES | {'Z', 'X', 'x'}

@@ -13,8 +13,31 @@ import {directWristProximity,calibrationRotation} from './controller-mapping.mjs
 import {BoundedOriginalHistory} from './bounded-history.mjs';
 
 const nsNow=()=>String(BigInt(Math.floor(performance.now()*1e6)));
+async function fetchSession(){
+  const response=await fetch('/session',{cache:'no-store',signal:AbortSignal.timeout(1000)});
+  if(!response.ok)throw Error('Session unavailable ('+response.status+')');
+  return response.json();
+}
+
+async function connectInitialSession(status){
+  for(let attempt=1;;attempt++){
+    try{
+      const next=await fetchSession();
+      sessionIdentity(next);
+      status.hidden=true;
+      return next;
+    }catch(error){
+      if(attempt===5){
+        status.textContent='Feather is unavailable. Reload to try again.';
+        throw error;
+      }
+    }
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }
+}
+
+let session=await connectInitialSession(document.querySelector('#connection-status'));
 const view=new StereoDisplay(document.querySelector('#view'));
-let session=await(await fetch('/session',{cache:'no-store'})).json();sessionIdentity(session);
 const history=[],errors=[],clockHistory=new BoundedOriginalHistory(512,'clock-exchanges');let frames=0,etag=null,closed=false,immersive=null,initialXr=true,frameHistoryDropped=0,frameHistoryDrained=0;
 let control=null,http=null,controlOwner=null,controlGeneration=0,sessionTransition=false,transitionStop=false;
 let shown=null,shownFrame=null,lastInput=null,lastX=false,pendingCalibration=null;
@@ -117,10 +140,8 @@ async function sessions(){
   while(!closed){
     const generation=controlGeneration;
     try{
-      const response=await fetch('/session',{cache:'no-store',signal:AbortSignal.timeout(1000)});
-      if(!response.ok)throw Error('Session unavailable');
-      const next=await response.json();
-      if(generation===controlGeneration&&!sessionTransition){compatibleSession(next,session);await adoptSession(next);}
+      const next=await fetchSession();
+      if(generation===controlGeneration&&!sessionTransition)await adoptSession(next);
     }catch(error){
       if(generation===controlGeneration&&!sessionTransition){disarm();view.disconnect();sessionEvent('unavailable',{error:String(error)});}
     }
@@ -376,6 +397,7 @@ async function lookaheadPixels(){
 }
 void clock();void pixels();void sessions();
 view.renderer.setAnimationLoop((_time,xrFrame)=>{
+  if(xrFrame&&!immersive)return;
   let draw=null,statusFailed=false;
   const failStatus=(where,error)=>{statusFailed=true;if(errors.length<128)errors.push(where+': '+String(error));
     control?.setPresentation(null);shown=null;shownFrame=null;};
@@ -411,9 +433,9 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
     }catch(error){failStatus('status presentation',error);}
   }
   const safeInteraction=()=>{
-    try{if(statusFailed)view.setInteraction(null,{eligible:{},goals:{}});else updateInteraction();}
+    try{if(statusFailed)view.setInteraction(null);else updateInteraction();}
     catch(error){failStatus('status interaction',error);
-      try{view.setInteraction(null,{eligible:{},goals:{}});}catch(fallbackError){if(errors.length<128)errors.push('interaction fallback: '+String(fallbackError));}}
+      try{view.setInteraction(null);}catch(fallbackError){if(errors.length<128)errors.push('interaction fallback: '+String(fallbackError));}}
   };
   if(xrFrame&&immersive) {
     let acquired=null;
@@ -443,22 +465,52 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
   if(!statusFailed)presentation(draw);
 });
 function updateInteraction(){
-  const now=BigInt(nsNow()),eligible={},goals={};
+  const now=BigInt(nsNow()),eligible={},engaged={};
+  const granted=new Set(control?.snapshot().granted);
   if(control)for(const side of ['left','right']){
     eligible[side]=(['Ready','Active'].includes(control.status(now,view.proof))||control.recoverySelectionReady(now))&&control.selectionReady(side,now);
-    goals[side]=control.goal(side,now);
+    engaged[side]=granted.has(side);
   }
-  view.setInteraction(lastInput,{eligible,goals,attachment:session.bootstrap?.attachment??[0,0,0]});
+  view.setInteraction(lastInput,{eligible,engaged,attachment:session.bootstrap?.attachment??[0,0,0]});
 }
 const button=document.querySelector('#vr');
 if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))button.hidden=false;
+let enteringXR=false;
 button.addEventListener('click',async()=>{
-  immersive=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});initialXr=true;
-  view.renderer.xr.setReferenceSpaceType('local-floor');await view.renderer.xr.setSession(immersive);
-  view.renderer.xr.getReferenceSpace().addEventListener('reset',()=>{
+  if(closed||enteringXR||immersive)return;
+  enteringXR=true;button.disabled=true;
+  let requested=null,referenceSpace=null,ended=false;
+  const onReset=()=>{
+    if(immersive!==requested||closed)return;
     initialXr=true;pendingCalibration=null;view.disconnect();disarm();sessionEvent('xr_reference_reset');
-  });
-  immersive.addEventListener('end',()=>{immersive=null;initialXr=true;view.disconnect();disarm();});
+  };
+  try{
+    requested=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor']});
+    requested.addEventListener('end',()=>{
+      ended=true;referenceSpace?.removeEventListener('reset',onReset);
+      if(immersive!==requested)return;
+      immersive=null;
+      if(closed)return;
+      button.disabled=enteringXR;initialXr=true;view.disconnect();disarm();
+    },{once:true});
+    if(closed)return;
+    view.renderer.xr.setReferenceSpaceType('local-floor');
+    await view.renderer.xr.setSession(requested);
+    if(ended||closed)return;
+    referenceSpace=view.renderer.xr.getReferenceSpace();
+    if(!referenceSpace)throw Error('XR reference space unavailable');
+    referenceSpace.addEventListener('reset',onReset);
+    initialXr=true;immersive=requested;button.textContent='Enter VR';
+  }catch(error){
+    if(errors.length<128)errors.push('XR entry: '+String(error));
+    if(!closed&&!ended){
+      button.textContent='Retry Enter VR';view.disconnect();disarm('xr_entry_failed');
+    }
+  }finally{
+    if(requested&&!ended&&immersive!==requested)try{await requested.end();}
+    catch(error){if(errors.length<128)errors.push('XR entry cleanup: '+String(error));}
+    enteringXR=false;button.disabled=immersive!==null;
+  }
 });
 addEventListener('pagehide',()=>{retireFrameTransport();detailCapture?.retire();closed=true;control?.close();http?.close();decoder.close();view.close();});
 window.teleopCamera={get imageDetail(){return detailCapture?.snapshot()??null;},imageDetailSample:id=>detailCapture.sample(id),get frames(){return frames;},get history(){return structuredClone(history);},

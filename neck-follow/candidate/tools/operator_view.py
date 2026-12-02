@@ -424,15 +424,34 @@ class OperatorView:
         forced=self.process.is_alive()
         if forced:self.process.terminate();self.process.join(.5)
         if self.process.is_alive():self.process.kill();self.process.join(.5)
-        try:result=self.report.get_nowait()
-        except Empty:result={'failure':'view_report_missing'}
+        errors=[]
+        def attempt(role,operation):
+            try:
+                return operation()
+            except Exception as error:
+                error.add_note('Operator view cleanup: '+role)
+                errors.append(error)
+
+        def read_report():
+            try:
+                return self.report.get_nowait()
+            except Empty:
+                return {'failure':'view_report_missing'}
+
+        result=attempt('report read',read_report)
+        if result is None:result={}
         result.update(pid=self.process.pid,alive=self.process.is_alive(),forced=forced,exit_code=self.process.exitcode)
-        result['encoder']=self.encoder.close()
-        result['document_notices']=self.document_events.receipt()
+        result['encoder']=attempt('encoder',self.encoder.close)
+        result['document_notices']=attempt('document notices',self.document_events.receipt)
         if self.journals is not None:
-            result['original_journals']={name:journal.snapshot()for name,journal in self.journals.items()}
-            for journal in self.journals.values():journal.close()
-        self.document_events.close();self.report.close()
+            result['original_journals']={name:attempt(name+' snapshot',journal.snapshot)
+                                         for name,journal in self.journals.items()}
+            for name,journal in self.journals.items():
+                attempt(name+' close',journal.close)
+        attempt('document notices close',self.document_events.close)
+        attempt('report close',self.report.close)
+        if len(errors)==1:raise errors[0]
+        if errors:raise ExceptionGroup('Operator view cleanup failed',errors)
         return result
 
 

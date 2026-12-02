@@ -174,7 +174,7 @@ test('XR renders retain their viewport and query errors only after each render',
  assert.equal(r.sizes.length,0);assert.equal(r.renders,3);assert.equal(r.errors,3);view.close();
 });
 
-test('active grab shows mapped controller goal and measured wrist without a third raw-grip marker',()=>{
+test('engaged wrist shows one point at the grip and hides only its own acquisition sphere',()=>{
  const {view,first}=display(),c=first.frame.capture();
  const wrist=new THREE.Vector3(0,0,.7).applyMatrix4(new THREE.Matrix4().set(...c.left_world));
  const R=[1,0,0,0,1,0,0,0,1];
@@ -185,18 +185,23 @@ test('active grab shows mapped controller goal and measured wrist without a thir
  const input={source_ns:1200000000n,focus:true,controllers:{left:{tracked:true,pose:{position:grip,orientation:[0,0,0,1]}}}};
  view.setInteraction(input,{eligible:{left:true}});view.visible('1200000000');
  assert.equal(view.gripMarkers.left.visible,true);assert.equal(view.interactionReceipt.grips.left.green,true);
- const goal={position:wrist.clone().add(new THREE.Vector3(.04,0,0)).toArray(),orientation:[0,0,0,1]};
- view.setInteraction(input,{goals:{left:goal}});view.visible('1200000000');
- assert.equal(view.gripMarkers.left.visible,false);
+ view.setInteraction(input,{engaged:{left:true}});view.visible('1200000000');
+ assert.equal(view.gripMarkers.left.visible,true);
+ assert.equal(view.interactionReceipt.grips.left.engaged,true);
  for(const eye of ['left','right']){
-  assert.equal(view.eyes[eye].goals.left.visible,true);
-  assert.equal(view.eyes[eye].rings.find(r=>r.wrist==='left').ring.visible,true);
-  const expected=view.frame.projectGoalInBase(eye,goal);
-  assert.deepEqual(Array.from(view.interactionReceipt.goals[eye+':left'].pixel),Array.from(expected.pixel));
+  assert.equal(view.eyes[eye].goals,undefined);
+  assert.equal(view.eyes[eye].rings.find(r=>r.wrist==='left').ring.visible,false);
+  assert.equal(view.eyes[eye].rings.find(r=>r.wrist==='right').ring.visible,true);
  }
- const before=Array.from(view.interactionReceipt.goals['left:left'].pixel);
+ const movedGrip=grip.map((value,i)=>value+(i===0?.12:0));
+ const moved={...input,controllers:{left:{tracked:true,pose:{position:movedGrip,orientation:[0,0,0,1]}}}};
+ view.setInteraction(moved,{engaged:{left:true}});view.visible('1200000000');
+ close(view.gripMarkers.left.position.toArray(),movedGrip);
  view.recenter({position:[.5,1.2,-.1],orientation:[0,0,0,1]});view.visible('1200000000');
- assert.equal(view.gripMarkers.left.visible,false);assert.deepEqual(Array.from(view.interactionReceipt.goals['left:left'].pixel),before);
+ close(view.gripMarkers.left.position.toArray(),movedGrip);
  view.setInteraction(input,{eligible:{left:true}});view.visible('1200000000');assert.equal(view.gripMarkers.left.visible,true);
+ assert.equal(view.eyes.left.rings.find(r=>r.wrist==='left').ring.visible,true);
+ view.setInteraction(null);view.visible('1200000000');
+ assert.equal(view.gripMarkers.left.visible,false);
  view.close();
 });

@@ -39,7 +39,7 @@ class BrowserActions:
             stamp=asdict(replace(s.stamp('left'),grab_generation=0)),
             grab_generations=[s.channels[c].generation for c in ('left','right')],stop_latched=s.stop_latched,
             rotation_bx=[[0,0,-1],[-1,0,0],[0,1,0]],
-            attachment=list(runtime.profile.raw.get('operator_attachment_m',[0,0,0])),translation_gain=2,
+            attachment=list(runtime.profile.raw.get('operator_attachment_m',[0,0,0])),translation_gain=s.translation_gain,
             state_heartbeat_ns=str(runtime.profile.raw.get('operator_state_heartbeat_ns',50_000_000)),
             feedback_schema='operator-feedback-v3'if self._reset_blockers else 'operator-feedback-v2'if self._body_owner else'operator-feedback-v1')
         if 'operator_stream_startup_timeout_ms' in runtime.profile.raw:
@@ -114,6 +114,8 @@ class BrowserActions:
             self.bootstrap['intent_wire_policy']='compact_original_history_v1'
         if self._body_owner:
             self.bootstrap.update(requires_enable=True,body_controls=runtime.configuration.controls.binding,neck_following=True)
+            if getattr(runtime,'gripper_control',None):
+                self.bootstrap['gripper_control']=runtime.gripper_control
             if getattr(runtime,'collision_recovery_policy',None) in ('held_y_simulation_v1','held_y_grab_simulation_v2'):
                 self.bootstrap['collision_recovery_policy']=runtime.collision_recovery_policy
             if runtime.configuration.controls.binding in ('direct-stick-r3-robot-relative-v1','direct-stick-robot-relative-v1'):

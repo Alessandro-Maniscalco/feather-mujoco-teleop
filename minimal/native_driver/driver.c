@@ -11,9 +11,15 @@
 static int group(int a){return a<7?0:a<14?1:a<16?2:a<17?3:a<20?4:5;}
 static int64_t now_ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (int64_t)t.tv_sec*1000000000+t.tv_nsec;}
 typedef struct {double q,v,a,age,p[K],brake[4][2],bq,bv,ba,bduration;int bn,mode,park;int64_t deadline,budget,feedback,sequence;uint64_t generation;} Axis;
-typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base;} Driver;
+typedef struct {
+ int actuator[2], qpos[2], live;
+ double target;
+ int64_t deadline;
+ uint64_t generation;
+} Gripper;
+typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base,gripper_count;Gripper grippers[2];} Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
- mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||m->nu!=23||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
+ mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||(m->nu!=23&&m->nu!=27)||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
  Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;c->input_lifetime=input_lifetime;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
  for(int a=0;a<N;a++){if(ids[a]<0||ids[a]>=m->nq||ids[23+a]<0||ids[23+a]>=m->nv||ids[46+a]<0||ids[46+a]>=m->nu){free(c);return NULL;}c->ax[a].q=d->qpos[ids[a]];c->ax[a].sequence=-1;}
  c->last_sample=now_ns();c->last_simulation=d->time;return c;
@@ -23,6 +29,42 @@ void driver_coverage(Driver*c,int64_t deadline){c->coverage=deadline;}
 // other faults remain irreversible; the original held-Y deadline still fences.
 int driver_recover_collision(Driver*c,int64_t deadline){int64_t now=now_ns();if(atomic_load(&c->stop)||(c->fault&~128)||deadline<=now+2000000||deadline>now+200000000)return 0;c->coverage=deadline;c->fault&=~128;return 1;}
 void driver_geometry(Driver*c,const int*ids){c->sites[0]=ids[0];c->sites[1]=ids[1];c->base=ids[2];}
+int driver_configure_grippers(Driver*c,const int*actuators){
+ if(c->gripper_count||c->m->nu!=27)return 0;
+ for(int i=0;i<4;i++){
+  int act=actuators[i];
+  if(act<0||act>=c->m->nu)return 0;
+  for(int j=0;j<N;j++)if(c->ids[46+j]==act)return 0;
+  for(int j=0;j<i;j++)if(actuators[j]==act)return 0;
+  int joint=c->m->actuator_trnid[2*act];
+  if(joint<0||joint>=c->m->njnt||c->m->jnt_type[joint]!=mjJNT_SLIDE)return 0;
+  c->grippers[i/2].actuator[i%2]=act;
+  c->grippers[i/2].qpos[i%2]=c->m->jnt_qposadr[joint];
+ }
+ c->gripper_count=2;
+ return 1;
+}
+void driver_gripper_target(Driver*c,int side,double target,int64_t deadline){
+ if(side<0||side>=c->gripper_count)return;
+ Gripper*g=&c->grippers[side];
+ g->target=target;
+ g->deadline=isfinite(target)&&target>=0.0&&target<=.0475?deadline:0;
+ g->generation=atomic_load(&c->fences[side]);
+}
+static void gripper_controls(Driver*c,int64_t fence){
+ const double stroke=.0475, step=.12*.002;
+ for(int side=0;side<c->gripper_count;side++){
+  Gripper*g=&c->grippers[side];
+  int live=!atomic_load(&c->stop)&&!c->fault&&fence+2000000<g->deadline&&
+      atomic_load(&c->fences[side])==g->generation;
+  for(int j=0;j<2;j++){
+   double*ctrl=c->d->ctrl+g->actuator[j];
+   if(live)*ctrl+=fmax(-step,fmin(step,g->target-*ctrl));
+   else if(g->live)*ctrl=fmax(0.0,fmin(stroke,c->d->qpos[g->qpos[j]]));
+  }
+  g->live=live;
+ }
+}
 void driver_sync(Driver*c,const double*state,int64_t revision){for(int j=0;j<N;j++){c->ax[j].q=state[j];c->ax[j].v=state[23+j];c->ax[j].a=state[46+j];}c->revision=revision;c->last_simulation=c->d->time;}
 // Sole owner, measured-rest rearm. Never clears numerical faults; fences advance.
 int driver_rearm(Driver*c,double*state,int64_t revision,int clear_stop){
@@ -98,14 +140,16 @@ static void controls(Driver*c){
 }
 // Each output: sample_ns,simulation_s,revision,flags;23 refs(q,v,a);raw qpos/qvel/qacc/actuator_force.
 int driver_run(Driver*c,int steps,double*out,int64_t*stamps,int inject_step,unsigned inject_mask,int inject_stop,int delay_us){
- if(steps<1||steps>20)return -1;mjModel*m=c->m;mjData*d=c->d;int stride=4+69+m->nq+3*m->nv+m->nu+36;
+ if(steps<1||steps>20||c->m->nu!=N+2*c->gripper_count)return -1;mjModel*m=c->m;mjData*d=c->d;int stride=4+69+m->nq+3*m->nv+m->nu+36;
  for(int row=0;row<steps;row++){
   if(row==inject_step)driver_signal(c,inject_mask,inject_stop);if(delay_us>0){struct timespec t={0,delay_us*1000};nanosleep(&t,NULL);}
   Axis prior[N];memcpy(prior,c->ax,sizeof(prior));int64_t fence=now_ns();if(fence+2000000>=c->coverage)c->fault|=128;unsigned expired=0;int premode[N];
   for(int j=0;j<N;j++){Axis*a=&c->ax[j];int g=group(j);if(a->mode==1&&(atomic_load(&c->stop)||c->fault||atomic_load(&c->fences[g])!=a->generation||fence+2000000>=a->deadline||(!a->park&&a->budget<2000000)||fence+2000000>=a->feedback||fence+2000000>=c->video)){braking(a,c->caps[j*9+3]*(j<20?1:fabs(c->ax[j].p[60])),c->caps[j*9+4]*(j<20?1:fabs(c->ax[j].p[60])));expired|=1u<<g;}premode[j]=a->mode;sample(a,.002);if(premode[j]==1&&!a->park)a->budget-=2000000;}
   unsigned flags=0;for(int j=0;j<N;j++){Axis*a=&c->ax[j];if(!isfinite(a->q)||!isfinite(a->v)||!isfinite(a->a)||a->q<c->caps[j*9]||a->q>c->caps[j*9+1]||fabs(a->v)>c->caps[j*9+2]+1e-9)flags|=1;}
   if(flags){memcpy(c->ax,prior,sizeof(prior));c->fault=64;atomic_store(&c->stop,1);return row;}
-  // START control is the exact previously observed END. Only END is rewritten.
+  // Body START control is the prior observed END. The auxiliary grippers
+  // honor their own original input deadline before each actual interval.
+  gripper_controls(c,fence);
   mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);mj_forward(m,d);controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
   int64_t acquired=now_ns();if(acquired<=c->last_sample||fabs(d->time-c->last_simulation-.002)>1e-10)flags|=32;c->last_sample=acquired;c->last_simulation=d->time;double norm=0;for(int k=3;k<7;k++)norm+=d->qpos[k]*d->qpos[k];if(fabs(norm-1)>1e-8)flags|=16;double*r=out+row*stride;r[0]=(double)acquired;r[1]=d->time;r[2]=(double)c->revision;r[3]=expired;
   for(int j=0;j<N;j++){r[4+j]=c->ax[j].q;r[27+j]=c->ax[j].v;r[50+j]=c->ax[j].a;int q=c->ids[j],v=c->ids[23+j],u=c->ids[46+j];if(j<20&&(d->qpos[q]<m->jnt_range[2*m->dof_jntid[v]]||d->qpos[q]>m->jnt_range[2*m->dof_jntid[v]+1]))flags|=2;if(fabs(d->qvel[v])>c->caps[j*9+5]+1e-8)flags|=4;if(fabs(d->qfrc_actuator[v])>c->caps[j*9+6]+1e-8)flags|=8;}

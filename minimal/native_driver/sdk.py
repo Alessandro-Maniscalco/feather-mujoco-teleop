@@ -67,6 +67,13 @@ class Driver:
   self.caps=caps;self.ctx=L.driver_create(p.model.mj._address,p.data._address,ids.ctypes.data,caps.ctypes.data,input_lifetime_ns)
   if not self.ctx:raise RuntimeError('unsupported_model')
   try:
+   if len(p.gripper_actuators):
+    L.driver_configure_grippers.argtypes=[ct.c_void_p,ct.c_void_p]
+    L.driver_configure_grippers.restype=ct.c_int
+    L.driver_gripper_target.argtypes=[ct.c_void_p,ct.c_int,ct.c_double,ct.c_int64]
+    L.driver_gripper_target.restype=None
+    if not L.driver_configure_grippers(self.ctx,p.gripper_actuators.ctypes.data):
+     raise RuntimeError('unsupported_gripper_model')
    self.execution_artifacts=(Path(__file__).resolve(),ROOT/'native_driver/driver.c',ROOT/'build/native-driver/BUILD_V1.json',ROOT/'build/native-driver/driver.so')
    self.state=np.zeros((3,23));self.state[0]=np.r_[p._interval_reference.position,p._interval_wheels.position] if initial_positions is None else initial_positions;self.stride=73+p.model.mj.nq+3*p.model.mj.nv+p.model.mj.nu+36
    L.driver_geometry.argtypes=[ct.c_void_p,ct.c_void_p];L.driver_sync.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int64];L.driver_health.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int64]
@@ -94,6 +101,8 @@ class Driver:
  def close(self):
   if self.ctx:self.lib.driver_destroy(self.ctx);self.ctx=None
  def signal(self,mask=63,stop=False):self.lib.driver_signal(self.ctx,mask,int(stop))
+ def set_gripper_target(self,side,target,deadline):
+  self.lib.driver_gripper_target(self.ctx,side,target,deadline)
  def run(self,*,steps=20,inject_step=-1,inject_mask=0,inject_stop=False,delay_us=0,checkpoint=None,checkpoint_steps=None):
   if self.collision is not None:
    checked=self.p.observe();verdict=self.collision.check(checked.qpos);self.collisions.append(dict(revision=checked.revision,sample_ns=checked.sample_ns,accepted=verdict.accepted,reason=verdict.reason))

@@ -28,6 +28,7 @@ from teleop_v2.workers import LatestWorker, Job, Result
 from collision import ModeledCollision, CollisionResult
 from collision_monitor import CollisionMonitor
 from teleop_v2.contact_policy import HAND_FLOOR_POLICY, hand_floor_enabled
+from teleop_v2.linear_grippers import HALF_STROKE_M, POLICY as GRIPPER_POLICY
 
 
 @dataclass(frozen=True)
@@ -35,9 +36,13 @@ class MinimalConfiguration:
     """Same typed plant inputs; distinct authority identity and declared assurance."""
     base: BodyConfiguration
     latency_profile_name: str = 'local-v1'
+    operator_translation_gain: float = 2.0
     motion_policy="rhoda_joint_collision_live_swerve_v1"
     arm_control_policy="ik_position_v1"
     hand_floor_contact_policy=HAND_FLOOR_POLICY
+    def __post_init__(self):
+        if type(self.operator_translation_gain) not in (int,float) or self.operator_translation_gain not in (1,2):
+            raise ValueError('explicit_operator_translation_gain_required')
     @property
     def controls(self):return self.base.controls
     @property
@@ -48,6 +53,7 @@ class MinimalConfiguration:
     def identity(self):
         original=self.motion_policy+":"+self.hand_floor_contact_policy+":"+self.base.identity
         if self.latency_profile_name!='local-v1':original+=':'+self.latency_profile_name
+        if self.operator_translation_gain!=2:original+=':translation-gain-1'
         return hashlib.sha256(original.encode()).hexdigest()
     def load(self):return self.base.load()
     def plant(self):
@@ -67,11 +73,12 @@ def configuration(candidate,path=None,*,latency_profile_name="local-v1"):
     candidate=Path(candidate)
     default=Path(__file__).resolve().parent/"configuration.json"
     j=json.loads((Path(path)if path is not None else default).read_text())
+    gain=j.pop('operator_translation_gain',2.0)
     j["files"]=tuple((str(Path(p)if Path(p).is_absolute()else candidate/"profiles"/Path(p).name),h) for p,h in j["files"])
     for key in ("initial_qpos","park_position","root_errors"): j[key]=tuple(j[key])
     j["controls"]=BodyInputPolicy(**j["controls"])
     from teleop_v2.latency_profile import latency_profile
-    return MinimalConfiguration(BodyConfiguration(**j),latency_profile(latency_profile_name).name)
+    return MinimalConfiguration(BodyConfiguration(**j),latency_profile(latency_profile_name).name,gain)
 
 
 class MinimalRuntime:
@@ -99,6 +106,8 @@ class MinimalRuntime:
         self.native=None
         self._pending_transaction=None
         self.plant=cfg.plant(); self.model=self.plant.model
+        self.gripper_control=GRIPPER_POLICY if len(self.plant.gripper_actuators) else None
+        self.gripper_inputs=(None,None)
         self._enable_saved_ctrl=np.empty_like(self.plant.data.ctrl)
         self.registry=CaptureRegistry(); self.events=deque(maxlen=256)
         self.supervisor=Supervisor(robot_id=robot_id, config_hash=cfg.identity,
@@ -110,6 +119,7 @@ class MinimalRuntime:
             source_clock_rate_bound_ppm=self.profile.raw["source_clock_rate_bound_ppm"],
             execution_video_policy="current_display_after_admission_v1",
             presentation_policy="admitted_intent_witness_v1",latency_profile_name=self.latency_profile.name)
+        self.supervisor.translation_gain=float(cfg.operator_translation_gain)
         self.target_validator=TargetValidator(source_clock_rate_bound_ppm=self.supervisor.source_clock_rate_bound_ppm,limits=TargetLimits(original_lifetime_ns=self.latency_profile.input_ns))
         self.checked_targets={}
         initial=self.plant._body_observation(self.plant.observe())
@@ -723,7 +733,41 @@ class MinimalRuntime:
         if accepted:
             self.body_frame=frame; self.body_continuity=continuity
             self.supervisor.admit_presented_witness(frame,self.supervisor.owner,self.supervisor.session_epoch,now_ns)
+            if self.gripper_control:
+                triggers=action.body_controls.triggers or (None,None)
+                context=self._body_context()
+                self.gripper_inputs=tuple((value,source,frame,context,token) if value is not None and tracked else None
+                                          for value,tracked,token in zip(triggers,ready,continuity))
         return accepted
+
+    def _update_grippers(self, now):
+        if not self.gripper_control:
+            return
+        supervisor=self.supervisor
+        usable=self._global_common(now) and not self.operations.parking and not self.collision_recovery
+        context=self._body_context()
+        focus,left,right=self._continuity()
+        for index,side in enumerate(('left','right')):
+            intent=self.gripper_inputs[index]
+            target,deadline=0.0,0
+            if usable and intent is not None:
+                closure,source,frame,authority,token=intent
+                if (authority==context and token==(focus,(left,right)[index])
+                        and source.valid(now,supervisor.source_clock_epoch)
+                        and supervisor._video_reason(frame,now) is None
+                        and supervisor._feedback_reason(side,now) is None
+                        and self.actions is not None
+                        and all(self.actions._fresh_state(key,True,now) for key in ('focus:global','tracking:'+side))):
+                    capture=supervisor.resolve_capture(frame.reference)
+                    lease_sources=[source,*(self.actions._leases[key].source
+                                   for key in ('focus:global','tracking:'+side))]
+                    observation=supervisor.channels[side].observation
+                    deadline=min(frame.valid_until_ns,capture.proof_expires_ns,
+                        capture.earliest_ns+self.latency_profile.video_ns,
+                        *(min(t.proof_expires_ns,t.earliest_ns+self.latency_profile.input_ns) for t in lease_sources),
+                        *(min(t.proof_expires_ns,t.earliest_ns+250_000_000) for t in observation.field_times))
+                    target=HALF_STROKE_M*(1.0-closure)
+            self.native.driver.set_gripper_target(index,target,deadline)
 
     def _global_common(self,now):
         s=self.supervisor
@@ -1065,6 +1109,7 @@ class MinimalRuntime:
                     c=self.collision_coverage
                     deadline=self._collision_deadline(c,time.monotonic_ns())
                     self.native.driver.set_collision_coverage(deadline);self.native.flush()
+        self._update_grippers(time.monotonic_ns())
         row=self.native.driver.run(steps=steps,
             checkpoint=collision_checkpoint if self.collision_monitor is not None else None)
         entries=list(self.native.measurements(row))

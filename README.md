@@ -1,5 +1,7 @@
 # Teleoperation source staging
 
+For the Quest build with the Linear 4310 grippers and 1:1 wrist movement, follow the [computer setup guide](docs/QUEST_4310_SETUP.md).
+
 **Goal:** Give developers a source-only starting point for Feather MuJoCo teleoperation.
 
 This export is prepared for a **private GitHub source-only handoff**. It contains simulation source, browser code, profiles and development tests. Robot model/collision assets, generated binaries, private recordings and historical fixtures stay external. The SO101 hardware owner is not included. The simulation starts disabled; sampled modeled collisions and local Hold do not guarantee collision-free motion or braking. Historical qualifications remain bound to their original artifacts. Software Stop depends on owner scheduling and is not a hardware emergency stop.
@@ -24,13 +26,13 @@ After the setup below, run `bash run-current-tests.sh` for the supported develop
 
 ## Run the MuJoCo developer smoke
 
-On Linux, obtain the exact external model and collision files through an authorized route. Their required SHA-256 values are in [external-assets.json](neck-follow/candidate/profiles/external-assets.json); no acquisition route or redistribution permission has yet been established. Install Python 3.12, `uv`, a C/C++ compiler and Node.js. From the repository root:
+On Linux, obtain the exact external model and collision files through an authorized route. Their required SHA-256 values are in [external-assets.json](neck-follow/candidate/profiles/external-assets.json). Install Python 3.12, `uv`, a C/C++ compiler and Node.js. From the repository root:
 
 ```sh
 UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project neck-follow/candidate --frozen --python 3.12 --extra test --extra avc
 npm --prefix neck-follow/candidate/operator/preview ci --omit=dev --ignore-scripts
 .venv/bin/python bootstrap_assets.py --model-root /path/to/carm --collision-profile /path/to/collision_parts.json
-.venv/bin/python -c "from teleop_v2.distance_batch import build; build()"
+PYTHONPATH="$PWD/neck-follow/candidate/src" .venv/bin/python -c "from teleop_v2.distance_batch import build; build()"
 .venv/bin/python -c "import sys; sys.path.insert(0,'minimal'); from native_driver.sdk import build; build()"
 TELEOP_MINIMAL_TEST_CANDIDATE="$PWD/neck-follow/candidate" .venv/bin/python -m pytest -q minimal/test_refusal_resume.py
 .venv/bin/python -B minimal/run.py --seconds 6 --output /tmp/teleop-smoke-new

@@ -30,7 +30,9 @@ def test_prepare_and_run_bind_selected_python_without_candidate_venv(tmp_path,mo
     monkeypatch.setattr(runner.g4,'storage_preflight',lambda *args:{})
     dependency={'playwright_module':{'resolved_path':str(node)},'chromium_executable':{'resolved_path':str(node)},'g4_network_observer':{'files':[]}}
     monkeypatch.setattr(runner,'complete_browser_dependency_binding',lambda *args:dependency)
-    assets={'/bounded-history.mjs':None, **{f'/module-{i}.mjs':None for i in range(18)}}
+    # This test isolates interpreter binding. The exact route names and bytes
+    # are checked independently by test_g4_bundle_closure.py.
+    assets=dict.fromkeys(runner.BROWSER_ASSET_ROUTES)
     monkeypatch.setattr(runner,'load_served_assets',lambda *args:(assets,{'client_bundle':'test'}))
     selected=runner.runner_python();binding_calls=[]
     identity=runner.route.runtime_identity()

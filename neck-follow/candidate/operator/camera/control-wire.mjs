@@ -76,7 +76,11 @@ export function decodeAction(bytes) {
     if(presentation(p.presented_frame).presented_ns>source)throw Error('Future presentation');
     if(x.action_type==='head'&&Math.abs(Math.hypot(...vector(p.orientation,4))-1)>1e-6)throw Error('Head orientation');
     if(x.action_type==='body'){
-      const c=exact(p.controls,['left_stick','right_stick','l3','r3']);
+      const withTriggers=p.controls&&Object.hasOwn(p.controls,'triggers');
+      const c=exact(p.controls,['left_stick','right_stick','l3','r3',...(withTriggers?['triggers']:[])]);
+      if(withTriggers&&(!Array.isArray(c.triggers)||c.triggers.length!==2||
+        c.triggers.some(v=>v!==null&&(!['number','bigint'].includes(typeof v)||!Number.isFinite(Number(v))||v<0||v>1))))
+        throw Error('Normalized triggers required');
       for(const stick of [c.left_stick,c.right_stick])if(vector(stick,2).some(v=>Math.abs(v)>1))throw Error('Normalized stick required');
       if(typeof c.l3!=='boolean'||typeof c.r3!=='boolean')throw Error('Actual L3/R3 required');
     }

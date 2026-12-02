@@ -5,6 +5,7 @@ import time
 import hashlib,importlib.util,json
 import numpy as np
 from teleop_v2.body_physics_record import SCHEMA,WAN_SCHEMA,GROUPS,MODES,PHASES,AUTHORITY,TIMES,FLAGS,OPERATION,dtype_for
+from teleop_v2.body_physics_record import GRIPPER_DIMENSIONS,GRIPPER_SCHEMA,GRIPPER_WAN_SCHEMA
 
 MINIMAL_MOTION_POLICIES=frozenset(("rhoda_joint_collision_local_hold_v1","rhoda_joint_collision_live_swerve_v1"))
 
@@ -73,7 +74,8 @@ class StreamMinimalPhysics:
         profile=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')
         from teleop_v2.latency_profile import latency_profile
         timing=latency_profile(profile)
-        metadata=dict(**({'latency_profile':profile,'input_lifetime_ns':timing.input_ns} if profile!='local-v1' else {}),encoding=WAN_SCHEMA if profile!='local-v1' else SCHEMA,nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
+        schema=(GRIPPER_SCHEMA,GRIPPER_WAN_SCHEMA) if (m.nq,m.nv,m.nu)==GRIPPER_DIMENSIONS else (SCHEMA,WAN_SCHEMA)
+        metadata=dict(**({'latency_profile':profile,'input_lifetime_ns':timing.input_ns} if profile!='local-v1' else {}),encoding=schema[profile!='local-v1'],nq=m.nq,nv=m.nv,nu=m.nu,record_bytes=self.dtype.itemsize,
             physics_period_ns=2_000_000,times=TIMES,flags=FLAGS,authority=AUTHORITY,operation=OPERATION,
             modes=MODES,phases=PHASES,groups=GROUPS,model=runtime.model.identity,configuration=runtime.configuration.identity,
             motion_policy=runtime.configuration.motion_policy,authority_timing='Exact pre-applied interval; measured vectors and acquisition time are post-interval originals.',

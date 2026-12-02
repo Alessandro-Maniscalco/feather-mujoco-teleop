@@ -19,6 +19,14 @@ test('signed gain2 and cumulative70mm remain correct when40mm sample is missing'
   }
  }
 });
+test('gain one preserves the measured grab anchor and maps 70 mm of grip travel to 70 mm of wrist travel',()=>{
+ const anchor={...origin,position:[.3,-.2,.7]};
+ const held={...origin,position:[.03,0,0]};
+ const rotation=[[0,-1,0],[1,0,0],[0,0,1]];
+ const mapping=new GrabMapping(anchor,held,rotation,{translationGain:1});
+ near(mapping.goal(held).position,anchor.position);
+ near(mapping.goal({...held,position:[.10,0,0]}).position,[.3,-.13,.7]);
+});
 test('rotation is unscaled at pi and quaternion signs have identical effect',()=>{
  for(const angle of [0,.3,Math.PI-1e-8,Math.PI]){
   const mapping=new GrabMapping(origin,origin,identity),q=[0,0,Math.sin(angle/2),Math.cos(angle/2)];

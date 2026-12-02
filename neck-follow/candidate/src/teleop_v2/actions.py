@@ -195,9 +195,18 @@ def decode_action(raw: bytes) -> WireAction:
             if abs(sum(x*x for x in q)-1)>1e-6:raise ValueError('unit_head_orientation_required')
             return WireAction(**common,presented_frame=presentation,head_orientation=q)
         if kind=='body':
-            controls=_exact(payload['controls'],{'left_stick','right_stick','l3','r3'},'body_controls')
+            controls=payload['controls']
+            keys={'left_stick','right_stick','l3','r3'}
+            triggers=None
+            if isinstance(controls,dict) and 'triggers' in controls:
+                keys.add('triggers')
+                values=controls['triggers']
+                if type(values) is not list or len(values)!=2:
+                    raise ValueError('exact_left_right_triggers_required')
+                triggers=tuple(values)
+            controls=_exact(controls,keys,'body_controls')
             controls=BodyControls(_vector(controls['left_stick'],2,'left_stick'),
-                _vector(controls['right_stick'],2,'right_stick'),controls['l3'],controls['r3'])
+                _vector(controls['right_stick'],2,'right_stick'),controls['l3'],controls['r3'],triggers)
             return WireAction(**common,presented_frame=presentation,body_controls=controls)
         direct = type(payload["selection"]) is dict and payload["selection"].get("mode") == "direct_proximity_v1"
         selection = _exact(payload["selection"], {"grip_edge_generation", "grip_edge_source_ns", "coordinate_frame"} |
@@ -235,6 +244,8 @@ def encode_action(action: WireAction) -> bytes:
         if action.action_type=='body':
             if type(action.body_controls) is not BodyControls:raise ValueError('typed_body_controls_required')
             payload['controls']={key:getattr(action.body_controls,key) for key in ('left_stick','right_stick','l3','r3')}
+            if action.body_controls.triggers is not None:
+                payload['controls']['triggers']=action.body_controls.triggers
     obj["payload"] = payload
     raw = json.dumps(obj,separators=(",",":"),allow_nan=False).encode()
     decode_action(raw)

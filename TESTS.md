@@ -4,6 +4,13 @@
 
 ## Quick Node checks
 
+Run the browser startup, XR input and lifecycle, owner identity, video decoding,
+latency and Stop-status checks without a headset, robot assets, or Python:
+
+```sh
+bash run-current-tests.sh --browser-core
+```
+
 From the repository root, these synthetic tests require Node.js but no robot assets or installed project dependencies:
 
 ```sh
@@ -24,6 +31,8 @@ bash run-current-tests.sh
 ```
 
 [run-current-tests.sh](run-current-tests.sh) checks its interpreter, imports, selected test files, model manifest, native driver and browser dependency before running the Python files in [CURRENT_TESTS.txt](CURRENT_TESTS.txt) and its listed Node tests. The `--preflight` option performs setup checks only. Both commands create a fresh temporary output directory and print its path; the full run writes `python.log` and `node.log` there and returns a failure if either group fails. Set `TMPDIR` to choose the parent directory.
+
+The full selection includes the browser core and the actual Python owner peer for wire and authority changes. Set `TELEOP_TEST_PYTHON` to an absolute path to a compatible interpreter to reuse an existing environment. The import checks still require the selected checkout's source.
 
 Preflight also creates the ignored synthetic `neck-follow/candidate/operator/camera/test/control-wire-fixtures.json` if absent and builds the ignored owner-polynomial artifact if both build files are absent. Existing partial builds fail preflight; the builder does not overwrite existing artifacts. The script sets the required test output paths and Python module paths for this checkout. Some checks use MuJoCo and local workers or loopback sockets; the selection does not operate a robot.
 

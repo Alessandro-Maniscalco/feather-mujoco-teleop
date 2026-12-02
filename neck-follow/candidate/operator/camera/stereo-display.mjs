@@ -2,7 +2,7 @@ import {latencyProfile} from './latency-profile.mjs';
 import {validResetHint} from './control-wire.mjs';
 import * as THREE from 'three';
 import {FrameSelection,ViewOrigin,rigid,drawingBufferReady} from './rgb-view.mjs';
-import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose} from './controller-mapping.mjs';
+import {gripPoint,directWristProximity,DIRECT_RADIUS_M} from './controller-mapping.mjs';
 
 const LABELS=['Ready','Active','Holding','Stopping','Stopped','Resuming','Disconnected','Fault','Disabled','Parking','Parked'];
 const matrix=rows=>new THREE.Matrix4().set(...rows);
@@ -37,7 +37,7 @@ export class StereoDisplay {
     this.placementPolicy='capture-calibrated-v1';
     this.eyes={};this.atlasTexture=atlasTexture(false);this.proof=null;this.label='Disconnected';this.localHead=new THREE.Matrix4();
     this.sampleTarget=null;this.sampleScene=null;this.sampleMaterial=null;this.closed=false;
-    this.interaction={input:null,eligible:{},goals:{}};this.interactionReceipt=null;this.gripMarkers={};
+    this.interaction={input:null,eligible:{},engaged:{},attachment:[0,0,0]};this.interactionReceipt=null;this.gripMarkers={};
     for(const side of ['left','right']){
       const marker=new THREE.Mesh(new THREE.SphereGeometry(.008,12,8),new THREE.MeshBasicMaterial({color:0x8fd8ff,depthTest:false,toneMapped:false}));
       marker.visible=false;marker.renderOrder=3;this.rig.add(marker);this.gripMarkers[side]=marker;
@@ -52,16 +52,9 @@ export class StereoDisplay {
       for(const wrist of ['left','right']) {
         const ring=new THREE.Mesh(new THREE.SphereGeometry(DIRECT_RADIUS_M,16,12),
           new THREE.MeshBasicMaterial({color:0xffb347,transparent:true,opacity:.55,depthTest:false,toneMapped:false}));
-        ring.layers.set(layer);ring.matrixAutoUpdate=false;ring.renderOrder=1;this.images.add(ring);rings.push({wrist,ring});
+        ring.layers.set(layer);ring.matrixAutoUpdate=false;ring.renderOrder=1;this.images.add(ring);rings.push({wrist,ring,projected:false});
       }
-      const goals={};
-      for(const wrist of ['left','right']){
-        const marker=new THREE.Mesh(new THREE.SphereGeometry(.008,12,8),
-          new THREE.MeshBasicMaterial({color:0x59b8ff,side:THREE.DoubleSide,depthTest:false,toneMapped:false}));
-        marker.layers.set(layer);marker.matrixAutoUpdate=false;marker.renderOrder=2;marker.visible=false;
-        this.images.add(marker);goals[wrist]=marker;
-      }
-      this.eyes[side]={mesh,texture,rings,goals};
+      this.eyes[side]={mesh,texture,rings};
     }
     const labelCanvas=document.createElement('canvas');labelCanvas.width=512;labelCanvas.height=96;
     this.labelCanvas=labelCanvas;this.labelTexture=new THREE.CanvasTexture(labelCanvas);this.labelTexture.colorSpace=THREE.SRGBColorSpace;
@@ -157,8 +150,9 @@ export class StereoDisplay {
     for(const [side,eye]of Object.entries(this.eyes)){
       eye.mesh.geometry.attributes.uv.array.set(frame.surface(side).uv);eye.mesh.geometry.attributes.uv.needsUpdate=true;
       eye.mesh.geometry.attributes.position.array.set(frame.surface(side).positions);eye.mesh.geometry.attributes.position.needsUpdate=true;
-      for(const {wrist,ring} of eye.rings) {
-        const mark=frame.projectMeasuredWrist(side,wrist);ring.visible=mark!==null;
+      for(const entry of eye.rings) {
+        const {wrist,ring}=entry;
+        const mark=frame.projectMeasuredWrist(side,wrist);entry.projected=mark!==null;
         const measured=c.wrists_world.find(row=>row[0]===wrist);
         if(mark&&measured){ring.matrix.identity();ring.matrix.setPosition(...measured[1]);}
       }
@@ -216,42 +210,36 @@ export class StereoDisplay {
     const frame=this.selection.current(nowNs,this.proof,this.#latencyProfile.video);this.images.visible=frame!==null;
     this.#updateInteraction(nowNs,frame);return frame;
   }
-  setInteraction(input,{eligible={},goals={},attachment=[0,0,0]}={}){
-    this.interaction=structuredClone({input,eligible,goals,attachment});
+  setInteraction(input,{eligible={},engaged={},attachment=[0,0,0]}={}){
+    this.interaction=structuredClone({input,eligible,engaged,attachment});
   }
   #updateInteraction(nowNs,frame){
-    const {input,eligible,goals}=this.interaction,now=BigInt(nowNs);
+    const {input,eligible,engaged,attachment}=this.interaction,now=BigInt(nowNs);
     const fresh=input&&input.focus===true&&typeof input.source_ns==='bigint'&&
       input.source_ns<=now&&now-input.source_ns<this.#latencyProfile.input;
-    const hovered=new Set(),receipt={mode:'direct_proximity_v1',reference:frame?.reference??null,source_ns:fresh?String(input.source_ns):null,grips:{},measured:{},goals:{}};
+    const hovered=new Set(),receipt={mode:'direct_proximity_v1',reference:frame?.reference??null,source_ns:fresh?String(input.source_ns):null,grips:{},measured:{}};
+    const capture=frame?.capture();
     this.scene.updateMatrixWorld(true);
     for(const side of ['left','right']){
       const hand=input?.controllers?.[side];
       this.gripMarkers[side].visible=false;
       if(fresh&&hand?.tracked===true&&hand.pose&&frame){
-        const point=this.sourceGrip(hand.pose,this.interaction.attachment),capture=frame.capture();
+        const grabbed=engaged[side]===true;
+        const point=this.sourceGrip(hand.pose,attachment);
         const visible=['left','right'].every(eye=>frame.projectMeasuredWrist(eye,side)!==null);
-        const near=visible&&directWristProximity(capture,side,point);
+        const near=!grabbed&&visible&&directWristProximity(capture,side,point);
         if(eligible[side]===true&&near)hovered.add(side);
-        // Acquired control uses the mapped goal marker as its controller proxy.
-        // Keeping the raw grip sphere too creates a misleading third point at
-        // translation gain2. Acquisition still uses the genuine physical grip.
-        const marker=this.gripMarkers[side];marker.position.set(...gripPoint(hand.pose,this.interaction.attachment));marker.visible=!goals[side];
-        marker.material.color.setHex(hovered.has(side)?0x47ed88:0x8fd8ff);
-        receipt.grips[side]={point_world:point,near,green:hovered.has(side),visible:marker.visible};
+        // One local, stereoscopic point at the tracked grip in both states.
+        const marker=this.gripMarkers[side];marker.position.set(...gripPoint(hand.pose,attachment));marker.visible=true;
+        marker.material.color.setHex(grabbed?0x59b8ff:hovered.has(side)?0x47ed88:0x8fd8ff);
+        receipt.grips[side]={point_world:point,near,green:hovered.has(side),visible:true,engaged:grabbed};
       }
     }
-    const capture=frame?.capture();
     for(const [eye,objects] of Object.entries(this.eyes)){
-      for(const {wrist,ring} of objects.rings){
-        const green=frame!==null&&hovered.has(wrist);ring.material.color.setHex(green?0x47ed88:0xffb347);
-        receipt.measured[eye+':'+wrist]={visible:frame!==null&&ring.visible,green,measured:true};
-      }
-      for(const [side,marker] of Object.entries(objects.goals)){
-        const mark=fresh&&frame&&goals[side]?frame.projectGoalInBase(eye,pose(goals[side])):null;
-        marker.visible=mark!==null;
-        if(mark){marker.matrix.copy(matrix(capture[eye+'_world']));marker.matrix.setPosition(...mark.surface);}
-        receipt.goals[eye+':'+side]=mark;
+      for(const {wrist,ring,projected} of objects.rings){
+        ring.visible=frame!==null&&projected&&engaged[wrist]!==true;
+        const green=ring.visible&&hovered.has(wrist);ring.material.color.setHex(green?0x47ed88:0xffb347);
+        receipt.measured[eye+':'+wrist]={visible:ring.visible,green,measured:true};
       }
     }
     this.interactionReceipt=receipt;
@@ -343,7 +331,7 @@ export class StereoDisplay {
     const e=new THREE.Matrix4().extractRotation(baseFromXr).elements;
     return [[e[0],e[4],e[8]],[e[1],e[5],e[9]],[e[2],e[6],e[10]]];
   }
-  disconnect(){this.selection.disconnect();this.images.visible=false;this.interaction={input:null,eligible:{},goals:{}};this.interactionReceipt=null;
+  disconnect(){this.selection.disconnect();this.images.visible=false;this.interaction={input:null,eligible:{},engaged:{},attachment:[0,0,0]};this.interactionReceipt=null;
     for(const marker of Object.values(this.gripMarkers))marker.visible=false;
     this.enableHint=null;this.setLabel('Disconnected');}
   close() {

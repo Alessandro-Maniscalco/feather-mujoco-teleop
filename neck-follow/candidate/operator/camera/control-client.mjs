@@ -24,6 +24,7 @@ export class ControlClient {
   #presentation=null;#frame=null;#frameProof=null;#presentAck=null;#closed=false;#stop=false;#bDelivered=-1;#bCritical=null;
   #feedback=null;#feedbackClock=null;#ownerClock=null;#feedbackFloor=0n;#rotationBx;#stateSent=new Map();#presentationSent=-1n;#heartbeat=0n;#recordNumericalSample=null;
   #initialAlignment=null;#initialCalibrationAttempt=null;#resetFloor=0n;#resetStopPending=null;#resetBPending=null;#resetOwnerAckFloor=0n;
+  #localStopRevision=0;
   #headSent=-1n;#bodySent=-1n;#requiresEnable=false;#enabled=true;#alignmentRevision=0;#yReleaseRequired=false;
   constructor(bootstrap,sendAction,sendIntent,recordNumericalSample=null) {
     this.#latencyProfile=latencyProfile(bootstrap.latency_profile);
@@ -70,6 +71,8 @@ export class ControlClient {
     if(bootstrap.initial_alignment_policy!==undefined&&(bootstrap.initial_alignment_policy!=='enable_reserved_revision_exact500ms_v1'||!this.#requiresEnable))throw Error('Explicit initial alignment policy required');
     if(bootstrap.body_controls!==undefined&&
         (!['l3-r3-robot-relative-v1','direct-stick-r3-robot-relative-v1','direct-stick-robot-relative-v1'].includes(bootstrap.body_controls)||!this.#requiresEnable))throw Error('Explicit approved body controls require Enable');
+    if(bootstrap.gripper_control!==undefined&&(bootstrap.gripper_control!=='i2rt-linear-4310-trigger-v1'||!bootstrap.body_controls))
+      throw Error('Explicit Linear 4310 control requires body control authority');
     this.calibrated=false;this.lastResetSerial=null;this.resuming=false;
   }
   inheritStop(){
@@ -96,7 +99,8 @@ export class ControlClient {
       const discard=[...this.#pending].find(([,p])=>!isFence(p.action))?.[0]??this.#pending.keys().next().value;
       this.#pending.delete(discard);this.counts.expired++;
     }
-    this.#pending.set(action.action_id,{action,rev:this.#rev[side],enableWitness:kind==='y'?['focus:global','tracking:left','tracking:right'].map(key=>this.#states.get(key)?.edge_generation):null,...extra});
+    const resetRevision=kind==='b'&&payload.pressed===false?this.#localStopRevision:null;
+    this.#pending.set(action.action_id,{action,rev:this.#rev[side],resetRevision,enableWitness:kind==='y'?['focus:global','tracking:left','tracking:right'].map(key=>this.#states.get(key)?.edge_generation):null,...extra});
     if(priority)this.#urgent.set(kind,{bytes,action});
     let offered=false;try{offered=this.sendAction(bytes,priority)===true;}catch{}
     if(!offered){if(!priority)this.#pending.delete(action.action_id);this.counts.sendRejected++;return null;}
@@ -127,16 +131,15 @@ export class ControlClient {
       const value={pressed,edge_generation:prior?prior.edge_generation+1:0,edge_source_ns:source};
       this.#states.set(key,value);this.#leases.delete(key);
       if((kind==='grip'&&!pressed)||(kind==='tracking'&&!pressed)){this.#revoke(side);}
-      if((kind==='focus'&&!pressed)||(kind==='b'&&pressed))this.#revoke();
+      if(kind==='focus'&&!pressed)this.#revoke();
       if(kind==='b'&&(this.#stop||pressed)){
         this.#resetBPending={sequence:(this.#seq.get('b:global')??0)+1,edge:value.edge_generation,pressed,edgeSource:value.edge_source_ns};
         this.#resetFloor=source>this.#resetFloor?source:this.#resetFloor;
       }
       if(kind==='b'&&pressed){
-        if(!this.#stop)this.#resetStopPending={kind:'b',edge:value.edge_generation,generation:this.#stamp.stop_generation,source};
-        this.#stop=true;this.#resetFloor=source>this.#resetFloor?source:this.#resetFloor;
+        this.#latchLocalStop({kind:'b',edge:value.edge_generation,generation:this.#stamp.stop_generation,source});
+        this.#bCritical=value;
       }
-      if(kind==='b'&&pressed)this.#bCritical=value;
     }
     if(kind==='grip'&&!pressed)this.#released[side]=true;
   }
@@ -236,7 +239,9 @@ export class ControlClient {
       // original loss/recovery edges; no aim/laser data enters body commands.
       this.#emit('body','global',source,{presented_frame:shown,controls:{
         left_stick:left.tracked?left.stick.slice():[0,0],right_stick:right.tracked?right.stick.slice():[0,0],
-        l3:left.tracked&&left.stick_pressed,r3:right.tracked&&right.stick_pressed}});this.#bodySent=source;
+        l3:left.tracked&&left.stick_pressed,r3:right.tracked&&right.stick_pressed,
+        ...(this.bootstrap.gripper_control?{triggers:[left,right].map(hand=>
+          hand.tracked&&Number.isFinite(hand.trigger)&&hand.trigger>=0&&hand.trigger<=1?hand.trigger:null)}:{})}});this.#bodySent=source;
     }
     for(const side of ['left','right']){
       const authority=this.authority(side,source);
@@ -364,7 +369,18 @@ export class ControlClient {
     this.#rotationBx=freeze(structuredClone(rotationBx));
     this.#alignmentRevision=integer(this.#alignmentRevision+1);return this.#alignmentRevision;
   }
-  requestStop(source) {nano(source);if(!this.#stop)this.#resetStopPending={kind:'stop',sequence:(this.#seq.get('stop:global')??0)+1,generation:this.#stamp.stop_generation,source};this.#stop=true;this.#resetFloor=source>this.#resetFloor?source:this.#resetFloor;this.#revoke();return this.#emit('stop','global',source);}
+  #latchLocalStop(request) {
+    if(!this.#stop)this.#resetStopPending=request;
+    this.#stop=true;
+    this.#localStopRevision=integer(this.#localStopRevision+1);
+    if(request.source>this.#resetFloor)this.#resetFloor=request.source;
+    this.#revoke();
+  }
+  requestStop(source) {
+    nano(source);
+    this.#latchLocalStop({kind:'stop',sequence:(this.#seq.get('stop:global')??0)+1,generation:this.#stamp.stop_generation,source});
+    return this.#emit('stop','global',source);
+  }
   requestGrab(side,shown,rayOrigin,rayDirection,source=this.#sample) {
     if(this.bootstrap.selection_policy==='direct_proximity_v1'){this.counts.localRejected++;return null;}
     return this.#requestSelection(side,shown,{ray_origin:rayOrigin.slice(),ray_direction:rayDirection.slice()},source);
@@ -475,7 +491,9 @@ export class ControlClient {
           edges:['focus:global','tracking:left','tracking:right','grip:left','grip:right'].map(key=>this.#states.get(key)?.edge_generation)}:null;}
     }
     if(a.action_type==='stop'||(a.action_type==='b'&&a.payload.pressed&&ack.reason==='stopped'))this.#stop=true;
-    if(ack.reason==='reset_acknowledged'){
+    // A matching owner receipt can advance the stamp. A local Stop acquired
+    // after the reset request still dominates the browser's authority state.
+    if(ack.reason==='reset_acknowledged'&&p.resetRevision===this.#localStopRevision){
       this.#stop=false;this.#resetStopPending=null;this.lastResetSerial=ack.reset_serial;this.resuming=true;
       if(this.#requiresEnable){
         this.#enabled=false;this.calibrated=false;this.#yReleaseRequired=true;this.#revoke();

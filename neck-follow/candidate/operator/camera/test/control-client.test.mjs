@@ -12,7 +12,7 @@ const zero={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<1e-12,`${a} != ${b}`));
 
 class Harness {
-  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false,latencyProfile=null){
+  async start(t,heartbeat=null,numericalSamples=null,requiresEnable=false,bodyControls=false,streaming=false,stateWitness=false,immediatePresentation=false,lifecycleFeedback=false,neckFollowing=false,recoveryGrab=false,latencyProfile=null,gripperControl=false){
     this.child=spawn(process.env.TELEOP_PYTHON??root+'.venv/bin/python',['-B',fileURLToPath(new URL('./native-authority.py',import.meta.url)),...(requiresEnable?['--enable-workflow']:[]),...(bodyControls?['--body-controls']:[]),...(bodyControls==='direct'?['--direct-sticks']:[]),...(streaming?['--streaming']:[]),...(lifecycleFeedback?['--lifecycle-feedback']:[]),...(recoveryGrab?['--recovery-grab']:[])],{stdio:['pipe','pipe','inherit']});
     this.lines=createInterface({input:this.child.stdout})[Symbol.asyncIterator]();
     t.after(async()=>{this.client?.close();this.child.stdin.end();await new Promise(resolve=>this.child.once('exit',resolve));});
@@ -20,6 +20,7 @@ class Harness {
     this.proof=new ClockProof({epoch:this.row.bootstrap.robot_clock_epoch,localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'100000000000',driftPpm:0});
     if(heartbeat!==null)this.row.bootstrap.state_heartbeat_ns=heartbeat;
     if(latencyProfile!==null)this.row.bootstrap.latency_profile=latencyProfile;
+    if(gripperControl)this.row.bootstrap.gripper_control='i2rt-linear-4310-trigger-v1';
     if(numericalSamples){this.row.bootstrap.numerical_history_policy='acquired_grab_pose_samples_v2';
       this.row.bootstrap.intent_window_policy='original_browser_intent_window_v1';}
     if(streaming)this.row.bootstrap.input_authority_policy='acquired_input_frame_witness_v1';
@@ -160,9 +161,32 @@ test('F5 reset ACK does not erase a newer pending B edge',async t=>{
  const resetRows=await h.step({ack:false}),reset=resetRows.find(x=>decodeAck(x.bytes).reason==='reset_acknowledged');assert.ok(reset);
  h.input.b=true;await h.step({ack:false});
  assert.equal(h.client.receiveAck('simulator',reset.bytes,h.now,h.proof),true);
+ assert.equal(h.client.snapshot().stopped,true,'new B must dominate before any newer owner feedback');
+ assert.equal(h.client.resuming,false);
  h.row=await h.rpc({kind:'advance',ns:17_000_000});h.now=BigInt(h.row.now);
  assert.equal(h.client.receiveFeedback('simulator',await f5Feedback(h),h.now,h.proof),true);
  assert.equal(h.client.snapshot().stopped,true);assert.equal(h.client.resetBlockers(h.now,h.proof),null);
+});
+
+for(const newer of ['explicit Stop at the same source time','unchanged released-B heartbeat'])
+test('F5 delayed reset ACK with '+newer,async t=>{
+ const h=await new Harness().start(t,'50000000',null,true,false,false,false,false,'v3');await h.step();
+ h.client.requestStop(h.now);await h.dispatch();await h.step();
+ h.input.b=true;await h.step();for(let n=0;n<120;n++)await h.step();
+ h.input.b=false;
+ const reset=(await h.step({ack:false})).find(x=>decodeAck(x.bytes).reason==='reset_acknowledged');
+ assert.ok(reset);
+ const stop=newer.startsWith('explicit');
+ if(stop){
+  assert.ok(h.client.requestStop(reset.action.source_time_ns));
+ }else{
+  const rows=await h.step({ack:false,ns:51_000_000});
+  assert.ok(rows.some(r=>r.action.action_type==='b'&&!r.action.payload.pressed&&
+    r.action.payload.edge_generation===reset.action.payload.edge_generation));
+ }
+ assert.equal(h.client.receiveAck('simulator',reset.bytes,h.now,h.proof),true);
+ assert.equal(h.client.snapshot().stopped,stop);
+ assert.equal(h.client.resuming,!stop);
 });
 
 function f5Synthetic(){
@@ -1140,6 +1164,24 @@ test('genuine local loss recovers only through released Y exact3s Park and fresh
  assert.equal(h.client.snapshot().enabled,true);assert.equal(h.client.calibrated,false);assert.deepEqual(h.client.snapshot().granted,[]);
 });
 
+
+test('Linear 4310 trigger pressure survives original-time browser/Python action wire',async t=>{
+ const h=await new Harness().start(t,null,null,true,'direct',false,false,false,false,false,false,null,true);
+ await h.step();
+ h.input.y=true;await h.step();assert.equal(h.client.snapshot().enabled,true);
+ h.input.y=false;await h.step();assert.ok(h.client.requestCalibrate(h.now));await h.dispatch();
+ h.input.controllers.left.trigger=.5;
+ h.input.controllers.right.trigger=1;
+ const body=(await h.step({ns:34_000_000})).find(r=>r.action.action_type==='body');
+ assert.ok(body);
+ assert.equal(decodeAck(body.bytes).accepted,true);
+ assert.equal(body.action.source_time_ns,h.now);
+ assert.deepEqual(body.action.payload.controls.triggers.map(Number),[.5,1]);
+ h.input.controllers.right.tracked=false;
+ h.input.controllers.left.trigger=0;
+ const next=(await h.step({ns:34_000_000})).find(r=>r.action.action_type==='body');
+ assert.deepEqual(next.action.payload.controls.triggers,[0n,null]);
+});
 
 test('direct sticks carry no-click torso bytes and independent neutral/expiry fences through native owner',async t=>{
  const h=await new Harness().start(t,null,null,true,'direct');

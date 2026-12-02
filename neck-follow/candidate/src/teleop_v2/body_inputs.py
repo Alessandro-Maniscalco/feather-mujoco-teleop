@@ -16,6 +16,7 @@ class BodyControls:
     right_stick: tuple[float,float]
     l3: bool
     r3: bool
+    triggers: tuple[float | None, float | None] | None = None
 
     def __post_init__(self):
         for values in (self.left_stick,self.right_stick):
@@ -24,6 +25,12 @@ class BodyControls:
             for value in values: _axis(value)
         if type(self.l3) is not bool or type(self.r3) is not bool:
             raise ValueError('actual_l3_r3_button_states_required')
+        if self.triggers is not None:
+            if type(self.triggers) is not tuple or len(self.triggers) != 2:
+                raise ValueError('exact_left_right_triggers_required')
+            for trigger in self.triggers:
+                if trigger is not None and _axis(trigger) < 0:
+                    raise ValueError('normalized_trigger_required')
 
 
 @dataclass(frozen=True)

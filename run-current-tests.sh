@@ -3,10 +3,19 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 root="$PWD"
-python="$root/.venv/bin/python"
+mode="${1:-}"
+[[ $# -le 1 && ( "$mode" == '' || "$mode" == '--preflight' || "$mode" == '--browser-core' ) ]] || {
+  echo 'Usage: bash run-current-tests.sh [--preflight|--browser-core]' >&2
+  exit 2
+}
 node="$(command -v node || true)"
-[[ -x "$python" && -n "$node" && -x "$node" ]] || { echo 'Install the README dependencies and Node first.' >&2; exit 1; }
-[[ ${1:-} == '' || ${1:-} == '--preflight' ]] && [[ $# -le 1 ]] || { echo 'Usage: bash run-current-tests.sh [--preflight]' >&2; exit 2; }
+[[ -n "$node" && -x "$node" ]] || { echo 'Install Node first.' >&2; exit 1; }
+browser_core=(neck-follow/candidate/operator/camera/test/{session-startup,app-xr-input,xr-input,control-owner,lifecycle-ui,rgb-lifecycle,latency-profile,reset-report}.test.mjs)
+if [[ "$mode" == '--browser-core' ]]; then
+  exec "$node" --test "${browser_core[@]}"
+fi
+python="${TELEOP_TEST_PYTHON:-$root/.venv/bin/python}"
+[[ "$python" == /* && -x "$python" ]] || { echo 'Install the README dependencies or set TELEOP_TEST_PYTHON to an absolute interpreter path.' >&2; exit 1; }
 run_dir="$(mktemp -d "${TMPDIR:-/tmp}/teleop-tests.XXXXXXXX")"
 mkdir "$run_dir/monitor" "$run_dir/native"
 echo "Test output: $run_dir"
@@ -41,12 +50,12 @@ mapfile -t tests < CURRENT_TESTS.txt
 ((${#tests[@]} > 0)) || { echo 'Empty test selection.' >&2; exit 1; }
 for test_path in "${tests[@]}"; do [[ -f "$test_path" ]] || { echo "Missing test: $test_path" >&2; exit 1; }; done
 "$node" --version
-[[ ${1:-} == '--preflight' ]] && exit 0
+[[ "$mode" == '--preflight' ]] && exit 0
 set +e
 "$python" -B -m pytest -v -ra -p no:cacheprovider "${tests[@]}" 2>&1 | tee "$run_dir/python.log"
 python_status=${PIPESTATUS[0]}
 export TELEOP_RESET_PACKET="$TELEOP_RESET_PACKET_OUTPUT"
-"$node" --test neck-follow/candidate/operator/camera/test/{rgb-lifecycle,latency-profile,control-client,control-wire,compact-intent-wire,control-http,control-http-capacity,stream-ack-return,cloud-transport,cloud-pending-body-budget,reset-report,reset-producer-roundtrip,display-buffer,gravity-view-placement,hold-hint-regression}.test.mjs minimal/park_readiness.test.mjs minimal/park_admission_fixture.test.mjs minimal/park_operation_guard.test.mjs minimal/course_authority_guard.test.mjs minimal/test_qualification_terminal_drain.mjs minimal/test_g4_terminal_drain.mjs minimal/test_capture_course_grants.mjs minimal/test_terminal_receipt_closure.mjs 2>&1 | tee "$run_dir/node.log"
+"$node" --test "${browser_core[@]}" neck-follow/candidate/operator/camera/test/{control-client,control-wire,compact-intent-wire,control-http,control-http-capacity,stream-ack-return,cloud-transport,cloud-pending-body-budget,reset-producer-roundtrip,display-buffer,gravity-view-placement,hold-hint-regression}.test.mjs minimal/park_readiness.test.mjs minimal/park_admission_fixture.test.mjs minimal/park_operation_guard.test.mjs minimal/course_authority_guard.test.mjs minimal/test_qualification_terminal_drain.mjs minimal/test_g4_terminal_drain.mjs minimal/test_capture_course_grants.mjs minimal/test_terminal_receipt_closure.mjs 2>&1 | tee "$run_dir/node.log"
 node_status=${PIPESTATUS[0]}
 set -e
 if ((python_status || node_status)); then echo "Checks failed: Python=$python_status Node=$node_status" >&2; exit 1; fi

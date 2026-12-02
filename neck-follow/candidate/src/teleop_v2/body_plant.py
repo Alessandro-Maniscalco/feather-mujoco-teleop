@@ -68,7 +68,10 @@ class BodyPlant(MujocoPlant):
         self.wheel_jids=np.array([m.joint(n).id for n in DRIVES]);self.wheel_qids=m.jnt_qposadr[self.wheel_jids].copy()
         self.wheel_dofs=m.jnt_dofadr[self.wheel_jids].copy()
         self.wheel_actuators=np.array([m.actuator(n+'_velocity').id for n in DRIVES])
-        if set(np.r_[self.body_actuators,self.wheel_actuators])!=set(range(m.nu)):
+        from .linear_grippers import actuator_ids
+        self.gripper_actuators = actuator_ids(m)
+        self.gripper_qids = m.jnt_qposadr[m.actuator_trnid[self.gripper_actuators, 0]].copy()
+        if set(np.r_[self.body_actuators,self.wheel_actuators,self.gripper_actuators])!=set(range(m.nu)):
             raise ValueError('every_source_actuator_must_be_accounted')
         if not np.array_equal(m.jnt_range[self.body_jids],np.array([(a.source_lower,a.source_upper) for a in limits.axes])):
             raise ValueError('body_source_ranges_changed')
@@ -127,6 +130,7 @@ class BodyPlant(MujocoPlant):
             residual=self.data.qfrc_bias-self.data.qfrc_gravcomp
             self.data.ctrl[self.body_actuators]=self._body_hold+residual[self.body_dofs]/self._kp
             self.data.ctrl[self.wheel_actuators]=residual[self.wheel_dofs]/self._drive_gain
+            self.data.ctrl[self.gripper_actuators]=self.data.qpos[self.gripper_qids]
             np.clip(self.data.ctrl,self.control_lower,self.control_upper,out=self.data.ctrl)
         else:
             self.model.mj.actuator_gainprm[:]=0;self.model.mj.actuator_biasprm[:]=0
@@ -218,6 +222,7 @@ class BodyPlant(MujocoPlant):
         d.ctrl[:]=0
         d.ctrl[self.body_actuators]=q+(self._kv*v+position_effort)/self._kp
         d.ctrl[self.wheel_actuators]=wv+effort[self.wheel_dofs]/self._drive_gain
+        d.ctrl[self.gripper_actuators]=d.qpos[self.gripper_qids]
         np.clip(d.ctrl,self.control_lower,self.control_upper,out=d.ctrl)
 
     def _integrate(self,values,steps,*,acquire=True,retain_control=False):

@@ -26,5 +26,13 @@ def retained_collision_pairs(model, first, second, *, allow_hand_floor_contact):
     if (floor < 0 or min(hands) < 0 or model.geom_bodyid[floor] != 0 or
             model.geom_type[floor] != mujoco.mjtGeom.mjGEOM_PLANE):
         raise ValueError('named_floor_and_distal_hand_geometry_required')
+    # Both named Linear 4310 grippers are distal tools. Keep their physical
+    # floor contacts and the stricter park checks, as for the original hands.
+    tools = [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, f'tool_{side}_{part}')
+             for side in ('left', 'right') for part in ('gripper', 'tip_left', 'tip_right')]
+    if any(tool >= 0 for tool in tools):
+        if min(tools) < 0:
+            raise ValueError('incomplete_gripper_floor_geometry')
+        hands.extend(tools)
     return ~(((first == floor) & np.isin(model.geom_bodyid[second], hands)) |
              ((second == floor) & np.isin(model.geom_bodyid[first], hands)))

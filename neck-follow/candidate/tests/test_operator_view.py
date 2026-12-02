@@ -24,6 +24,33 @@ class Journal:
 class Report:
     def put_nowait(self,value):self.value=value
 
+@pytest.mark.parametrize('failed', ['encoder', 'encoding snapshot'])
+def test_close_releases_other_resources_after_a_cleanup_failure(failed):
+    view=operator_view.OperatorView.__new__(operator_view.OperatorView)
+    calls=[]
+    def record(name,result=None):
+        def call(*args):
+            calls.append(name)
+            if name==failed:raise OSError(name+' failed')
+            return result
+        return call
+
+    view.closed=False
+    view._stop=SimpleNamespace(set=record('stop'))
+    view.process=SimpleNamespace(join=record('join'),is_alive=lambda:False,pid=123,exitcode=0)
+    view.report=SimpleNamespace(get_nowait=record('report read',{}),close=record('report close'))
+    view.encoder=SimpleNamespace(close=record('encoder',{}))
+    view.document_events=SimpleNamespace(receipt=record('notices',{}),close=record('notices close'))
+    view.journals={name:SimpleNamespace(snapshot=record(name+' snapshot',{}),close=record(name+' close'))
+                   for name in ('encoding','deliveries')}
+
+    with pytest.raises(OSError,match=failed+' failed'):
+        view.close()
+    assert calls[:3]==['stop','join','report read']
+    assert calls[-4:]==['encoding close','deliveries close','notices close','report close']
+    assert 'deliveries snapshot' in calls
+    assert view.close()=={'already_closed':True}
+
 def test_startup_bind_failure_reports_original_cause_and_unstarted_reader_closes(monkeypatch):
     class Unavailable:
         def __init__(self,*args):raise OSError('owned test address in use')
