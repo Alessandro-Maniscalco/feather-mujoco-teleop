@@ -1114,8 +1114,8 @@
       "sha256": "25e5e60ddf81c41556a54b1c2a3890353818263b1644b794d774e9add0693de0"
     },
     "neck-follow/candidate/operator/camera/stereo-display.mjs": {
-      "bytes": 23451,
-      "sha256": "d4ebdb3fe126dd6e1cda30609c1b7d751aec9a7166e28739198e56a113f5b0d9"
+      "bytes": 23456,
+      "sha256": "afcf002050170c16f4e3db25153a75e7c3335573fb6cece226c32d12d7d636c3"
     },
     "neck-follow/candidate/operator/camera/test/app-xr-input.test.mjs": {
       "bytes": 6452,
@@ -1222,8 +1222,8 @@
       "sha256": "68a17f5354d710cf98971015a8400ffbe2b9b9ded66017d7fa174e5f0a7daa67"
     },
     "neck-follow/candidate/operator/camera/test/gravity-view-placement.test.mjs": {
-      "bytes": 15302,
-      "sha256": "d1f3abd2239c858d0635abb9d5902ba0b5d168f8c1261d689dc099872dcf62e8"
+      "bytes": 15506,
+      "sha256": "b6a1374c26f24dc340432cc6ac7c1380b3cef0bd8e35853e250d42afe62b15b6"
     },
     "neck-follow/candidate/operator/camera/test/head-mapping.test.mjs": {
       "bytes": 1283,

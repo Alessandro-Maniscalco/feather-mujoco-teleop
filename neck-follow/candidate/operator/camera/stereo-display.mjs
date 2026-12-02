@@ -2,7 +2,7 @@ import {latencyProfile} from './latency-profile.mjs';
 import {validResetHint} from './control-wire.mjs';
 import * as THREE from 'three';
 import {FrameSelection,ViewOrigin,rigid,drawingBufferReady} from './rgb-view.mjs';
-import {gripPoint,directWristProximity,DIRECT_RADIUS_M} from './controller-mapping.mjs';
+import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose} from './controller-mapping.mjs';
 
 const LABELS=['Ready','Active','Holding','Stopping','Stopped','Resuming','Disconnected','Fault','Disabled','Parking','Parked'];
 const matrix=rows=>new THREE.Matrix4().set(...rows);
