@@ -1,0 +1,2 @@
+# Ruckig 0.15.3 uses cmake.targets, renamed by newer scikit-build-core.
+scikit-build-core<0.10

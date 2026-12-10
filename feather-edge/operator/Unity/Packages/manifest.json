@@ -1,0 +1,19 @@
+{
+  "dependencies": {
+    "com.unity.inputsystem": "1.14.2",
+    "com.unity.xr.management": "4.5.3",
+    "com.unity.xr.openxr": "1.15.1",
+    "com.unity.ugui": "2.0.0",
+    "com.unity.modules.androidjni": "1.0.0",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.ui": "1.0.0",
+    "com.unity.modules.xr": "1.0.0",
+    "com.unity.xr.interaction.toolkit": "3.4.0",
+    "com.unity.modules.unitywebrequest": "1.0.0",
+    "com.unity.modules.unitywebrequesttexture": "1.0.0",
+    "io.livekit.livekit-sdk": "https://github.com/livekit/client-sdk-unity.git#v2.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.2"
+  }
+}

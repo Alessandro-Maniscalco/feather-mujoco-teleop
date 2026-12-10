@@ -1,9 +1,9 @@
 {
-  "scope": "Private source-only candidates excluding this self-referential inventory. Assets, generated binaries and recordings remain external; source inventory is not qualification approval.",
+  "scope": "Private source-only Feather simulator, robot adapter, cloud services and replay code excluding this self-referential inventory. Private model assets, recorded data, generated binaries and credentials stay external. Source inventory is not qualification approval.",
   "files": {
     ".gitignore": {
-      "bytes": 1786,
-      "sha256": "f0544ecb2d6acc0b313f12eff98653c31b2ea16bda635f8c579f0f4af013e955"
+      "bytes": 2032,
+      "sha256": "8e98842c75f4b50d720783dc6cd3ab35797016c3acc7e6ff40765e7dd2e9c2b8"
     },
     "CONTEXT.md": {
       "bytes": 1334,
@@ -14,8 +14,8 @@
       "sha256": "7cdd17a72020af7e4b5f61171af30ae15bc8a431319eb618a02e8a709ec59b1d"
     },
     "README.md": {
-      "bytes": 5988,
-      "sha256": "7a585e740ef86502174699c3e294d08c5f026b36deeb2a8064ca5021ec1a96f4"
+      "bytes": 6573,
+      "sha256": "3175e5d9a9cce3bc26493d63d3b3e40f14e21f47deceffcdef6ccbaeedbd2bb5"
     },
     "RELEASE.md": {
       "bytes": 5317,
@@ -30,16 +30,16 @@
       "sha256": "1ff4dfae8f69be4bf5388e210b060bb0286c7110b2035e584af6a4b61cf58540"
     },
     "STRUCTURE.md": {
-      "bytes": 2067,
-      "sha256": "b4155419b36f5d59faca3ee189eca1ae868d0e5a3ebfa203fc8e3fc84fefa099"
+      "bytes": 2321,
+      "sha256": "1cfb9ebd1f37fd28ccf9c3a1bf67ec3d13d6a8a0763707f61e0c003b94bbb34e"
     },
     "TESTS.md": {
       "bytes": 3540,
       "sha256": "6400e56491ab63ce37afad4fad4d41d057f528e6248d53754a8e365f537eafa4"
     },
     "THIRD_PARTY_NOTICES.md": {
-      "bytes": 2688,
-      "sha256": "846369bedc53ccb6263c05e51d6ba82ddd5557e0102226194f3b105ab21fa93c"
+      "bytes": 2989,
+      "sha256": "ec6ccbf2a29b80f5c3a0b3e59f4f29b6a70653a76b06266157f2b1fa4a67e008"
     },
     "bootstrap_assets.py": {
       "bytes": 1963,
@@ -106,8 +106,8 @@
       "sha256": "2f13608e16828da7d000a8bbb77aef16a65a3a576c0490ed76c80e00beac1ccd"
     },
     "docs/QUEST_4310_SETUP.md": {
-      "bytes": 4268,
-      "sha256": "889da389bed100b0357e4af383fc17660ce972898c60faecf35dad9a95e130d4"
+      "bytes": 4738,
+      "sha256": "3b282e26948cc71bd2590bdc6c609c587a01945d41ce9bb40218b3a7a47a5933"
     },
     "docs/RECENT_DIAGNOSTIC_HISTORY_20261029.md": {
       "bytes": 1325,
@@ -132,6 +132,882 @@
     "docs/WAN_CURRENT_COVERAGE_20261029.md": {
       "bytes": 5800,
       "sha256": "f75f31f15e443b824b2bf0add38dae98afe703ddbb8c6a3a9c0383311ef10c20"
+    },
+    "feather-edge/README.md": {
+      "bytes": 2325,
+      "sha256": "6e6369fe13ca85c86e4c342bc02cd651cd46ae790ea5682a619a7c29b9e306d6"
+    },
+    "feather-edge/ajux/build-constraints.txt": {
+      "bytes": 95,
+      "sha256": "07a67d70e7bfa24ddeb08eb5aa23f06ac7c168981c03fbc256b10d6e87ee48e6"
+    },
+    "feather-edge/ajux/pyproject.toml": {
+      "bytes": 899,
+      "sha256": "5252d217f4801045b9c0febb4aa7bb4923df213e4a91c0b7503e85e72830943a"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/__init__.py": {
+      "bytes": 89,
+      "sha256": "99b13941194f4e4b3e973a15fafa35fa0bb0fe2a61e72415596f6e8e72050f62"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/arm_kinematics.py": {
+      "bytes": 8232,
+      "sha256": "ea487b5be6b7102739726453bbd43698d6ac7edf0759128fca277f28e59182aa"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/calibration.py": {
+      "bytes": 899,
+      "sha256": "354a29766d77989b833652bff2d4d3326f95c44759d77fdb2e294d3806f26099"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/camera_calibration.py": {
+      "bytes": 7107,
+      "sha256": "7c6de125c68874a49734575f5452c9e216509b60f9acf3776be3891d9fdf5b8b"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/camera_contract.py": {
+      "bytes": 9936,
+      "sha256": "e6e4dd2088b8f83aa2511c71458e47438cb882f5ab06a4ebc21ab53d9d1206b8"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/camera_metadata.py": {
+      "bytes": 6303,
+      "sha256": "c42a2b0c8aa567d35953927abaef2f3c329f7180610c399668eb0995d59aff62"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/camera_preview.py": {
+      "bytes": 9862,
+      "sha256": "1dec8813acd86426601dc4c3e6a8d36f2b8748227586434e6f8596f31f39db72"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/config.py": {
+      "bytes": 1287,
+      "sha256": "78cb68de593997ee089ccd840e82b4bca6da7ef1c8eac0c2085322ddf7a4e630"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/control_receiver.py": {
+      "bytes": 8354,
+      "sha256": "03fc6322bb458764b1e0cfbba6537ec616b8e94251593b21042c85d46e880d80"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/freshness.py": {
+      "bytes": 2736,
+      "sha256": "7c001b8db17764d577782d093551a2db844cf5e63f8f2ee41d2e0f51a21c5b06"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/gateway.py": {
+      "bytes": 3564,
+      "sha256": "0df5deead41433687c5802b950de28b9d224cf7e8ae2cfdbd7a450afd33993c9"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/generated/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/generated/control_pb2.py": {
+      "bytes": 3893,
+      "sha256": "986d123ecd904d29d36e04e6bc2f92e87759c809abfcfb38f72db89b5e736e79"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/generated/state_pb2.py": {
+      "bytes": 1909,
+      "sha256": "75c96eb63d5b475205b23989431b9cfa55e0fd81f7a9d03649572569d23e02e3"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/joint_check.py": {
+      "bytes": 16111,
+      "sha256": "56ae302a0cc318db43aa1a4fd75f4a41f122d17186a11205849f0988e8f57b70"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/main.py": {
+      "bytes": 5616,
+      "sha256": "071d8229673b32789d2dd33b12a9160e4990698c348876f8134e37fc30db81ca"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/mujoco_gateway.py": {
+      "bytes": 10470,
+      "sha256": "9afe7d06d6b8bb5aba94228f0ee4aec314fcfe65c19678dc22d1a0a2b297621a"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/operator_diagnostics.py": {
+      "bytes": 5544,
+      "sha256": "8e0a7a3e306058a8cedb8ced49fc3230fef96170a975a60bb8a4d53a30548f18"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/physical_registration.py": {
+      "bytes": 18221,
+      "sha256": "1b34d8bdf1cf78af406c7a71e6729e566395150c4d265cf0806cf09f8b8d5117"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/physical_service.py": {
+      "bytes": 10840,
+      "sha256": "44db50c5b0bb1517f95418289ea85eb5863ace67ac30e5a8913aa7043732ec3b"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/physical_transport.py": {
+      "bytes": 21572,
+      "sha256": "949cf1450a8f75bd5f132b513da928ee6c6ab20de54137e212f6896e01e95324"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/preview_session.py": {
+      "bytes": 3469,
+      "sha256": "6bcd1d625cfa2d695ad85f1866ccff268e957039bcaf96ade80631cd6c8db243"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/registration_publisher.py": {
+      "bytes": 6592,
+      "sha256": "e97eaccca43c90fcd86b582f49d63bcf6d55d2b8ecaa2fdd84726227da21ae5a"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/robot_preview.py": {
+      "bytes": 3307,
+      "sha256": "47cc6613675dfa61e2b27e59a64245953268f3e237897c4fe129ff7da982cf84"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/runtime_diagnostics.py": {
+      "bytes": 1411,
+      "sha256": "595e0cd826fcc861c0d631789185c2f02a306512f1fe5b6c0683191303ecd881"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk020_bootstrap.py": {
+      "bytes": 14131,
+      "sha256": "d685f608b17c596fecd73a3188aa953738dc20a4faf5e0569806a57068bf525b"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk020_bridge.py": {
+      "bytes": 20647,
+      "sha256": "f63694c4df6542780cb4d1d9241b5b5e05ecc5dad8b5d641fd068573f43b4ff2"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk020_clock.py": {
+      "bytes": 10837,
+      "sha256": "4f587eebcf728265d003c3e0677c258b47220bf7ea6bcba8622f343a7d6191ff"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk020_owner.py": {
+      "bytes": 22780,
+      "sha256": "a124795977301e56ca6cbbb6317d1a9386d070ac5c067d28a5065df575c741c1"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk020_runtime.py": {
+      "bytes": 25858,
+      "sha256": "ee5a74ba5d7cd28eccad0331949eec2042250bf32e778f2e80a8f3ae22f74ecc"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/sdk_deploy.py": {
+      "bytes": 4372,
+      "sha256": "e2e48959a9a1113ff1829a3ea6a8fd54c4cd83441123585390dfe4bac8ffe30f"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/session.py": {
+      "bytes": 618,
+      "sha256": "1d3625dd289731e11a1d6ca802f98e05668da252511d9ca780ff14af4a881c10"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/session_recording.py": {
+      "bytes": 9802,
+      "sha256": "1b9101959b05865132ea8f6bd625f42b37f324ca2f93f396aed3921ff6a105c5"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/shared_frame.py": {
+      "bytes": 3947,
+      "sha256": "daaa691369e8a8a06e38302d493ef1245fe490d9359b8f6f1ceca2c34904d9d4"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/site_contract.py": {
+      "bytes": 12452,
+      "sha256": "4657366306deec7206e54fa6a0b919e35149edd65e9ee58c512bf852c7dc7832"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/site_profile.py": {
+      "bytes": 1090,
+      "sha256": "2a7d69ee5731bb31fa7447832c7e5cee9f92eb1f8e8121b399f5d74ee179bf5d"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/state_publisher.py": {
+      "bytes": 6627,
+      "sha256": "df5a77d52142a39f1b95496529fba63a2e58594eefcb6a27a19e67dfa25fed2f"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/supervised_joint_owner.py": {
+      "bytes": 17104,
+      "sha256": "4c1610607c115124116491cd6c03b12414c8c5f68717ab6d88a032f2a0003d85"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/timing.py": {
+      "bytes": 3121,
+      "sha256": "a0bfa2e7ed150f494673ee547e382f36c222148324150e1965b4ebf3dfdbe03d"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/tool_profile.py": {
+      "bytes": 4198,
+      "sha256": "a09169432125477486dee974d1120ae752002f6faebd1b48901d940d24ba118b"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/video_source.py": {
+      "bytes": 16939,
+      "sha256": "87e84a48199506db33735f0bb3f66ecc6c8a3f6438bce544e42a6232bd6a02e5"
+    },
+    "feather-edge/ajux/src/feather_teleop_ajux/zed_capture.py": {
+      "bytes": 12322,
+      "sha256": "8172ab4738950289158218133724b08a9c84f7245dd1ae80f974a65f71858568"
+    },
+    "feather-edge/ajux/tests/test_arm_kinematics.py": {
+      "bytes": 6939,
+      "sha256": "cb577036f2db274aee99502f6478a209c7416d30b4a7fd7cc40a11b295e4097b"
+    },
+    "feather-edge/ajux/tests/test_camera_contract.py": {
+      "bytes": 7466,
+      "sha256": "585a317b3f84af427e46efcf3efdcb1ca6318753b64b961c700da65b9f4dea5e"
+    },
+    "feather-edge/ajux/tests/test_camera_preview.py": {
+      "bytes": 1645,
+      "sha256": "88f65ae1f476eb7ab23c6fb8595f35147738eb1ea038169f84e4efb536a29808"
+    },
+    "feather-edge/ajux/tests/test_control_receiver.py": {
+      "bytes": 6119,
+      "sha256": "1b16ba1fd43f8d9bba762b5c85cc20586975e756a5b242b82db261f8adfbfb7c"
+    },
+    "feather-edge/ajux/tests/test_freshness.py": {
+      "bytes": 2068,
+      "sha256": "47a9666170ed39454d5f45330d97f1eede9ca43f395967651f7e39903ea83a3b"
+    },
+    "feather-edge/ajux/tests/test_joint_display_heartbeat.py": {
+      "bytes": 2080,
+      "sha256": "ea7b0d6023ca6e36694f4605a90d7aba3f4699340a2af70b3bae25eb2474229f"
+    },
+    "feather-edge/ajux/tests/test_physical_service.py": {
+      "bytes": 13617,
+      "sha256": "61c8d75d3ec6b145762d52c7678a14fe3db8abc3fcd3c37df85f79a14bea3006"
+    },
+    "feather-edge/ajux/tests/test_physical_transport.py": {
+      "bytes": 24613,
+      "sha256": "f49353292726a2cc87746fcc5879c7c575eb087067b2dd3125d12a95a769ee28"
+    },
+    "feather-edge/ajux/tests/test_preview_session.py": {
+      "bytes": 2042,
+      "sha256": "c80c65df3b5167a93c94ef362cd1fef7768d109efa7af12e2ae2db98c624ea96"
+    },
+    "feather-edge/ajux/tests/test_robot_preview.py": {
+      "bytes": 4347,
+      "sha256": "b12b9ae2ce6224431b5688190f1033eeb3443d49efeeeaa754d845690c5928cb"
+    },
+    "feather-edge/ajux/tests/test_runtime_diagnostics.py": {
+      "bytes": 2727,
+      "sha256": "80d6cb5549aa71a82ed35812cd33588e10bf7c9e8fccdd6972b69900556d6e49"
+    },
+    "feather-edge/ajux/tests/test_sdk020_bridge.py": {
+      "bytes": 11970,
+      "sha256": "569be4462bd87361163b8d95be981d31703044135688a9a1779983bfbf56ea4b"
+    },
+    "feather-edge/ajux/tests/test_sdk020_owner.py": {
+      "bytes": 12685,
+      "sha256": "2b7d7d7857a8ab565ea0ee90fb783c9ff88fcc3d908d1146f6cb7f86e0605238"
+    },
+    "feather-edge/ajux/tests/test_sdk020_runtime.py": {
+      "bytes": 13859,
+      "sha256": "8cab6f1afe40faf6accf3a1b05a8f8b412b5b1cc8505987ddcd19a719c1d4d16"
+    },
+    "feather-edge/ajux/tests/test_site_contract.py": {
+      "bytes": 12132,
+      "sha256": "a04e29938b42b5ff2bc024b1066456616c525aab8369c0314f3cb4fa82cbe5f9"
+    },
+    "feather-edge/ajux/tests/test_site_probe.py": {
+      "bytes": 6200,
+      "sha256": "fcdbe710c4579fd8a3103072f46f7b8996cda704904bb0b02e0d526a98d2f16e"
+    },
+    "feather-edge/ajux/tests/test_site_profile.py": {
+      "bytes": 1364,
+      "sha256": "62980903f98824429e0d8dc105cef2dd624f6defd046ca1f19496aa4a711fa47"
+    },
+    "feather-edge/ajux/tests/test_state_publisher.py": {
+      "bytes": 7963,
+      "sha256": "dbbbb2de56a1193d0ed7088c77751bf06fb43ff7ad4983dbc3396f6e85f470d6"
+    },
+    "feather-edge/ajux/tests/test_supervised_joint_owner.py": {
+      "bytes": 7501,
+      "sha256": "128ef6c237b9e507ed9cbe450c855882631c7f6d10773991315ac373a83303e3"
+    },
+    "feather-edge/ajux/tests/test_tool_profile.py": {
+      "bytes": 4791,
+      "sha256": "e408950f8d2c733344ad30f06e0cb1506a8aa956cb4c50a89ec709151c55f189"
+    },
+    "feather-edge/ajux/tests/test_zed_capture.py": {
+      "bytes": 5456,
+      "sha256": "84604afb86095861f2c12f2d77d3de6cce2e26356436bbaa077542027620a83f"
+    },
+    "feather-edge/handoff/attach_sdk_owner.py": {
+      "bytes": 3827,
+      "sha256": "5d1ffa627a537230f49ed30ddbc5454e52da907dd70ab50352b3bdcfcd7c2278"
+    },
+    "feather-edge/handoff/build_bundle.py": {
+      "bytes": 4581,
+      "sha256": "fb5ecdbfcbd8cd363009d503717f7b5cae019f585eaea0444c8a255c32cfead2"
+    },
+    "feather-edge/handoff/build_sdk020_bundle.py": {
+      "bytes": 5198,
+      "sha256": "5df187112075751dd2a14be55f1a107ba0d1a1e03c70008083ecf1870c551c1f"
+    },
+    "feather-edge/handoff/camera_dry_run.py": {
+      "bytes": 2545,
+      "sha256": "b1539984afb8d61e9d4833f94b1efc84d395858fdced4909c61ce38ce67f4b5f"
+    },
+    "feather-edge/handoff/dry_run.py": {
+      "bytes": 2486,
+      "sha256": "abf595b4afd5e98bfe16c4830093173b0a6b68794aa7050ec81056fc92073d81"
+    },
+    "feather-edge/handoff/probe_site.py": {
+      "bytes": 6570,
+      "sha256": "373ec03c1a2f4b6be57e503f13f2187f53e4a4551c4c01814f9c73f5df1526dc"
+    },
+    "feather-edge/handoff/qualify_arm_model.py": {
+      "bytes": 4131,
+      "sha256": "55d14c2c8f3cab3de4606f13efb72a48d490e19675a7769ccf9d5a3f9516a1e2"
+    },
+    "feather-edge/handoff/qualify_preview_receiver.py": {
+      "bytes": 5503,
+      "sha256": "24692477849d8cd51daf94b3c809c7a75e9f185e578c4bece81d7e51ee93db19"
+    },
+    "feather-edge/handoff/qualify_sdk_source.py": {
+      "bytes": 7495,
+      "sha256": "bc1b8baab13a2997f3c67599da0c154fcc73c06ab5a2be203165cd74043c5861"
+    },
+    "feather-edge/handoff/qualify_zed_capture.py": {
+      "bytes": 3991,
+      "sha256": "b68d1de760b72f54ffd3da0f0ae10cc0d6d3d2ca618cec1c9b4a84b518cc58c4"
+    },
+    "feather-edge/handoff/recording-credentials.template.json": {
+      "bytes": 83,
+      "sha256": "75e72b85777ce7a0d6790be9b1043b43f77f5d4d9137be415e51b9e5962ecbf8"
+    },
+    "feather-edge/handoff/run_attended_joint_check.py": {
+      "bytes": 4256,
+      "sha256": "c1686bcb26ec398eb3b34ed8e55ab9ad449f87b5d5329ee2ac962cfd08edc14b"
+    },
+    "feather-edge/handoff/sdk020-profile.template.json": {
+      "bytes": 3813,
+      "sha256": "2af9d4b8545671334663fd14cccb8b4aa0370880dee59d6a0c990de824d8142d"
+    },
+    "feather-edge/handoff/sdk020_rehearsal.py": {
+      "bytes": 7197,
+      "sha256": "7674ba09141601527b34255dfc6001597c9c3a68869fc83aa6a64c4064d22bf4"
+    },
+    "feather-edge/handoff/show_supervised_joint_check.py": {
+      "bytes": 2033,
+      "sha256": "c3402204a665a31a34beec190294bcf88a6432969ec9e816c9bd79bee0bab1f8"
+    },
+    "feather-edge/handoff/start_arm_teleop.py": {
+      "bytes": 3336,
+      "sha256": "ce705f6cb4d73ef3214501ff8e2634f25526efa248172414caf533ed2cfe0a83"
+    },
+    "feather-edge/handoff/start_joint_check.py": {
+      "bytes": 12496,
+      "sha256": "2865f5d17e2b6888dc1026cf86267f14dfe1ed06d10bd4ca271c6ec353c36187"
+    },
+    "feather-edge/handoff/start_supervised_joint_owner.py": {
+      "bytes": 8273,
+      "sha256": "9e21b1fca1d5d1fb2813f8a2e30da1c63e1d8fdc005a5c4f06d8addd7d62f831"
+    },
+    "feather-edge/handoff/tools/bare_wrists.template.json": {
+      "bytes": 788,
+      "sha256": "9eeb08d2ea89d708f928541c6e1646ee07cf602dc47f10ee14ab69ecf0e4608a"
+    },
+    "feather-edge/handoff/tools/grippers.template.json": {
+      "bytes": 714,
+      "sha256": "3ff701fb588add63902565b449c89e342e090e724e869cbdcfecfe7cc62fe90f"
+    },
+    "feather-edge/handoff/viewer/kinematic.js": {
+      "bytes": 1253,
+      "sha256": "8f86c5108cbfa1d7bcd14a7b6b234b52f1b003a732e5e3af1863b64cc2d20a15"
+    },
+    "feather-edge/handoff/viewer/robot.js": {
+      "bytes": 4351,
+      "sha256": "a88a5a0a5924d4c0f84d399a31b0ba6fd3f201af77fdfee7d1d81ba344e555ce"
+    },
+    "feather-edge/handoff/viewer/vendor/LICENSE": {
+      "bytes": 1081,
+      "sha256": "bfe119ea4fd413f5f7ca3fcd63adb0c4a073ed39daa2fe7d3e6b769e21272601"
+    },
+    "feather-edge/handoff/viewer/vendor/OrbitControls.js": {
+      "bytes": 38703,
+      "sha256": "b97879c748170baadeb3fb84cea1ffdf4674e283dc06042f34e2acb95a76042c"
+    },
+    "feather-edge/handoff/viewer/vendor/STLLoader.js": {
+      "bytes": 10715,
+      "sha256": "023ed97f848b633d8bcd53d4db3b996d29d0c644088700691297c552257d480b"
+    },
+    "feather-edge/handoff/viewer/vendor/three.core.js": {
+      "bytes": 1403455,
+      "sha256": "eb077d2417f61d3e6d9264c317cabc4ea35769ed6b0ab533067292a550784c20"
+    },
+    "feather-edge/handoff/viewer/vendor/three.module.js": {
+      "bytes": 603113,
+      "sha256": "c8211c69345d2e9949dc7a8ac969380497aa0600a5a8ac6a459c8cd02dd9cb8a"
+    },
+    "feather-edge/operator/Unity/Assets/Editor.meta": {
+      "bytes": 169,
+      "sha256": "119f5fbd59b45de6b4665c71037ad6c6bf1a9a6496a937de6cb2769bedf63eff"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/CameraGeometryBuild.cs": {
+      "bytes": 12016,
+      "sha256": "99a60cfe096a54a4a5fffa6da691af802052b94188af4c8aee04f7c33fc6ddf6"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/CameraGeometryBuild.cs.meta": {
+      "bytes": 59,
+      "sha256": "0aa257ca7ac6b83e8dc3359426422af9d5f0cdad129c8ea148e6bb5628b7c788"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/FeatherOperator.Editor.asmdef": {
+      "bytes": 458,
+      "sha256": "637dc654790066cebce51d1d961fccc43d1f26e098fd5d726f9291302ad23ae1"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/FeatherOperator.Editor.asmdef.meta": {
+      "bytes": 163,
+      "sha256": "44dac6870d345b6709749075e1ca891cce299b83ee3dfbdf3e3b81533cdc0ab4"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/LimitedPitchRollProbe.cs": {
+      "bytes": 3922,
+      "sha256": "8010adf32f34bde7a6ce57d236c67781ce80610bd59fa41a11982e07be713d55"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/LimitedPitchRollProbe.cs.meta": {
+      "bytes": 60,
+      "sha256": "fd92351015997fba9870b454e88be29034e301b32ea50689b6a518f38732eaf2"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/PhysicalControlProbe.cs": {
+      "bytes": 8210,
+      "sha256": "ec990107a0443750f3b1427ad666690e419cc752801fb884cb2350d4e435c76f"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/PhysicalControlProbe.cs.meta": {
+      "bytes": 60,
+      "sha256": "ed3e0ac030b8b806e6dab25d411124ca7cda47769c1a394b2d2d1a52625d5d24"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/QuestBuild.cs": {
+      "bytes": 154094,
+      "sha256": "786e81a29380e88aa79479d046909e933934eee92a77708b14e639fa40820637"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/QuestBuild.cs.meta": {
+      "bytes": 59,
+      "sha256": "48b4779d823d567ffd1fc5e3fc40522ec602dca32192418da71583ba973d3109"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/StereoPreviewProbe.cs": {
+      "bytes": 5724,
+      "sha256": "456539f746ebacd52f25ff2a986c48124e388f93a1c6b58b5cdb98951d532588"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/StereoPreviewProbe.cs.meta": {
+      "bytes": 60,
+      "sha256": "474b0f0cc2b0262c532e38205f69ed8da8bb0f919f53983159d18764ae01be74"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/TeleopAndroidPermissions.cs": {
+      "bytes": 806,
+      "sha256": "4aedafcb2fdd5064c986cd708900051937954ff42fc11d72a1f715dd0992991b"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/TeleopAndroidPermissions.cs.meta": {
+      "bytes": 59,
+      "sha256": "31182e43c9d0d4126d5022d0b5f59befc4a87162ef819be46abfa81be8f98601"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/UrdfReferenceProbe.cs": {
+      "bytes": 7531,
+      "sha256": "05282935b7e98bf3e08e0313878d7149b4d867712156080af6076887bf9090d6"
+    },
+    "feather-edge/operator/Unity/Assets/Editor/UrdfReferenceProbe.cs.meta": {
+      "bytes": 60,
+      "sha256": "ebf2cf964dd5135489adf49374e33f7d39811beb56ae60998882c2680c873b80"
+    },
+    "feather-edge/operator/Unity/Assets/FeatherOperator.Runtime.asmdef": {
+      "bytes": 348,
+      "sha256": "ca32de3b2c83eda441e479a6619332648f24794f973a29c389ba8429f5183381"
+    },
+    "feather-edge/operator/Unity/Assets/FeatherOperator.Runtime.asmdef.meta": {
+      "bytes": 163,
+      "sha256": "6dcd52b95b092d3bf296850bf60beefebe5412b52a8dc9e0f3e10ad169a34f1d"
+    },
+    "feather-edge/operator/Unity/Assets/Generated.meta": {
+      "bytes": 169,
+      "sha256": "66ba2be6dc5da0a77278c0536051f32b7c489ed9511b7794bb80fadac65200a9"
+    },
+    "feather-edge/operator/Unity/Assets/Generated/Control.cs": {
+      "bytes": 83984,
+      "sha256": "26cad66751af9a6f8b8d3fac309fabaa1e76cfbcc0100c5d665bb74dca8d653c"
+    },
+    "feather-edge/operator/Unity/Assets/Generated/Control.cs.meta": {
+      "bytes": 59,
+      "sha256": "96f1ecf99695b55002011c17390dca80570a99c8c2452e00493b2b87ecd2970e"
+    },
+    "feather-edge/operator/Unity/Assets/Generated/State.cs": {
+      "bytes": 22425,
+      "sha256": "33e8b5faeb387ef841f29f7ee2f8ae1fdc3d3bec70bf1189d8f55d7f9b753f26"
+    },
+    "feather-edge/operator/Unity/Assets/Generated/State.cs.meta": {
+      "bytes": 59,
+      "sha256": "dc66eb1b94dd19c0f197d01911ba942f3bf881fbddda4be7dfdfe9616091e791"
+    },
+    "feather-edge/operator/Unity/Assets/Resources.meta": {
+      "bytes": 169,
+      "sha256": "60ccb2622e0e14f40325dd46285d51587f761f5d3f592ecd252268ad0efa4de5"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/ImmersiveCamera.shader": {
+      "bytes": 2982,
+      "sha256": "24999081e1b29ca80ccddd7e91c487d0af6a1621a07d7d99e20701a0db280984"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/ImmersiveCamera.shader.meta": {
+      "bytes": 201,
+      "sha256": "c1f29cdbd7b552ee8e76d1ef5e1459ed05ed0e459c7b68d9651cdd43c2b14b8a"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/LiveKitSdkVersionInfo.txt": {
+      "bytes": 5,
+      "sha256": "f22abd6773ab232869321ad4b1e47ac0c908febf4f3a2bd10c8066140f741261"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/LiveKitSdkVersionInfo.txt.meta": {
+      "bytes": 155,
+      "sha256": "c5ad546762e470c2f89d04e28f54ffb5e2657bbf1bc8f6996def64c0f9f56cf7"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/UrdfReferenceRings.shader": {
+      "bytes": 2680,
+      "sha256": "0d4ef5f0bfc4586b6cdcfdb779b931134c1613b03839c51afdbbd9aa8c4eb971"
+    },
+    "feather-edge/operator/Unity/Assets/Resources/UrdfReferenceRings.shader.meta": {
+      "bytes": 60,
+      "sha256": "cffc8dda77353756e8de79939f22f65ece1780f4c442156229762001a5244c1e"
+    },
+    "feather-edge/operator/Unity/Assets/Scenes.meta": {
+      "bytes": 169,
+      "sha256": "55e1d45f359ee25762816a4c41c8cc7717098fbb4795acea196e93af6b14b850"
+    },
+    "feather-edge/operator/Unity/Assets/Scenes/Teleop.unity": {
+      "bytes": 3539,
+      "sha256": "2dab5017419a2ee28505c5594da8f22a492895f3ae30dd8afc70a6a0c52ddc1a"
+    },
+    "feather-edge/operator/Unity/Assets/Scenes/Teleop.unity.meta": {
+      "bytes": 152,
+      "sha256": "2eef9e828e29aafc347d6808a47438a338648e9a7669a5521175fb5a9b931216"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts.meta": {
+      "bytes": 169,
+      "sha256": "75b846c8a5ca398267623ffbe6173e8827a35efac6ef59179412930789b49b1a"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/BoundedDualTeleop.cs": {
+      "bytes": 12071,
+      "sha256": "b5acf32e83ca993858c873c2eed1a7a6a3fb9e4faa783e9a505d37b819a3fd36"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/BoundedDualTeleop.cs.meta": {
+      "bytes": 59,
+      "sha256": "444c97bc15c21d982a806352eb27513b8abbb6adcdc05d6af1ccb7b4432a40c6"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraLens.cs": {
+      "bytes": 4133,
+      "sha256": "a2e9a7b87362c2c46e21d13f79b01d0628d8e3f7161b4db47bb614d455ea6f6b"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraLens.cs.meta": {
+      "bytes": 59,
+      "sha256": "3dbb75080fd55d930028ca5a5a906178dd950df0ea3a08ca088e1113d6cb77c0"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraMotionPose.cs": {
+      "bytes": 2971,
+      "sha256": "a0baa6fa602c9d23fa87723862e38e59285ba3dbe2dd3477819038d9b7e87aa3"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraMotionPose.cs.meta": {
+      "bytes": 59,
+      "sha256": "e04de3b69938501b15db3c0d06ce2489e46a66e1d2f113978b3e5780a28a9f15"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraRefreshFeature.cs": {
+      "bytes": 1625,
+      "sha256": "a4d306ff20b1d569e5faac6960083a551fde0812c336076f803fedc144732621"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraRefreshFeature.cs.meta": {
+      "bytes": 59,
+      "sha256": "45405a51947372da5906df9e77c41e8775a2fd3be3db3b66c54d5eafb6988b49"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraWire.cs": {
+      "bytes": 4028,
+      "sha256": "7014f8ea4cb6ed4aa151b54918efd2fde05a5f6680ecbe379596a66b371edf42"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/CameraWire.cs.meta": {
+      "bytes": 59,
+      "sha256": "19db70662f04f6af74fdf50ae7ac4f206a1239207c237ee327f53c1715d81884"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ClockBounds.cs": {
+      "bytes": 2861,
+      "sha256": "e05cde8d92fd55b8348e6aa05d0f2b06a71d116d6a6512bc3d52198dfd293c03"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ClockBounds.cs.meta": {
+      "bytes": 59,
+      "sha256": "8af4ccb0279e41d8460f3354c5aa76dbca8264a62f86b68b64e55deb56d75554"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ControllerAnimator.cs": {
+      "bytes": 2969,
+      "sha256": "bf2b8a7dfed1eb9f739197c79cef55feb3686671f9630e1698617782a9bb2cb3"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ControllerAnimator.cs.meta": {
+      "bytes": 240,
+      "sha256": "8956154f92253e414064bdd9c59ce8a2ca42b5fda7dfa477b9a79947a92bc8ea"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/FeedbackClock.cs": {
+      "bytes": 903,
+      "sha256": "6c4df24c87c21ff4cc07ad6f7d1d59ebf8a6de63daa36dea43107f18a4c1a8d8"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/FeedbackClock.cs.meta": {
+      "bytes": 59,
+      "sha256": "f342aa79e520d0b1032251b36786ef421dfc2c5625c37d059b8e051ad18e9c41"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/HandTargetWidget.cs": {
+      "bytes": 4595,
+      "sha256": "8fef8bc257eef3908661db2b2d3970aaa403570871378e3fa0f1a3b38573e4c3"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/HandTargetWidget.cs.meta": {
+      "bytes": 59,
+      "sha256": "3064c930791c9f454adf13d4ae60bd48ca44d13b2d537440e7ec4b1d007bd289"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ImmersiveCameraView.cs": {
+      "bytes": 6264,
+      "sha256": "4b53b0c7ca32a47b3f6282d6aa303b314aaa09437908e02bbb1ba245635f5bf1"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/ImmersiveCameraView.cs.meta": {
+      "bytes": 59,
+      "sha256": "77a2463fe615e93a9a5c1c1605e6e0974aedd940a7565e9f6dde4f2581d0ad38"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/LimitedPitchRollTrial.cs": {
+      "bytes": 12595,
+      "sha256": "b438b887e5781d71082a66c038595d9c8ca2e8da0f42b92baeae011d9c2bb02e"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/LimitedPitchRollTrial.cs.meta": {
+      "bytes": 60,
+      "sha256": "73087004bb5d463a9fd2314dc244f9266acc52802c984def5768f7c859343341"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/MeasuredLeftModel.cs": {
+      "bytes": 3279,
+      "sha256": "6d9a55bf36376c22f72436f010ff2b158b9baf9951a13c0b47a72325b1a6a68a"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/MeasuredLeftModel.cs.meta": {
+      "bytes": 59,
+      "sha256": "02b65b4cc9d9f5adf5e4d5a32da3b44b0f4b1ac9513ce2b3ed07f74aa30a51aa"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/MediaStats.cs": {
+      "bytes": 4728,
+      "sha256": "937934a00b23d43c803e25814f81d3a5357276f3d1333a243a8e78b639df2772"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/MediaStats.cs.meta": {
+      "bytes": 59,
+      "sha256": "0290d2dd243edcbf76249063a58d287738335841cc2c3fb2a0bcc4ee7b341db3"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/NativeRobotScene.cs": {
+      "bytes": 14856,
+      "sha256": "bc162bd52d283bd632f840059184ae6796363c909b6db4246318280d4beacd83"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/NativeRobotScene.cs.meta": {
+      "bytes": 59,
+      "sha256": "75460e61fe7e699a78e371724f0d614513011ab1f18b7750d3786a2897a78e05"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/PhysicalSourceGate.cs": {
+      "bytes": 8522,
+      "sha256": "517a7c72edb03d4dd02684715777f739c34843cdf7c0933eafc3a99422aa049c"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/PhysicalSourceGate.cs.meta": {
+      "bytes": 60,
+      "sha256": "107066f764e00ac920ef7dff9f65d98073fc04208e53b32f3ecb7c0c64179b90"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/QuestTeleop.cs": {
+      "bytes": 85365,
+      "sha256": "e93d8e1d2bed26699ebe1d7ff4e5abb5b10035a8f9360d4d3fc52d08e6d4970f"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/QuestTeleop.cs.meta": {
+      "bytes": 59,
+      "sha256": "9bdf5331785cbe0bc2856c8b07f2c9847105c4b3a7b0b3cec9d4c7b8d10947d2"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/RightStickRouter.cs": {
+      "bytes": 969,
+      "sha256": "c8f6cb187a53cfbddcd58e5f56461468ff3865bae59cfa1cc56ae2f22499bd20"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/RightStickRouter.cs.meta": {
+      "bytes": 59,
+      "sha256": "64786252c58129764e939910f861e9ee83966ee796c05ec281d7a63ce81349b1"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/TeleopDiagnostics.cs": {
+      "bytes": 4674,
+      "sha256": "7861e0503053545f086537b6c5762d314c4a5178092bd132f99d1d04a5a3e26a"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/TeleopDiagnostics.cs.meta": {
+      "bytes": 60,
+      "sha256": "26da094b1b5b9caff19b99f29e18e9ed532366220d3b0277abc02f1d02fffa60"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/TeleopTrace.cs": {
+      "bytes": 5316,
+      "sha256": "0598e380c8ef38d35a2a30b01a4b34098f661cc8a575dd69197a00207152d107"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/TeleopTrace.cs.meta": {
+      "bytes": 59,
+      "sha256": "f47217236cb0f97a649b595db87354c362220ac260e0ae46928e275466f1f2c1"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/UrdfWristReference.cs": {
+      "bytes": 22930,
+      "sha256": "59dc8835347980a225620acf538761692ed4c25c641c2678c4bf53f384bbbd23"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/UrdfWristReference.cs.meta": {
+      "bytes": 60,
+      "sha256": "c950458556a598d4c397fc6659673adee2962beaf3904e73d6ea0e6799042b7f"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/WristGrabTarget.cs": {
+      "bytes": 10069,
+      "sha256": "32e9ba65f4daccbca197bc823b3e3c39c3af9b64621d425517895fad867736a3"
+    },
+    "feather-edge/operator/Unity/Assets/Scripts/WristGrabTarget.cs.meta": {
+      "bytes": 59,
+      "sha256": "154906c96ae7c328b2223d73cfb429f0b1b4981a2ddbb84d5c19bdc0183d8bb4"
+    },
+    "feather-edge/operator/Unity/Assets/XR.meta": {
+      "bytes": 169,
+      "sha256": "b77be0461560386f78a03c62e1b9ca2aca3f36fb5ca98d91bf8dd6a5ae102edb"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Loaders.meta": {
+      "bytes": 169,
+      "sha256": "cc6cb96a07320bc14d5dccf69e11a19b034247bc469a5d328451b5a6f0788d4a"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Loaders/OpenXRLoader.asset": {
+      "bytes": 452,
+      "sha256": "3dade780ddfc9ef1e12c3275788df48569ad586f9310d96cd91105e1c5739a7a"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Loaders/OpenXRLoader.asset.meta": {
+      "bytes": 186,
+      "sha256": "e61cd02252c83eeae4197955ac971bf9ad37833af4748e34c5829397b3e8d67d"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Settings.meta": {
+      "bytes": 169,
+      "sha256": "7bba0698e5ae25e697efed11e0021f0aa9ce5170a570bf8114f0396d56c58e0d"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Settings/OpenXR Editor Settings.asset": {
+      "bytes": 580,
+      "sha256": "bd7359b5bd0cb004c5a83e35f20e58bec0274ddef489a00001d765b2dad8613a"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Settings/OpenXR Editor Settings.asset.meta": {
+      "bytes": 186,
+      "sha256": "bc25f5c29d5b7436d0060071177b9ccf628f07b7576e2ac154b50290b19bb84d"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Settings/OpenXRPackageSettings.asset": {
+      "bytes": 17715,
+      "sha256": "d72edacf04fe066caed4631fe7d2625ba8bbc13e637f77342a6f293cef8d6d0f"
+    },
+    "feather-edge/operator/Unity/Assets/XR/Settings/OpenXRPackageSettings.asset.meta": {
+      "bytes": 186,
+      "sha256": "012c432001cf953abde7d4a0a2ed7b06f6650417e0b551ed071cf27feeee7933"
+    },
+    "feather-edge/operator/Unity/Assets/XRGeneralSettings.asset.meta": {
+      "bytes": 186,
+      "sha256": "33e37873ec5429a38b8804ab07edfea4b27c5de5d6d57eb31c427abce992ef15"
+    },
+    "feather-edge/operator/Unity/Assets/XRManager.asset.meta": {
+      "bytes": 186,
+      "sha256": "b4bd53b090780fde26bd761041ce33c3ced559964cc19cc73d4d3d2da2ab190e"
+    },
+    "feather-edge/operator/Unity/Assets/link.xml": {
+      "bytes": 424,
+      "sha256": "5cc0d44f659a88c49ffce16534696149aabf62ed4868551d464f2f665e67dca0"
+    },
+    "feather-edge/operator/Unity/Assets/link.xml.meta": {
+      "bytes": 60,
+      "sha256": "08e4f1d024760c61b4a6ea7c340842503567bb043d67d8f4f040193a450bfb0b"
+    },
+    "feather-edge/operator/Unity/Packages/manifest.json": {
+      "bytes": 715,
+      "sha256": "21ea61cc29645fc1e7d9579f93207353b25a364f04b3ff0eb73132c38fae70be"
+    },
+    "feather-edge/operator/Unity/Packages/packages-lock.json": {
+      "bytes": 5796,
+      "sha256": "984d629bdf10cc5ba9f92b3d0acfb29528d4a6450dc132c79f1314ec3a3d3b08"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/AudioManager.asset": {
+      "bytes": 521,
+      "sha256": "18f06b605aa312b62ee54ba915c716831a7b05b155312013b43729540078f7db"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/ClusterInputManager.asset": {
+      "bytes": 114,
+      "sha256": "40e65dd214bf254955d2c8829ca8ce2130fd3510485560ce012e9a1ddd93e623"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/DynamicsManager.asset": {
+      "bytes": 1574,
+      "sha256": "d102dd312ef330f5e5ca255c070fb34f68f59ec633d1e9fd67e2f2f6f88f66c8"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/EditorBuildSettings.asset": {
+      "bytes": 495,
+      "sha256": "903b2c324711e95cd2bd21163f29d7c8245c411c7542a577edcb50ab1ec02b33"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/EditorSettings.asset": {
+      "bytes": 1601,
+      "sha256": "552fbe61936b0a6267e95045eab3a27a228c2a7747c8f67f031e0581b5c42e6b"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/GraphicsSettings.asset": {
+      "bytes": 2568,
+      "sha256": "85d0c217dbbbd8b6ea45d8231cc468ee9a73aae2d79957b808df780889dce84f"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/InputManager.asset": {
+      "bytes": 5733,
+      "sha256": "94b92bd15daf7453e4692ecd69bc2c6cefb7545822eb6466af78f4ab3fb34faa"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/MemorySettings.asset": {
+      "bytes": 1226,
+      "sha256": "2c9e2339b4fa50f4782840d37dde021508d411b99278614cba335d206edb1738"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/MultiplayerManager.asset": {
+      "bytes": 232,
+      "sha256": "ce4075d7a7dd8ac7ffe55de2427692c63f90dae398208bd80cec0f27cbe09f4b"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/NavMeshAreas.asset": {
+      "bytes": 1332,
+      "sha256": "d3eb7e72cf17be039780311b8a361cd5ee8408da828ece4551f8a0de446985da"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/Physics2DSettings.asset": {
+      "bytes": 1862,
+      "sha256": "1cfc0c8fbceec604fd7cd2a06c04ff05dddee6335b75c92b0f5715ad80ba9490"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/PresetManager.asset": {
+      "bytes": 146,
+      "sha256": "29c125923fe6e29f90190d4fce1c82d660e7051546e2c9d02908d18c9cf2436c"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/ProjectSettings.asset": {
+      "bytes": 22242,
+      "sha256": "4e7e1de868ffd95f067ac7e71c2a385c12c5a6dad5f2c1f4dd39d5c033878771"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/ProjectVersion.txt": {
+      "bytes": 85,
+      "sha256": "4a18b4936a9f83ec28b32cf336e6f62f6b00ddf12a48c792feac779add1380f3"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/QualitySettings.asset": {
+      "bytes": 9802,
+      "sha256": "f1f893b1be47ad2442f58338dd7c860dc1986bb317e2f5bb31084454ffabbf4c"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/SceneTemplateSettings.json": {
+      "bytes": 3535,
+      "sha256": "bb9098b3bfcde78d93e264b96f7b77b5430e64e8c57a7aad7f5a5d9c3945e16a"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/TagManager.asset": {
+      "bytes": 384,
+      "sha256": "ba0fc9a31e0e92db24a4641274512353665c197833f42af08b54b13f98e8a010"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/TimeManager.asset": {
+      "bytes": 305,
+      "sha256": "3396f52fdc16d445024e01d7a2d99db6f0a37569d1d73c0302e9ffb857d90287"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/UnityConnectSettings.asset": {
+      "bytes": 1060,
+      "sha256": "190c680da9dc83806ec3b11332f980515bf9746b977cd928c1f8ea115c332e76"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/VFXManager.asset": {
+      "bytes": 524,
+      "sha256": "93d301bf8a59b5e07eff03c1c110e8c7ec278891ee9c879765fd010fc425e694"
+    },
+    "feather-edge/operator/Unity/ProjectSettings/VersionControlSettings.asset": {
+      "bytes": 172,
+      "sha256": "e199cdfa6a8f2bf33cfd47e549198f13e3eb2a5099e908fdb4e0f14d939ccc6b"
+    },
+    "feather-edge/schemas/control.proto": {
+      "bytes": 3402,
+      "sha256": "35fd2434658721287560a7008e9bf70280f2f9e3ae37b16c0cbbb194f6ae0b17"
+    },
+    "feather-edge/schemas/state.proto": {
+      "bytes": 907,
+      "sha256": "eefe4c4c25fdf96a67614b796c335eb709e7db1525ce0462f01f6c022c5cbf14"
+    },
+    "feather-edge/server/Dockerfile": {
+      "bytes": 381,
+      "sha256": "29443af9d7a0f0b655cd0db479f1310837d11365dfcdc0a7968e5f6e53ddbe6e"
+    },
+    "feather-edge/server/package-lock.json": {
+      "bytes": 43306,
+      "sha256": "949be14bc3fbcd6013e98763ccfb1db60b96a42a54b6e5c957eaf2ab5680bbe9"
+    },
+    "feather-edge/server/package.json": {
+      "bytes": 590,
+      "sha256": "53b3e13ab7409640019bc9acd4da13c7b31ad92a23edc97e4f45f671a0099fa2"
+    },
+    "feather-edge/server/src/auth.ts": {
+      "bytes": 578,
+      "sha256": "d6397227356dec35905fa70a2c010c37700c410e2aac693a232f579afb8aad7d"
+    },
+    "feather-edge/server/src/config.ts": {
+      "bytes": 898,
+      "sha256": "229de47b596ebddcc9940739f541910a6f345b3fc4e736e5a25c7fa9ea52ed85"
+    },
+    "feather-edge/server/src/index.ts": {
+      "bytes": 2475,
+      "sha256": "b3f14af1fa685ad9f4b22aac22a9dd2fc0c98f48451298cda9dde857ca1ef72b"
+    },
+    "feather-edge/server/src/token.ts": {
+      "bytes": 1060,
+      "sha256": "b7a53177221981dbb393dceaa8926078b761f4c1b2224c7f600a5b4c8324ba36"
+    },
+    "feather-edge/server/tsconfig.json": {
+      "bytes": 453,
+      "sha256": "4cfe441c70d492ac731c106c49339328e5ca7a9a7c459466ad9bec4690164b53"
+    },
+    "feather-edge/server/worker/index.ts": {
+      "bytes": 5153,
+      "sha256": "f33a6c5a4546fa1fc00d948b665c7eb04d41bd0c45e852061206ae2a827607ed"
+    },
+    "feather-edge/server/worker/test-preview.mts": {
+      "bytes": 4635,
+      "sha256": "4f4a186f371df4944bebc492d504b610192fde74441e5d9e2ca34f76965be512"
+    },
+    "feather-edge/server/wrangler.example.toml": {
+      "bytes": 388,
+      "sha256": "224fb82a889d09d531fa6b830f691baa39d63c40b0cd5f1a7230854f83eed170"
     },
     "minimal/CALCULATIONS.md": {
       "bytes": 2761,
@@ -3817,6 +4693,10 @@
       "bytes": 4229,
       "sha256": "ef8f2d22fd774a32622b670e82478aaa062069dbeebead359be57fffaf45fe93"
     },
+    "run-sim.sh": {
+      "bytes": 856,
+      "sha256": "5a31b36912e83403eb34cf4f77c8a154f080a8c03989f5b898fafccbd2be8c9c"
+    },
     "sub-agent-prompt.md": {
       "bytes": 1086,
       "sha256": "c093c081d0c11617ae43339aed54525a8dc4de5cc61166f5ccec5ff1bca1cbdd"
@@ -3828,6 +4708,22 @@
     "test_bootstrap_decisions.py": {
       "bytes": 1609,
       "sha256": "7f5a25ef2db52d8899ddcb1d05ed708d7eb82b5f5e7c0cfb247c8d799198c645"
+    },
+    "tools/wan-replay/README.md": {
+      "bytes": 1545,
+      "sha256": "f3c77c943fda3a044315e15f31324b1467af4ef6f5a0872fda9b726ffeae3587"
+    },
+    "tools/wan-replay/corpus.py": {
+      "bytes": 3602,
+      "sha256": "9cd83a9c87dd3ab6a99cd1328bf44753dfb91871e8ce2c4704566547589b7382"
+    },
+    "tools/wan-replay/measured_proxy.py": {
+      "bytes": 18411,
+      "sha256": "92c193b09a631bd60f1544673d96fcec4c5a469a9c52415a8f16899a4a775a80"
+    },
+    "tools/wan-replay/proxy_live.py": {
+      "bytes": 7512,
+      "sha256": "3f4b08059761c0880dd7b2e95b6377c381bf00b1d7b9790d7257a83eea8eb89c"
     }
   }
 }

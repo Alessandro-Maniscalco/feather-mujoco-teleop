@@ -1,6 +1,14 @@
-# Teleoperation source staging
+# Feather Quest teleoperation
 
 For the Quest build with the Linear 4310 grippers and 1:1 wrist movement, follow the [computer setup guide](docs/QUEST_4310_SETUP.md).
+
+```sh
+bash run-sim.sh
+```
+
+The default starts a finite local MuJoCo preview in Disabled mode. Use `--latency-profile wan-mujoco-v2` for the WAN timing profile. [Measured replay setup](tools/wan-replay/README.md) adds the loopback replay route and uses the separately retained measurement bundle.
+
+[Feather Edge](feather-edge/README.md) contains the earlier Jetson SDK adapter, Unity operator sources, and LiveKit session services. The current Quest browser controls the simulator. The physical Feather path still requires matching hardware inputs, integration and on-robot validation.
 
 **Goal:** Give developers a source-only starting point for Feather MuJoCo teleoperation.
 

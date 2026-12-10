@@ -5,6 +5,9 @@
 | Location | Purpose |
 | --- | --- |
 | `minimal/preview.py`, `minimal/attended.py` | Finite preview and owned service launch; starts disabled. |
+| `run-sim.sh` | Starts a local 4310 preview using the prepared model. |
+| `tools/wan-replay/` | Loopback bridge for the exact retained Manila–California trace. |
+| `feather-edge/` | Earlier robot SDK, Unity operator, schemas and cloud session code. |
 | `minimal/runtime.py`, `minimal/native_driver/` | Simulation owner, motion and sampled-collision handling, and native execution. |
 | `minimal/route_qualification.py`, `minimal/route_helpers/` | Local impaired-link qualification and its reviewed proxy/readback sources. |
 | `neck-follow/candidate/src/teleop_v2/` | Shared model, control, media, process-lifetime and numerical components. This also contains older alternative implementations. |

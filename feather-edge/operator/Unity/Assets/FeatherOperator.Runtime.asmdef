@@ -1,0 +1,17 @@
+{
+  "name": "FeatherOperator.Runtime",
+  "references": [
+    "LiveKit",
+    "Unity.InputSystem",
+    "Unity.XR.Interaction.Toolkit",
+    "Unity.XR.CoreUtils",
+    "Unity.XR.OpenXR",
+    "Unity.ugui"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Google.Protobuf.dll",
+    "Newtonsoft.Json.dll"
+  ],
+  "autoReferenced": true
+}

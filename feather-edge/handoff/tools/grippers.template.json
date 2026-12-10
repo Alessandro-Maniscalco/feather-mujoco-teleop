@@ -1,0 +1,39 @@
+{
+  "schema": "teleop-tool-v1",
+  "id": "grippers",
+  "configuration": "grippers",
+  "model_sha256": null,
+  "site_approved": false,
+  "sides": {
+    "left": {
+      "tcp": {
+        "link": null,
+        "position_m": null,
+        "quaternion_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "added_mass_kg": null,
+      "added_com_m": null,
+      "collision_geometry_sha256": null
+    },
+    "right": {
+      "tcp": {
+        "link": null,
+        "position_m": null,
+        "quaternion_xyzw": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      "added_mass_kg": null,
+      "added_com_m": null,
+      "collision_geometry_sha256": null
+    }
+  }
+}

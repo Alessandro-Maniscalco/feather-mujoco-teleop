@@ -1,0 +1,22 @@
+{
+  "name": "FeatherOperator.Editor",
+  "includePlatforms": [
+    "Editor"
+  ],
+  "references": [
+    "FeatherOperator.Runtime",
+    "LiveKit",
+    "Unity.InputSystem",
+    "Unity.XR.Interaction.Toolkit",
+    "Unity.XR.CoreUtils",
+    "Unity.ugui",
+    "Unity.XR.Management",
+    "Unity.XR.Management.Editor",
+    "Unity.XR.OpenXR",
+    "Unity.XR.OpenXR.Editor"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Google.Protobuf.dll"
+  ]
+}

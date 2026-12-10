@@ -21,6 +21,8 @@ Python versions below are declared in `neck-follow/candidate/pyproject.toml` and
 
 `neck-follow/candidate/operator/preview/package-lock.json` declares Three.js 0.186.1 (MIT), and Playwright and Playwright Core 1.64.1 (Apache-2.0, development dependencies). The actual Three.js package includes its copyright and license text; Playwright packages include their own notices. Chromium is obtained separately.
 
+The older Feather handoff viewer includes its archived Three.js modules and [MIT license](feather-edge/handoff/viewer/vendor/LICENSE). The Feather Edge Unity package manifest points to separately acquired Unity and LiveKit packages. The private geometry and controller asset bundle remains external.
+
 The lockfiles also contain transitive and platform-dependent components; consult the exact installed distributions for their license and notice files. For example, the local Qhull distribution contains its own `COPYING.txt`; NumPy, SciPy, MuJoCo and LiveKit distributions include additional bundled-component notices. A wheel, native executable, browser, server or other bundle requires an inventory and notices for its actual bytes, including bundled libraries and their terms. The source export does not include the installed environments or generated binaries under its ordinary candidate boundary.
 
 Python, uv, Node.js, a compiler, FFmpeg, EGL, systemd and LiveKit server are independently acquired tools or system components and are not licensed by this project. The separately obtained model meshes, URDF, scene and collision profile have unresolved provenance and redistribution rights; the asset hashes establish identity only.

@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feather-teleop-ajux"
+version = "0.1.0"
+description = "Robot-side LiveKit gateway for Feather cloud teleoperation"
+requires-python = ">=3.9"
+dependencies = [
+    "livekit==1.1.20",
+    "livekit-api==1.2.1",
+    "protobuf>=6.33.0,<7.0",
+    "opencv-python>=4.8.0",
+    "httpx>=0.27.0",
+    "numpy>=1.24.0",
+    "websockets>=14.0,<17",
+]
+
+[project.optional-dependencies]
+sdk = ["feathersdk==0.2.0"]
+hardware-model = ["pin==4.1.0"]
+recording = ["av==16.0.1"]
+dev = ["pytest", "mypy", "ruff"]
+simulation = ["mujoco==3.14.0", "pin==4.1.0", "ruckig==0.15.3", "scipy>=1.15", "Pillow", "fastapi", "uvicorn"]
+
+[project.scripts]
+feather-teleop-ajux = "feather_teleop_ajux.main:main"
+feather-teleop-preflight = "feather_teleop_ajux.sdk_deploy:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

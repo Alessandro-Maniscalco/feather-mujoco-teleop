@@ -1,0 +1,13 @@
+name = "feather-session-broker"
+main = "worker/index.ts"
+compatibility_date = "2026-10-06"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[vars]
+LIVEKIT_URL = "wss://example.invalid"
+ROOM_NAME = "feather-sim"
+PHYSICAL_PREVIEW_ROOM = "feather-preview"
+PHYSICAL_ROBOT_ROOM = "feather-robot"
+
+# Supply operator passwords and signing credentials through Worker secret bindings.

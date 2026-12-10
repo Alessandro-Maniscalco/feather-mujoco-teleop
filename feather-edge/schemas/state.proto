@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package feather.teleop;
+option csharp_namespace = "FeatherTeleop.Protobuf";
+
+// Robot -> operator state message.
+// Published on LiveKit data topic "robot.state".
+message StateMessage {
+  string session_id = 1;
+  uint64 seq = 2;
+  uint64 timestamp_ns = 3;     // Ajux wall-clock time in nanoseconds.
+  bool robot_connected = 4;  // True when Ajux is joined to LiveKit and healthy.
+  bool control_active = 5;   // True when Ajux is accepting control messages.
+  bool actuator_enabled = 6; // True only when actuation is explicitly enabled.
+  float battery_voltage = 7; // 0.0 if unavailable.
+  string error_flags = 8;    // Empty if none; otherwise comma-separated flags.
+  string simulation_status_json = 9; // wrist errors, lease, calibration, POV, head and IK
+  bool simulation_only = 10;
+  bytes simulation_status_gzip = 11; // negotiated with control capability; bounded expansion
+}

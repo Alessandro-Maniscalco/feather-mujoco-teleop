@@ -9,6 +9,13 @@ build/
 dist/
 .env
 .env.*
+/feather-edge/server/wrangler.toml
+/feather-edge/operator/Unity/Library/
+/feather-edge/operator/Unity/Temp/
+/feather-edge/operator/Unity/Logs/
+/feather-edge/operator/Unity/UserSettings/
+/feather-edge/operator/Unity/Assets/Resources/*.bytes
+*.apk
 *.pem
 *.key
 *.p12

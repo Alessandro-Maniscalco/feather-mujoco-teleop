@@ -4,6 +4,8 @@
 
 The simulation owner requires Ubuntu Linux with the `6.8.0-147-generic` kernel and its matching headers, a user systemd session and EGL. A Mac can forward the Quest USB connection to dcf-lab over SSH. The source branch requires the separate model-input archive from the existing dcf-lab account.
 
+If the model and environment are already prepared, run `bash run-sim.sh` from the checkout for a two-minute local preview. Use `bash run-sim.sh --attended --seconds 1800` for the recorded attended launch when that output filesystem has at least 8 GiB plus 64 MiB free. Each run starts Disabled. Pass `--latency-profile wan-mujoco-v2` to exercise that timing profile, or follow the [measured replay guide](../tools/wan-replay/README.md) to add the recorded delay trace.
+
 ## Use the lab replay from a Mac
 
 Connect the Quest to the Mac and accept USB debugging. With Android platform-tools installed, start the prepared lab preview and tunnel in one terminal:

@@ -1,0 +1,13 @@
+<linker>
+  <assembly fullname="LiveKit">
+    <type fullname="LiveKit.VideoFrame">
+      <field name="_info" />
+    </type>
+  </assembly>
+  <assembly fullname="FeatherOperator.Runtime">
+    <type fullname="CameraFrame" preserve="all" />
+    <type fullname="CameraIntrinsics" preserve="all" />
+    <type fullname="FrameCameraPose" preserve="all" />
+    <type fullname="HandScreenBox" preserve="all" />
+  </assembly>
+</linker>

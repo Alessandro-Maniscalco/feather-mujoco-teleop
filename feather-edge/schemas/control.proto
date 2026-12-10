@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package feather.teleop;
+option csharp_namespace = "FeatherTeleop.Protobuf";
+
+// Pose in 3D space.
+// Positions are in meters. Orientation is a normalized quaternion (x, y, z, w).
+message Pose {
+  float x_m = 1;
+  float y_m = 2;
+  float z_m = 3;
+  float qx = 4;
+  float qy = 5;
+  float qz = 6;
+  float qw = 7;
+}
+
+// Operator -> robot control message.
+// Published on LiveKit data topic "robot.control".
+message ControlMessage {
+  string session_id = 1;       // Server-issued session / room scope.
+  string lease_id = 2;         // Optional safety lease token.
+  uint64 seq = 3;              // Monotonically increasing sequence number.
+  uint64 timestamp_ns = 4;     // Sender wall-clock time in nanoseconds.
+  bool control_enabled = 5;    // True only while the operator actively holds enable.
+  string coordinate_frame = 6; // e.g. "unity_right_handed_y_up".
+
+  Pose left_hand = 7;
+  Pose right_hand = 8;
+  // Controller extension, required by the MuJoCo backend. Tracking is explicit;
+  // absent fields from old clients fail closed rather than inventing validity.
+  Pose head = 9;
+  bool left_tracked = 10;
+  bool right_tracked = 11;
+  bool head_tracked = 12;
+  bool left_clutch = 13;
+  bool right_clutch = 14;
+  string action = 15; // calibrate, enable, stop, toggle_view (legacy), toggle_camera_control
+  double sample_time_s = 16; // monotonic sender clock, not a synchronized wall clock
+  string source = 17; // quest-controller-livekit or simulation-validation
+  float motion_scale = 18; // simulation translation gain, 0 means legacy 1.0; changes require calibration
+  Pose left_wrist_target = 19; // absolute robot forward/left/up metres, XYZW
+  Pose right_wrist_target = 20;
+  bool wrist_targets_robot_frame = 21; // direct 3D cubes; false preserves relative controller mode
+  float camera_yaw_axis = 22; // right stick: positive looks right
+  float camera_pitch_axis = 23; // right stick: positive looks up
+  float base_forward_axis = 24; // left stick: positive drives forward
+  float base_turn_axis = 25; // left stick: positive turns right
+  bool camera_teleop = 26; // camera feedback interface, starts in joystick mode
+  bool wrist_targets_base_frame = 27; // absolute wrist goals relative to measured base_link
+  uint32 protocol_version = 28; // 2: source-age contract and independently ordered actions
+  string client_epoch = 29; // resets only with a new authenticated participant
+  string clock_sync_id = 30; // robot-issued clock exchange identity
+  double clock_receive_s = 31; // sender receipt time of that exchange
+  uint64 action_id = 32; // reliable, idempotent action order; independent of pose seq
+  uint64 control_generation = 33; // a pose cannot overtake its prerequisite action
+  uint64 calibration_revision = 34;
+  uint32 displayed_frame_id = 35;
+  double displayed_capture_time_s = 36;
+  float feedback_speed_scale = 37; // validated [0,1], zero requests bounded hold
+  uint64 left_grab_id = 38; // selected grip identity; zero uses legacy recovery
+  uint64 right_grab_id = 39;
+  float torso_lift_axis = 40; // R3-held right stick vertical lift, [-1,1]
+  bool accept_compressed_state = 41; // capability only; changes no motion permission
+  float left_closure = 42; // normalized coordinated hand closure, open=0 closed=1
+  float right_closure = 43;
+  bool hand_control_enabled = 44; // explicit intent; absent legacy fields never open a hand
+}
