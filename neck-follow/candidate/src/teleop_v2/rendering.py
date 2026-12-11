@@ -12,6 +12,7 @@ import json
 import math
 import multiprocessing as mp
 import os
+import sys
 import queue
 import time
 from threading import Lock
@@ -218,7 +219,7 @@ def _offer_latest(target: Any, value: Any) -> bool:
 
 def _render_loop(xml: str, model_hash: str, profile: StereoProfile, incoming, outgoing, status, stop,
                  stall_event, oracle_points,camera_mount):
-    os.environ["MUJOCO_GL"] = "egl"
+    os.environ["MUJOCO_GL"] = "cgl" if sys.platform == "darwin" else "egl"
     # A large unconsumed final frame must not make process exit wait forever
     # for multiprocessing's pipe feeder. Pending frames have no shutdown value.
     outgoing.cancel_join_thread()
@@ -355,7 +356,7 @@ class RenderWorker:
         # well-defined when multiple renderer owners start concurrently.
         with _RENDER_SPAWN_LOCK:
             prior_backend = os.environ.get("MUJOCO_GL")
-            os.environ["MUJOCO_GL"] = "egl"
+            os.environ["MUJOCO_GL"] = "cgl" if sys.platform == "darwin" else "egl"
             try:
                 self.process.start()
             finally:

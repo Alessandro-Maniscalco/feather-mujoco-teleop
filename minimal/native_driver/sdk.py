@@ -5,13 +5,14 @@ import numpy as np,ruckig,mujoco
 V=Path(__file__).resolve().parents[2];C=V/'neck-follow/candidate'
 sys.path.insert(0,str(C/'src'))
 
+from teleop_v2.distance_batch import mujoco_library
 from teleop_v2.motion import JointState
 from teleop_v2.wheel_motion import _direction
 ROOT=Path(__file__).resolve().parent.parent
 GROUPS=(range(7),range(7,14),range(14,16),range(16,17),range(17,20),range(20,23))
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 def build():
- src=Path(__file__).with_name('driver.c');mp=Path(mujoco.__file__).parent;lib=next(mp.glob('libmujoco.so.*'));out=ROOT/'build/native-driver/driver.so'
+ src=Path(__file__).with_name('driver.c');mp=Path(mujoco.__file__).parent;lib=mujoco_library();out=ROOT/'build/native-driver/driver.so'
  out.parent.mkdir(parents=True,exist_ok=True)
  compiler=shutil.which(os.environ.get('CC','cc'))
  if compiler is None:raise RuntimeError('C compiler not found; install cc or set CC to an executable')
@@ -37,7 +38,7 @@ def prepare():
   except OSError:unchanged=False
   if not unchanged:raise ValueError('native_artifact_identity_drift')
   return library
- paths=(ROOT/'build/native-driver/BUILD_V1.json',ROOT/'native_driver/driver.c',ROOT/'build/native-driver/driver.so',Path(ruckig.__file__),next(Path(mujoco.__file__).parent.glob('libmujoco.so.*')))
+ paths=(ROOT/'build/native-driver/BUILD_V1.json',ROOT/'native_driver/driver.c',ROOT/'build/native-driver/driver.so',Path(ruckig.__file__),mujoco_library())
  identities=tuple((p,_file_identity(p))for p in paths)
  receipt=json.loads(paths[0].read_text())
  expected=(receipt['source_sha256'],receipt['binary_sha256'],receipt['ruckig_binary_sha256'],receipt['mujoco_binary_sha256'])

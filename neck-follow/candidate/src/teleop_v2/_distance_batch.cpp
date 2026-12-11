@@ -153,7 +153,13 @@ extern "C" int64_t v2_partition(const mjModel* model, mjData* data,
 
 #include <time.h>
 static int64_t monotonic_ns() {
-  struct timespec stamp; if(clock_gettime(CLOCK_MONOTONIC,&stamp))return INT64_MAX;
+  struct timespec stamp;
+#ifdef __APPLE__
+  // Worker deadlines are in the Python time.monotonic_ns() domain.
+  if(clock_gettime(CLOCK_UPTIME_RAW,&stamp))return INT64_MAX;
+#else
+  if(clock_gettime(CLOCK_MONOTONIC,&stamp))return INT64_MAX;
+#endif
   return static_cast<int64_t>(stamp.tv_sec)*1000000000LL+stamp.tv_nsec;
 }
 struct SparseBodyLevers {

@@ -6,7 +6,7 @@ For the Quest build with Linear 4310 grippers and 1:1 wrist movement, ask Codex 
 bash run-sim.sh
 ```
 
-The default command starts a two-minute loopback MuJoCo preview in Disabled mode. The guide covers authenticated Wi-Fi, LiveKit relay sessions and longer unrecorded previews. [Measured replay setup](tools/wan-replay/README.md) uses the separately retained measurement bundle.
+The default command starts a two-minute loopback MuJoCo preview in Disabled mode. The guide covers native Apple Silicon setup, authenticated Wi-Fi, LiveKit relay sessions and longer unrecorded previews. [Measured replay setup](tools/wan-replay/README.md) uses the separately retained measurement bundle.
 
 [Feather Edge](feather-edge/README.md) contains the earlier Jetson SDK adapter, Unity operator sources, and LiveKit session services. The current Quest browser controls the simulator. The physical Feather path still requires matching hardware inputs, integration and on-robot validation.
 

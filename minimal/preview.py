@@ -98,6 +98,9 @@ def main():
     network_preview=a.network_rejoin or a.lan_tls is not None
     if network_preview and (a.attended or a.record_qualification or a.owner_cpu is not None or a.owner_profile is not None):
         p.error('network preview requires an unrecorded, unpinned session')
+    macos = sys.platform == 'darwin'
+    if macos and (a.attended or a.record_qualification or a.owner_cpu is not None):
+        p.error('macOS supports the unrecorded simulation preview; attended and qualification runs require Linux')
     candidate=(a.candidate or HERE.parent/'neck-follow/candidate').resolve()
     if not(candidate/'src/teleop_v2').is_dir():raise ValueError('explicit_candidate_directory_required')
     from attended import retention_budget,attended_diagnostic_retention_budget,attended_diagnostic_retention_identity
@@ -117,10 +120,7 @@ def main():
         from attended import launch
         return launch(a,candidate,Path(__file__).resolve())
     if not a.owner:
-        command=[sys.executable,'-B',str(candidate/'tools/run_owned.py'),
-            '--receipt-dir',str(a.output.resolve()),'--max-seconds',str(a.seconds+30),
-            *(['--network-preview'] if network_preview else []),'--',
-            sys.executable,'-B',str(Path(__file__).resolve()),'--owner',
+        command=[sys.executable,'-B',str(Path(__file__).resolve()),'--owner',
             '--candidate',str(candidate),'--output',str(a.output.resolve()),'--seconds',str(a.seconds)]
         from attended import qualification_arguments
         command+=qualification_arguments(a)
@@ -128,6 +128,12 @@ def main():
         if a.tracking_diagnostics:command+=['--tracking-diagnostics']
         if a.headset_ipd is not None:command+=['--headset-ipd',str(a.headset_ipd)]
         if a.lan_tls is not None:command+=['--lan-tls',str(a.lan_tls.resolve())]
+        if macos:
+            from macos_owner import launch
+            return launch(command, a.output.resolve(), max_seconds=a.seconds+30)
+        command=[sys.executable,'-B',str(candidate/'tools/run_owned.py'),
+            '--receipt-dir',str(a.output.resolve()),'--max-seconds',str(a.seconds+30),
+            *(['--network-preview'] if network_preview else []),'--',*command]
         try:return subprocess.run(command).returncode
         except KeyboardInterrupt:
             receipt=a.output/'service-command.json'

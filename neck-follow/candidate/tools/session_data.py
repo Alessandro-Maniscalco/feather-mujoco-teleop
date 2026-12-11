@@ -4,13 +4,14 @@ Only death of an exact owned child can enter this automatic path. Other data,
 timing, measured-state and geometry failures remain latched. No worker receives
 the runtime or plant. Reconnection creates a disarmed session, never a grab.
 """
-import os,select,threading,time
+import threading,time
 from queue import Empty
 from dataclasses import asdict
 from browser_document import BrowserRejoin,document_epoch
 from pathlib import Path
 
 from teleop_v2.camera_mount import HEAD_MOUNT
+from teleop_v2.worker_liveness import ProcessExitWatch
 from browser_actions import BrowserActions
 from data_executor import DataExecutor
 from teleop_v2.owned_control import ControlBinding
@@ -24,7 +25,7 @@ from teleop_v2.body_runtime import BodyRuntime
 
 
 class OwnedDataWatch:
-    """pidfds stay bound to the originally created processes, including PID reuse."""
+    """Exit watches stay bound to the originally created processes, including PID reuse."""
     def __init__(self,route,view):
         self.rows=[]
         try:
@@ -32,19 +33,18 @@ class OwnedDataWatch:
                               ('broker',route.transport.server),('operator',view.process),
                               ('operator',view.encoder.process)]:
                 pid=part.pid
-                fd=os.pidfd_open(pid)
-                self.rows.append(dict(role=role,pid=pid,fd=fd,registered_ns=time.monotonic_ns()))
+                watch=ProcessExitWatch(pid)
+                self.rows.append(dict(role=role,pid=pid,watch=watch,registered_ns=time.monotonic_ns()))
         except BaseException:self.close();raise
 
     def death(self):
-        ready=select.select([row['fd']for row in self.rows],[],[],0)[0]
         for row in self.rows:
-            if row['fd']in ready:
-                return {k:v for k,v in row.items()if k!='fd'}|dict(observed_dead_ns=time.monotonic_ns())
+            if row['watch'].dead():
+                return {k:v for k,v in row.items()if k!='watch'}|dict(observed_dead_ns=time.monotonic_ns())
         return None
 
     def close(self):
-        for row in self.rows:os.close(row['fd'])
+        for row in self.rows:row['watch'].close()
         self.rows=[]
 
 

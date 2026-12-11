@@ -146,6 +146,9 @@ class OwnerLifetime:
             return receipt
 
 def ensure_owned_scope():
+    if sys.platform == 'darwin':
+        from .macos_preview import owned_scope
+        return owned_scope()
     if ENV not in os.environ:return None
     if _current is not None:
         if _current.closed:raise RuntimeError('lifetime closed')

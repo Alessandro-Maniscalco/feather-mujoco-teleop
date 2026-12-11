@@ -1,4 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#endif
 #include <mujoco/mujoco.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -9,7 +12,16 @@
 #define N 23
 #define K 64
 static int group(int a){return a<7?0:a<14?1:a<16?2:a<17?3:a<20?4:5;}
-static int64_t now_ns(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return (int64_t)t.tv_sec*1000000000+t.tv_nsec;}
+static int64_t now_ns(void){
+    // Use the same clock domain as Python time.monotonic_ns().
+#ifdef __APPLE__
+    return (int64_t)clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC,&t);
+    return (int64_t)t.tv_sec*1000000000+t.tv_nsec;
+#endif
+}
 typedef struct {double q,v,a,age,p[K],brake[4][2],bq,bv,ba,bduration;int bn,mode,park;int64_t deadline,budget,feedback,sequence;uint64_t generation;} Axis;
 typedef struct {
  int actuator[2], qpos[2], live;

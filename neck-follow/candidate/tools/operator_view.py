@@ -7,18 +7,17 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 import json
 import multiprocessing as mp
-import os
 from pathlib import Path
 from queue import Empty,Full,Queue
 import socket
 import ssl
 import sys
 import threading
-import select
 import time
 from urllib.parse import urlsplit,parse_qs
 
 from teleop_v2.decoded_rgb import DecodedRgbReceiver
+from teleop_v2.worker_liveness import ProcessExitWatch
 from teleop_v2.rgb_digest import rgb_digest
 from teleop_v2.shared_slot import SharedFlag,LatestSharedSlot
 from teleop_v2.priority_queue import PriorityFifo
@@ -343,9 +342,9 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
     worker=threading.Thread(target=sample,name='decoded-rgb-reader',daemon=True)
     delivery_worker=None if journals is None else threading.Thread(target=archive_deliveries,name='delivery-journal-writer',daemon=True)
     control_worker=None if gateway is None else threading.Thread(target=gateway.run,args=(stop,),name='native-control-reader',daemon=True)
-    server=None;encoder_fd=None
+    server=None;encoder_watch=None
     try:
-        if encoder_pid is not None:encoder_fd=os.pidfd_open(encoder_pid)
+        if encoder_pid is not None:encoder_watch=ProcessExitWatch(encoder_pid)
         server=Server((lan.address if lan else '127.0.0.1',port),Handler);server.timeout=.05
         if delivery_worker is not None:delivery_worker.start()
         worker.start()
@@ -354,11 +353,11 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
         while not stop.is_set():
             if state['dependency_exit'] is not None:
                 # Keep this owner alive and inert until its parent retires it.
-                # The parent's exact pidfd watch must observe the failed
+                # The parent's process exit watch must observe the failed
                 # encoder, not a secondary HTTP crash racing that observation.
                 time.sleep(.002)
                 continue
-            if encoder_fd is not None and select.select([encoder_fd],[],[],0)[0]:
+            if encoder_watch is not None and encoder_watch.dead():
                 state['dependency_exit']={'role':'operator-rgb-encoder','pid':encoder_pid,
                                           'observed_ns':time.monotonic_ns()}
                 state['failure']='RuntimeError:owned_rgb_encoder_exited'
@@ -374,7 +373,7 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
         stop.set();ready.clear()
         with frame_changed:frame_changed.notify_all()
         if gateway is not None:gateway.retire()
-        if encoder_fd is not None:os.close(encoder_fd)
+        if encoder_watch is not None:encoder_watch.close()
         if server is not None:server.server_close()
         state['handlers_closed']=server is None or server.quiesce_handlers()
         if not state['handlers_closed']:

@@ -2,7 +2,8 @@
 
 One producer process, serialized nonblocking writers, one consumer thread.
 Head follows the entire immutable frame; tail follows its complete local copy
-and decoding. An unread slot is never overwritten. Trusted local objects only.
+and decoding. An unread slot is never overwritten. The macOS pipe substitute
+serializes all owned readers as well as writers. Trusted local objects only.
 """
 import ctypes,multiprocessing as mp,os,pickle,struct,threading,zlib
 from multiprocessing.reduction import ForkingPickler
@@ -18,11 +19,13 @@ MESSAGE_LIMIT=4096
 MAX_MESSAGE_LIMIT=1_048_576+16_384+256
 
 class SharedFrameFifo:
-    def __init__(self,capacity,*,message_limit=MESSAGE_LIMIT):
+    def __init__(self,capacity,*,message_limit=MESSAGE_LIMIT,shared_endpoints=False):
         ensure_owned_scope()
         if type(capacity)is not int or not 1<=capacity<=1024:raise ValueError('finite_shared_frame_fifo_capacity_required')
         if (type(message_limit)is not int or not MESSAGE_LIMIT<=message_limit<=MAX_MESSAGE_LIMIT
                 or capacity*(FRAME.size+message_limit)>134_217_728):raise ValueError('bounded_shared_frame_fifo_bytes_required')
+        if type(shared_endpoints) is not bool:raise ValueError('explicit_shared_endpoint_policy_required')
+        self.shared_endpoints=shared_endpoints
         self.capacity=capacity;self.message_limit=message_limit;self.stride=FRAME.size+message_limit
         self.creator=os.getpid();self.creator_handle=True;self.closed=False
         self.memory=SharedMemory(name=shared_memory_name(),create=True,size=HEADER+capacity*self.stride)
@@ -36,10 +39,11 @@ class SharedFrameFifo:
         self.producer=self.consumer=None
     def __getstate__(self):
         return dict(name=self.memory.name,capacity=self.capacity,stride=self.stride,creator=self.creator,message_limit=self.message_limit,
-                    producer_lock=self.producer_lock,consumer_lock=self.consumer_lock)
+                    producer_lock=self.producer_lock,consumer_lock=self.consumer_lock,shared_endpoints=self.shared_endpoints)
     def __setstate__(self,state):
         self.capacity=state['capacity'];self.stride=state['stride'];self.creator=state['creator'];self.creator_handle=False
         self.producer_lock=state['producer_lock'];self.consumer_lock=state['consumer_lock'];self.message_limit=state.get('message_limit',MESSAGE_LIMIT)
+        self.shared_endpoints=state.get('shared_endpoints',False)
         if (type(self.message_limit)is not int or not MESSAGE_LIMIT<=self.message_limit<=MAX_MESSAGE_LIMIT
                 or self.stride!=FRAME.size+self.message_limit or not 1<=self.capacity<=1024
                 or self.capacity*self.stride>134_217_728):raise ValueError('bounded_shared_frame_fifo_state_required')
@@ -74,7 +78,8 @@ class SharedFrameFifo:
             raise AtomicMessageTooLarge('shared_frame_fifo_atomic_message_bound')
         if not self.producer_lock.acquire(block=False):raise Full
         try:
-            self._claim_producer();head,tail=self._load(0),self._load(8)
+            if not self.shared_endpoints:self._claim_producer()
+            head,tail=self._load(0),self._load(8)
             if not 0<=tail<=head<(1<<63)-1 or head-tail>self.capacity:raise RuntimeError('shared_frame_fifo_counter_invalid')
             if head-tail==self.capacity:raise Full
             start=HEADER+(head%self.capacity)*self.stride
@@ -84,7 +89,15 @@ class SharedFrameFifo:
         finally:self.producer_lock.release()
     def get_nowait(self):
         if self.closed:raise RuntimeError('shared_frame_fifo_closed')
-        self._claim_consumer();tail,head=self._load(8),self._load(0)
+        if self.shared_endpoints:
+            if not self.consumer_lock.acquire(block=False):raise Empty
+            try:return self._get_record()
+            finally:self.consumer_lock.release()
+        self._claim_consumer()
+        return self._get_record()
+
+    def _get_record(self):
+        tail,head=self._load(8),self._load(0)
         if not 0<=tail<=head<(1<<63)or head-tail>self.capacity:raise RuntimeError('shared_frame_fifo_counter_invalid')
         if tail==head:raise Empty
         start=HEADER+(tail%self.capacity)*self.stride;size,sequence,crc=FRAME.unpack(bytes(self.memory.buf[start:start+FRAME.size]))
@@ -101,7 +114,8 @@ class SharedFrameFifo:
             max_framed_bytes=self.message_limit,published=head,consumed=tail,pending=head-tail,slot_overwrites=0,
             producer_pid=self._load(32),consumer_pid=self._load(40),consumer_thread=self._load(48),
             memory_bytes=HEADER+self.capacity*self.stride,slot_header_bytes=FRAME.size,
-            producer_thread_mode='nonblocking serialized writers in one owned process')
+            producer_thread_mode=('nonblocking serialized owned endpoints' if self.shared_endpoints
+                                  else 'nonblocking serialized writers in one owned process'))
     def close(self):
         if self.closed:return
         self.closed=True;self.memory.close()

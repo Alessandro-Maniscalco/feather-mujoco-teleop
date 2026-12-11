@@ -14,6 +14,7 @@ from multiprocessing.shared_memory import SharedMemory
 import os
 import pickle
 from queue import Empty, Full
+import sys
 
 
 HEADER_BYTES = 32  # version, payload length, reader acknowledgment, overwrite count
@@ -21,15 +22,17 @@ HEADER_BYTES = 32  # version, payload length, reader acknowledgment, overwrite c
 
 @lru_cache(maxsize=1)
 def _atomics():
-    library = ctypes.util.find_library("atomic")
-    if not library:
-        raise RuntimeError("native lock-free atomic library unavailable")
-    # These aligned 8-byte operations are checked lock-free below. Keep the
-    # interpreter lock for their tiny bounded calls; releasing it can hand the
-    # owner thread to a Python queue feeder for no useful native parallelism.
-    # Cross-process seq-cst ordering is unchanged.
-    native = ctypes.PyDLL(library)
-    load, store, lock_free = native.__atomic_load_8, native.__atomic_store_8, native.__atomic_is_lock_free
+    if sys.platform == 'darwin':
+        from .macos_preview import library
+        native = library()
+        load, store, lock_free = native.preview_atomic_load, native.preview_atomic_store, native.preview_atomic_lock_free
+    else:
+        library = ctypes.util.find_library("atomic")
+        if not library:
+            raise RuntimeError("native lock-free atomic library unavailable")
+        # Tiny sequentially consistent operations retain the interpreter lock.
+        native = ctypes.PyDLL(library)
+        load, store, lock_free = native.__atomic_load_8, native.__atomic_store_8, native.__atomic_is_lock_free
     load.argtypes, load.restype = (ctypes.c_void_p, ctypes.c_int), ctypes.c_uint64
     store.argtypes, store.restype = (ctypes.c_void_p, ctypes.c_uint64, ctypes.c_int), None
     lock_free.argtypes, lock_free.restype = (ctypes.c_size_t, ctypes.c_void_p), ctypes.c_bool
@@ -201,7 +204,11 @@ def backend_receipt():
     import hashlib
     from pathlib import Path
     _atomics()
-    paths = {row.split()[-1] for row in Path("/proc/self/maps").read_text().splitlines()
+    if sys.platform == 'darwin':
+        from .macos_preview import library_path
+        paths = {str(library_path())}
+    else:
+        paths = {row.split()[-1] for row in Path("/proc/self/maps").read_text().splitlines()
              if "/libatomic.so" in row}
     return {"implementation": "native lock-free aligned uint64 atomics, sequential consistency",
             "libraries": [{"path": path, "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()}

@@ -45,12 +45,13 @@ class BodyPlant(MujocoPlant):
     def __init__(self,arm_model_profile,limits,initial_qpos,park_position,*,
                  coupling_policy='commanded_joint_inertia_v1',timing_policy='held_sample_v1',
                  wheel_geometry_policy=None,drive_limits=None,
-                 end_control_policy='unshaped_v1',root_limits=None,reference_constraint_policy='full_numerical_v1'):
+                 end_control_policy='unshaped_v1',root_limits=None,reference_constraint_policy='full_numerical_v1',
+                 manifest_path=None):
         from .body_dynamics import WheelLimits,RootLimits
         if (type(limits) is not BodyMotionProfile or coupling_policy not in COUPLING_POLICIES or
                 timing_policy not in TIMING_POLICIES or drive_limits is not None and type(drive_limits) is not WheelLimits):
             raise ValueError('explicit_dimensioned_body_actuation_policy_required')
-        model=RobotModel(profile=arm_model_profile,wheel_geometry_policy=wheel_geometry_policy);m=model.mj
+        model=RobotModel(manifest_path=manifest_path,profile=arm_model_profile,wheel_geometry_policy=wheel_geometry_policy);m=model.mj
         self.limits=limits;self.coupling_policy=coupling_policy;self.timing_policy=timing_policy
         if (end_control_policy not in ('unshaped_v1','bounded_wheel_reaction_v1')or
                 (end_control_policy=='unshaped_v1')!=(root_limits is None)or

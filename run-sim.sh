@@ -15,7 +15,12 @@ local_bin="$HOME/.local/share/feather-quest/bin"
 if [[ -x "$local_bin/livekit-server" ]]; then
     export PATH="$local_bin:$PATH"
 fi
-export MUJOCO_GL=egl OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+if [[ $(uname -s) == Darwin ]]; then
+    export MUJOCO_GL=cgl
+else
+    export MUJOCO_GL=egl
+fi
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 mkdir -p output
 run_directory=$(mktemp -d "$PWD/output/feather-sim.XXXXXXXX")

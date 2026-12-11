@@ -8,6 +8,8 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import select
+import sys
 
 
 PF_EXITING = 0x4
@@ -72,6 +74,12 @@ def _parse_stat(raw):
 
 class OwnedLeader:
     """A preopened procfs identity; no path reopen or whole-group death claim."""
+    def __new__(cls, process):
+        if sys.platform == 'darwin':
+            from .macos_preview import DarwinLeader
+            return DarwinLeader(process)
+        return super().__new__(cls)
+
     def __init__(self, process):
         if process._parent_pid != os.getpid() or not process.is_alive():
             raise ValueError('live_direct_owned_process_required')
@@ -99,3 +107,39 @@ class OwnedLeader:
     def close(self):
         if not self.closed:
             self.closed=True;os.close(self.fd)
+
+
+
+class ProcessExitWatch:
+    """Kernel exit notification for the process registered at construction."""
+
+    def __init__(self, pid):
+        self.fd = None
+        self.queue = None
+        self.exited = False
+        if sys.platform == 'darwin':
+            self.queue = select.kqueue()
+            try:
+                event = select.kevent(pid, filter=select.KQ_FILTER_PROC,
+                                      flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
+                                      fflags=select.KQ_NOTE_EXIT)
+                self.queue.control([event], 0)
+            except BaseException:
+                self.close()
+                raise
+        else:
+            self.fd = os.pidfd_open(pid)
+
+    def dead(self):
+        if not self.exited:
+            if self.queue is not None:
+                self.exited = bool(self.queue.control(None, 1, 0))
+            else:
+                self.exited = bool(select.select([self.fd], [], [], 0)[0])
+        return self.exited
+
+    def close(self):
+        if self.queue is not None:
+            self.queue.close()
+        elif self.fd is not None:
+            os.close(self.fd)

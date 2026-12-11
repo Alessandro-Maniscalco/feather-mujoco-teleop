@@ -97,7 +97,6 @@ def build(candidate, saved_tools, output):
     parked['operator_translation_gain'] = 1.0
     for entry in parked['files']:
         entry[0] = str(candidate / 'profiles' / Path(entry[0]).name)
-    write_json(output / 'configuration.json', parked)
 
     # The original component hulls include the old fingers. Keep every other
     # hull and use the retained proximal wrist mesh for these two assemblies.
@@ -111,7 +110,10 @@ def build(candidate, saved_tools, output):
     replacement = dict(original, model_root=str(output), collision_profile=str(collision_path),
                        files={name: digest(Path(name)) for name in sorted(model_files)})
     write_json(output / 'source-inputs.json', {str(path): digest(path) for path in source_files})
-    write_json(manifest_path, replacement)
+    generated_manifest = output / 'model-manifest.json'
+    write_json(generated_manifest, replacement)
+    parked['model_manifest'] = [generated_manifest.name, digest(generated_manifest)]
+    write_json(output / 'configuration.json', parked)
     print(f'Generated {scene}, with {new_model.nq - old_model.nq} jaw joints.')
 
 

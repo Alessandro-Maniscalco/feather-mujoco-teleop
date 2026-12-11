@@ -41,7 +41,7 @@ async function testEntry({attach=async()=>{},getReferenceSpace=()=>new EventTarg
   const button={hidden:true,disabled:false,textContent:'Enter VR',addEventListener(_name,click){this.click=click;}};
   const sessions=[],events=[];
   const context=vm.createContext({
-    closed:false,immersive:null,initialXr:false,pendingCalibration:1,errors:[],
+    closed:false,immersive:null,enteringXR:false,initialXr:false,pendingCalibration:1,errors:[],
     document:{querySelector:()=>button},
     navigator:{xr:{isSessionSupported:async()=>true,requestSession(mode,options){
       assert.equal(mode,'immersive-vr');assert.equal(options.requiredFeatures[0],'local-floor');

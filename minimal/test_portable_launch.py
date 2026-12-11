@@ -43,6 +43,7 @@ def test_owned_launch_uses_invoking_interpreter_and_path(tmp_path, monkeypatch):
 
 def test_unattended_preview_passes_current_interpreter_to_both_processes(tmp_path, monkeypatch):
     calls = []
+    monkeypatch.setattr(sys, 'platform', 'linux')
     monkeypatch.setattr(sys, 'executable', '/opt/test-custom-python')
     monkeypatch.setattr(sys, 'argv', ['preview.py', '--candidate', str(CANDIDATE),
                                     '--output', str(tmp_path / 'preview'), '--seconds', '10'])
@@ -52,6 +53,25 @@ def test_unattended_preview_passes_current_interpreter_to_both_processes(tmp_pat
     assert command[0] == sys.executable
     assert command[command.index('--') + 1] == sys.executable
     assert '--owner' in command and '--candidate' in command
+
+
+def test_macos_preview_passes_interpreter_and_network_options(tmp_path, monkeypatch):
+    import macos_owner
+
+    calls = []
+    output = tmp_path / 'preview'
+    tls = tmp_path / 'lan.json'
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr(sys, 'argv', ['preview.py', '--candidate', str(CANDIDATE),
+                                    '--output', str(output), '--seconds', '30',
+                                    '--lan-tls', str(tls)])
+    monkeypatch.setattr(macos_owner, 'launch',
+                        lambda command, output, **options: calls.append((command, output, options)) or 0)
+    assert preview.main() == 0
+    [(command, actual_output, options)] = calls
+    assert command[0] == sys.executable
+    assert '--owner' in command and command[command.index('--lan-tls') + 1] == str(tls)
+    assert actual_output == output and options == {'max_seconds': 60}
 
 
 def test_browser_assets_come_from_selected_candidate_and_fail_if_missing(tmp_path):

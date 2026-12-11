@@ -37,6 +37,7 @@ class MinimalConfiguration:
     base: BodyConfiguration
     latency_profile_name: str = 'local-v1'
     operator_translation_gain: float = 2.0
+    model_manifest: tuple[Path, str] | None = None
     motion_policy="rhoda_joint_collision_live_swerve_v1"
     arm_control_policy="ik_position_v1"
     hand_floor_contact_policy=HAND_FLOOR_POLICY
@@ -54,11 +55,18 @@ class MinimalConfiguration:
         original=self.motion_policy+":"+self.hand_floor_contact_policy+":"+self.base.identity
         if self.latency_profile_name!='local-v1':original+=':'+self.latency_profile_name
         if self.operator_translation_gain!=2:original+=':translation-gain-1'
+        if self.model_manifest is not None:original+=':'+self.model_manifest[1]
         return hashlib.sha256(original.encode()).hexdigest()
     def load(self):return self.base.load()
     def plant(self):
         arm,body,dynamics,park=self.load()
+        manifest_path = None
+        if self.model_manifest is not None:
+            manifest_path, expected = self.model_manifest
+            if hashlib.sha256(manifest_path.read_bytes()).hexdigest() != expected:
+                raise ValueError('simulation model manifest changed')
         plant=BodyPlant(arm,body,self.base.initial_qpos,park,wheel_geometry_policy=POLICY,
+            manifest_path=manifest_path,
             timing_policy=self.base.actuation_timing_policy,coupling_policy='measured_root_wheel_coupling_v1',
             drive_limits=dynamics.wheels,end_control_policy='unshaped_v1',
             reference_constraint_policy='joint_position_velocity_v1')
@@ -72,13 +80,24 @@ def configuration(candidate,path=None,*,latency_profile_name="local-v1"):
     """Reuse the frozen selected numerical/model descriptors unchanged."""
     candidate=Path(candidate)
     default=Path(__file__).resolve().parent/"configuration.json"
-    j=json.loads((Path(path)if path is not None else default).read_text())
+    config_path=Path(path).resolve() if path is not None else default
+    j=json.loads(config_path.read_text())
+    manifest=j.pop('model_manifest',None)
+    if manifest is not None:
+        if not isinstance(manifest, list) or len(manifest) != 2:
+            raise ValueError('expected generated model manifest name and SHA-256')
+        name, sha = manifest
+        if (not isinstance(name, str) or Path(name).name != name or not name
+                or not isinstance(sha, str) or len(sha) != 64
+                or any(c not in '0123456789abcdef' for c in sha)):
+            raise ValueError('expected generated model manifest beside the configuration')
+        manifest=(config_path.parent/name,sha)
     gain=j.pop('operator_translation_gain',2.0)
     j["files"]=tuple((str(Path(p)if Path(p).is_absolute()else candidate/"profiles"/Path(p).name),h) for p,h in j["files"])
     for key in ("initial_qpos","park_position","root_errors"): j[key]=tuple(j[key])
     j["controls"]=BodyInputPolicy(**j["controls"])
     from teleop_v2.latency_profile import latency_profile
-    return MinimalConfiguration(BodyConfiguration(**j),latency_profile(latency_profile_name).name,gain)
+    return MinimalConfiguration(BodyConfiguration(**j),latency_profile(latency_profile_name).name,gain,manifest)
 
 
 class MinimalRuntime:

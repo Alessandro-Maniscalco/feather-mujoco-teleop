@@ -18,7 +18,17 @@ SOURCE = Path(__file__).with_name("_distance_batch.cpp")
 
 def library_path():
     digest = hashlib.sha256(SOURCE.read_bytes()).hexdigest()[:20]
-    return PROJECT / "qualification/build" / f"distance-{digest}-{mujoco.__version__}.so"
+    platform_tag = "-macos-arm64" if sys.platform == "darwin" else ""
+    return PROJECT / "qualification/build" / f"distance-{digest}-{mujoco.__version__}{platform_tag}.so"
+
+
+def mujoco_library():
+    package = Path(mujoco.__file__).parent
+    name = f"libmujoco.{mujoco.__version__}.dylib" if sys.platform == "darwin" else f"libmujoco.so.{mujoco.__version__}"
+    library = package / name
+    if not library.is_file():
+        raise FileNotFoundError(library)
+    return library
 
 
 def build():
@@ -26,7 +36,7 @@ def build():
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_name(target.name + f".{os.getpid()}.tmp")
     package = Path(mujoco.__file__).parent
-    library = next(package.glob("libmujoco.so*"))
+    library = mujoco_library()
     try:
         subprocess.run(["c++", "-std=c++17", "-O3", "-shared", "-fPIC", str(SOURCE), "-I" + str(package / "include"), str(library), "-Wl,-rpath," + str(package), "-o", str(temporary)], check=True)
         os.replace(temporary, target)
@@ -299,7 +309,7 @@ class OwnedBodySpatialBox:
         return status==0,margin.value if status in(0,1)else-float('inf'),queries.value,receipt
 
 def load_if_built():
-    if sys.platform != "linux" or not library_path().is_file():
+    if sys.platform not in ("linux", "darwin") or not library_path().is_file():
         return None
     return NativeDistanceBatch()
 

@@ -28,7 +28,7 @@ avc = ["av==18.1.0"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-teleop_v2 = ["_distance_batch.cpp", "_owner_polynomial.c"]
+teleop_v2 = ["_distance_batch.cpp", "_macos_preview.c", "_owner_polynomial.c"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

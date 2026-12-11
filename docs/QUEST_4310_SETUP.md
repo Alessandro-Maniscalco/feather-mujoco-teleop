@@ -2,9 +2,31 @@
 
 **Goal:** Run the MuJoCo preview with Linear 4310 grippers and stereo-registered wrist tracking on the Quest.
 
-The simulation owner requires Ubuntu Linux with the `6.8.0-147-generic` kernel and its matching headers, a user systemd session and EGL. A Mac can run the operator relay or USB forwarding. Obtain the pinned model-input archive from an authorized copy available to the operator.
+The unrecorded simulation preview runs on Apple Silicon macOS or Ubuntu Linux. Attended recording and qualification require Ubuntu Linux with the `6.8.0-147-generic` kernel and its matching headers, a user systemd session and EGL. Obtain the pinned model-input archive from an authorized copy available to the operator.
 
 If the environment is ready, `bash run-sim.sh` starts a two-minute USB or desktop preview. Each run starts Disabled. To exercise a longer unrecorded session and allow a new browser document to rejoin, add `--network-rejoin --seconds 1800`. For a recorded attended launch with at least 8 GiB plus 64 MiB free, use `--attended --seconds 1800`. The [measured replay guide](../tools/wan-replay/README.md) covers the saved delay trace.
+
+## Prepare and run on Apple Silicon
+
+Install the Xcode command line tools and the Homebrew dependencies, then use the
+same model-input archive as the Linux setup.
+
+```bash
+xcode-select --install
+brew install uv node ffmpeg livekit
+./setup-macos.sh /path/to/feather-4310-model-inputs-20261202.tar.gz
+./run-sim.sh --network-rejoin --seconds 1800
+```
+
+The setup verifies the archive, builds the native extensions and generates the
+Linear 4310 model alongside the base model. For a checkout set up with an older
+generator, move `local-model` and `neck-follow/candidate/profiles/model-manifest.json`
+to a private backup directory before rerunning setup. The newer generator keeps
+the base manifest and writes a separate one under `local-model`.
+
+For USB, leave the preview in its terminal and follow [Connect the Quest](#connect-the-quest)
+with Android SDK Platform-Tools installed. The native preview also accepts the
+direct Wi-Fi configuration below.
 
 ## Same Wi-Fi
 
@@ -36,7 +58,7 @@ Use that environment's Python for the relay commands below.
 
 A self-hosted LiveKit server reached by trusted WSS can carry this relay over a private network using the same commands. Use your machine's own server URL and key pair when issuing the invite. Cloudflare Workers and Cloud Run are unnecessary for the relay.
 
-## MacBook with the Quest connected over USB
+## Use the Linux owner from a MacBook over USB
 
 Clone or update branch `codex/feather-unified` on the MacBook. Install Android platform-tools, plug in the Quest, and accept USB debugging. Use an authorized SSH connection to the Linux sim computer, with the same source revision checked out on both computers. On a prepared dcf-lab host, a single SSH command starts the sim and carries its loopback browser connection to the MacBook:
 
@@ -93,7 +115,7 @@ This command uses the local transport profile. The Manila–California delay rep
 
 On the machine where the Quest is plugged in, install Android platform-tools. Connect the Quest with Developer Mode enabled and accept USB debugging.
 
-If the Quest is plugged into a Mac and the owner is running on dcf-lab, open this tunnel on the Mac and leave it running:
+For a native local owner, proceed directly to the ADB commands. When the owner runs on dcf-lab, open this tunnel on the Mac and leave it running:
 
 ```bash
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:17890:127.0.0.1:17890 user@dcf-lab
