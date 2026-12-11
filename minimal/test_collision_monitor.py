@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 from teleop_v2.workers import Job, Result, LatestWorker
 from collision import CollisionResult, ModeledCollision
-from collision_monitor import CollisionMonitor, MAX_AGE_NS, sticky_checker
+from collision_monitor import CollisionMonitor, MAX_AGE_NS, geometry_check, sticky_checker
 
 OUT=Path(os.environ['MONITOR_OUTPUT'])
 
@@ -168,6 +168,33 @@ def geometry():
     from runtime import configuration
     candidate=Path(os.environ['MONITOR_CANDIDATE']);cfg=configuration(candidate);p=cfg.plant()
     return cfg,p,ModeledCollision(p.model,p.body_qids)
+
+def test_inline_checks_remeasure_paused_state_without_extending_old_evidence(geometry):
+    cfg, plant, checker = geometry
+    qpos = plant.data.qpos.copy()
+    check = geometry_check(checker, plant.model.identity, cfg.identity)
+    with CollisionMonitor(cfg, plant.model.identity, plant.model.mj.nq, inline_check=check) as monitor:
+        first = time.monotonic_ns()
+        assert monitor.submit(qpos, sample_ns=first, revision=1, simulation_s=0., now_ns=first)
+        assert monitor.poll().coverage_deadline_ns == first + MAX_AGE_NS
+        assert monitor.rearm_after_enable()
+
+        second = time.monotonic_ns()
+        assert monitor.submit(qpos, sample_ns=second, revision=1, simulation_s=0., now_ns=second)
+        coverage = monitor.poll()
+        assert not coverage.hold
+        assert coverage.sample_ns == second and coverage.coverage_deadline_ns == second + MAX_AGE_NS
+        assert coverage.result.accepted and coverage.result.queries > 0
+        assert monitor.poll(second + MAX_AGE_NS).reason == 'collision_coverage_stale'
+
+        changed = qpos.copy()
+        changed[2] -= .3
+        third = time.monotonic_ns()
+        assert not monitor.submit(changed, sample_ns=third, revision=1, simulation_s=0., now_ns=third)
+        assert monitor.last_rejection == 'collision_snapshot_order'
+        assert monitor.submit(changed, sample_ns=third, revision=2, simulation_s=.002, now_ns=third)
+        coverage = monitor.poll()
+        assert coverage.hold and coverage.result.reason == 'collision_threshold'
 
 def test_unchanged_real_geometry_normal_environment_and_interarm(geometry):
     cfg,p,checker=geometry;q=p.data.qpos.copy();assert checker.check(q).accepted

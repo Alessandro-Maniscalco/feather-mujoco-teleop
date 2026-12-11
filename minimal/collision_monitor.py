@@ -43,9 +43,13 @@ def geometry_factory(configuration, model_identity):
         raise ValueError('collision_model_identity')
     checker = ModeledCollision(plant.model, plant.body_qids,
         allow_hand_floor_contact=hand_floor_enabled(configuration))
+    return geometry_check(checker, model_identity, configuration.identity)
+
+
+def geometry_check(checker, model_identity, configuration_identity):
     def check(payload):
         if (payload['model_identity'] != model_identity or
-                payload['configuration_identity'] != configuration.identity):
+                payload['configuration_identity'] != configuration_identity):
             raise ValueError('collision_configuration_identity')
         result = asdict(checker.check(payload['qpos']))
         # The shared typed serializer intentionally rejects nonfinite scalars.
@@ -54,7 +58,7 @@ def geometry_factory(configuration, model_identity):
                 raise ValueError('invalid_infinite_collision_margin')
             result['margin_m'] = None
         return dict(snapshot=payload['snapshot'], model_identity=model_identity,
-                    configuration_identity=configuration.identity, result=result)
+                    configuration_identity=configuration_identity, result=result)
     return sticky_checker(check)
 
 
@@ -83,14 +87,14 @@ def _integer(value):
 
 
 class CollisionMonitor:
-    """One owner, existing latest input/output slots, at most64 metadata entries.
+    """Validate collision coverage against the time the owner acquired state.
 
-    An in-flight check plus ONE latest pending snapshot; replacements are counted
-    by LatestWorker, never queued. No observer can renew an old snapshot. Hold
-    latches here are advisory to the sole owner; explicit Enable remains external.
+    LatestWorker keeps at most one pending snapshot. A paused simulation can be
+    checked synchronously by its owner. Both paths use the same evidence and
+    hold rules.
     """
     def __init__(self, configuration, model_identity, nq, *, max_age_ns=MAX_AGE_NS,
-                 worker=None):
+                 worker=None, inline_check=None):
         if (type(max_age_ns) is not int or not 0 < max_age_ns <= MAX_AGE_NS or
                 type(nq) is not int or not 7 <= nq <= 4096 or
                 type(model_identity) is not str or not 0 < len(model_identity) <= 128 or
@@ -99,8 +103,14 @@ class CollisionMonitor:
         self.model_identity, self.configuration_identity = model_identity, configuration.identity
         self.nq, self.max_age_ns = nq, max_age_ns
         self.epoch = uuid.uuid4().hex
-        self.worker = worker if worker is not None else LatestWorker(
-            geometry_factory, configuration, model_identity, name='minimal-collision',progress_witness=True, result_timing=True)
+        if inline_check is not None and (not callable(inline_check) or worker is not None):
+            raise ValueError('explicit_collision_execution_mode_required')
+        self._inline_check = inline_check
+        self.inline_result = None
+        self.worker = worker
+        if inline_check is None and worker is None:
+            self.worker = LatestWorker(geometry_factory, configuration, model_identity,
+                name='minimal-collision', progress_witness=True, result_timing=True)
         self.pending = OrderedDict()
         self.recent = OrderedDict()
         self.first_failure = self.previous_epoch_failure = None
@@ -123,8 +133,12 @@ class CollisionMonitor:
         self.replacement_count = 0
 
     @property
+    def inline(self):
+        return self._inline_check is not None
+
+    @property
     def ready(self):
-        return not self.closed and self.worker.ready.is_set() and self.worker.health.value == 1
+        return not self.closed and (self.worker is None or self.worker.ready.is_set() and self.worker.health.value == 1)
 
     def _hold(self, reason):
         self.rejected += 1
@@ -139,6 +153,8 @@ class CollisionMonitor:
         """Copy one coherent original full qpos; callers supply acquired time."""
         if self.closed:
             return self._hold('collision_monitor_closed')
+        if self.inline_result is not None:
+            return self._hold('collision_result_pending')
         try:
             q = np.array(qpos, dtype=float, copy=True)
             if (not all(_integer(x) for x in (sample_ns, revision, now_ns)) or
@@ -148,12 +164,15 @@ class CollisionMonitor:
                     simulation_s < 0 or q.shape != (self.nq,) or not np.isfinite(q).all() or
                     abs(float(q[3:7] @ q[3:7])-1) > 1e-8):
                 raise ValueError('collision_snapshot_invalid_or_stale')
+            digest = hashlib.sha256(q.tobytes()).hexdigest()
             if self.last_submitted is not None:
                 r, t, sim = self.last_submitted
-                if revision <= r or sample_ns <= t or simulation_s <= sim:
+                same_state = (self.inline and revision == r and simulation_s == sim
+                    and digest == self.recent[self.last_submission_identity][1]['qpos_sha256'])
+                if sample_ns <= t or (not same_state and (revision <= r or simulation_s <= sim)):
                     raise ValueError('collision_snapshot_order')
             snapshot = dict(revision=revision, sample_ns=sample_ns,
-                            simulation_s=float(simulation_s), qpos_sha256=hashlib.sha256(q.tobytes()).hexdigest())
+                            simulation_s=float(simulation_s), qpos_sha256=digest)
             self.serial += 1
             identity = self.epoch + ':' + str(self.serial)
             deadline = sample_ns + self.max_age_ns
@@ -161,7 +180,7 @@ class CollisionMonitor:
                            configuration_identity=self.configuration_identity)
             incoming = getattr(self.worker, 'incoming', None)
             before = 0 if incoming is None else incoming.overwrites
-            if not self.worker.submit(Job(identity, SCHEDULER_DEADLINE_NS, payload)):
+            if self.worker is not None and not self.worker.submit(Job(identity, SCHEDULER_DEADLINE_NS, payload)):
                 return self._hold('collision_submit_unavailable')
             after = before if incoming is None else incoming.overwrites
             if after > before:
@@ -178,6 +197,11 @@ class CollisionMonitor:
                 self.pending.popitem(last=False)
             self.last_submitted = (revision, sample_ns, float(simulation_s))
             self.submitted += 1
+            if self.inline:
+                started = time.monotonic_ns()
+                result = self._inline_check(payload)
+                self.inline_result = Result(identity, SCHEDULER_DEADLINE_NS,
+                    started, time.monotonic_ns(), result, None)
             return True
         except (ValueError, TypeError, OverflowError) as error:
             return self._hold(str(error)[:128] or 'collision_snapshot_invalid')
@@ -222,8 +246,14 @@ class CollisionMonitor:
                 p.get('model_identity') != self.model_identity or
                 p.get('configuration_identity') != self.configuration_identity):
             return self._hold('collision_result_identity')
-        if self.last is not None and snapshot['revision'] <= self.last['snapshot']['revision']:
-            return self._hold('collision_result_order')
+        if self.last is not None:
+            prior = self.last['snapshot']
+            # Inline mode may remeasure an unchanged, paused simulation. A
+            # different state at the same physics revision is never admitted.
+            same_state = (self.inline and snapshot['revision'] == prior['revision']
+                and snapshot['qpos_sha256'] == prior['qpos_sha256'])
+            if snapshot['sample_ns'] <= prior['sample_ns'] or (not same_state and snapshot['revision'] <= prior['revision']):
+                return self._hold('collision_result_order')
         try:
             d = p['result']
             if type(d) is not dict:
@@ -303,11 +333,14 @@ class CollisionMonitor:
             return self.coverage()
         elif self.closed:
             self._hold('collision_monitor_closed')
-        elif (self.worker.health.value < 0 or not self.worker.process.is_alive()):
+        elif self.worker is not None and (self.worker.health.value < 0 or not self.worker.process.is_alive()):
             self._hold('collision_worker_unavailable')
         else:
             try:
-                value = self.worker.poll()
+                if self.worker is None:
+                    value, self.inline_result = self.inline_result, None
+                else:
+                    value = self.worker.poll()
                 if real_clock:
                     # A result may finish between call entry and transport read.
                     # Its actual receipt time validates that result; original
@@ -359,7 +392,7 @@ class CollisionMonitor:
                 coverage_deadline_ns=self.last['deadline_ns'], result=asdict(self.last['result'])),
             submitted=self.submitted, accepted=self.accepted, rejected=self.rejected,
             replacement_count=self.replacement_count, replacements=self.replacements,
-            outgoing_replacements=self.worker.output_drops.value,
+            outgoing_replacements=0 if self.worker is None else self.worker.output_drops.value,
             latched_reason=self.hold_reason, last_rejection=self.last_rejection))
 
     def rearm_after_enable(self, now_ns=None):
@@ -403,6 +436,7 @@ class CollisionMonitor:
         self.retired_epochs = (self.retired_epochs + (self.epoch,))[-4:]
         self.epoch = uuid.uuid4().hex
         self.pending.clear()
+        self.inline_result = None
         self.last = None
         self.hold_reason = None
         self.awaiting_epoch_clear = True
@@ -411,7 +445,7 @@ class CollisionMonitor:
     def close(self, timeout_s=.2):
         if self.cleanup is None:
             self.closed = True
-            self.cleanup = self.worker.close(timeout_s)
+            self.cleanup = dict(inline=True) if self.worker is None else self.worker.close(timeout_s)
             self.pending.clear()
         return self.cleanup
 

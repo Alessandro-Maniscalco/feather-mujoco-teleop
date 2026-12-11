@@ -26,7 +26,7 @@ from teleop_v2.ik_targets import ik_target_factory
 from teleop_v2.target_rejection import TargetValidator, TargetLimits
 from teleop_v2.workers import LatestWorker, Job, Result
 from collision import ModeledCollision, CollisionResult
-from collision_monitor import CollisionMonitor
+from collision_monitor import CollisionMonitor, geometry_check
 from teleop_v2.contact_policy import HAND_FLOOR_POLICY, hand_floor_enabled
 from teleop_v2.linear_grippers import HALF_STROKE_M, POLICY as GRIPPER_POLICY
 
@@ -190,7 +190,11 @@ class MinimalRuntime:
                     self.workers[side]=LatestWorker(ik_target_factory,cfg,side,bool(self.gripper_control),name="minimal-ik-"+side)
                 from arm_worker_recovery import ArmWorkerRecovery
                 self.arm_recovery=ArmWorkerRecovery(self)
-                self.collision_monitor=CollisionMonitor(cfg,self.model.identity,self.model.mj.nq)
+                inline_check = None
+                if self.profile.raw.get('owner_collision_sampling') == 'inline_simulation_v1' and self.collision is not None:
+                    inline_check = geometry_check(self.collision, self.model.identity, cfg.identity)
+                self.collision_monitor = CollisionMonitor(cfg, self.model.identity, self.model.mj.nq,
+                    inline_check=inline_check)
         except BaseException as error:
             try:self.close()
             except BaseException as cleanup:
@@ -298,7 +302,15 @@ class MinimalRuntime:
         monitor=self.collision_monitor
         if monitor is None:return
         o=self.last_observation;now=time.monotonic_ns()
-        if submit and o.revision!=self.collision_submitted_revision:
+        if getattr(monitor,'inline',False):
+            latest=monitor.last_submitted
+            if submit or latest is None or now-latest[1]>=20_000_000:
+                # Independently acquire the owner-held simulation state. A
+                # paused MuJoCo can be sampled at the same physics revision.
+                qpos=self.plant.data.qpos.copy()
+                monitor.submit(qpos, sample_ns=now, revision=self.plant.revision,
+                    simulation_s=float(self.plant.data.time), now_ns=time.monotonic_ns())
+        elif submit and o.revision!=self.collision_submitted_revision:
             monitor.submit(o.qpos,sample_ns=o.sample_ns,revision=o.revision,
                 simulation_s=o.simulation_time_s,now_ns=now)
             self.collision_submitted_revision=o.revision
@@ -1106,6 +1118,10 @@ class MinimalRuntime:
         # and atomic fences remain between these allocations and every interval.
         self._bind_interval(time.monotonic_ns());snapshot=self.last_applied_interval
         now=time.monotonic_ns();self._fence(now,now+2_000_000);self.native.flush()
+        inline_collision = getattr(self.collision_monitor,'inline',False)
+        if inline_collision:
+            self._poll_collision(submit=True)
+            if self.collision_coverage.hold:self.native.flush()
         # Refresh scalar lifecycle fields after the final binding fence. Native
         # clocks and atomics still check the actual actuation horizon.
         s=self.supervisor;snapshot=dict(snapshot);snapshot.update(operator_enabled=s.operator_enabled,stop_latched=s.stop_latched,
@@ -1123,10 +1139,9 @@ class MinimalRuntime:
                 monitor=self.collision_monitor.evidence(),collision_recovery=self.collision_recovery,
                 recovery_y_source=self._recovery_y_source(time.monotonic_ns()))
         def collision_checkpoint(sample):
-            # Native execution is still one20-interval owner row. Poll between
-            # bounded native chunks so a completed latest-state check can
-            # refresh the executor's original-sample coverage deadline.
-            self._poll_collision()
+            # Recheck between bounded native chunks and pass the deadline of
+            # the latest measured state to the native executor.
+            self._poll_collision(submit=inline_collision)
             c=self.collision_coverage
             coverage_deadline=self._collision_deadline(c,time.monotonic_ns())
             self.native.driver.set_collision_coverage(coverage_deadline)
@@ -1136,7 +1151,7 @@ class MinimalRuntime:
                     polled_ns=time.monotonic_ns(),coverage=c,
                     latest_attempt=self.collision_monitor.evidence().get('latest_attempt')))
             if c is not None and c.hold:self.native.flush()
-            if sample['revision']>self.collision_submitted_revision:
+            if not inline_collision and sample['revision']>self.collision_submitted_revision:
                 submitted=self.collision_monitor.submit(sample['qpos'],sample_ns=sample['sample_ns'],
                     revision=sample['revision'],simulation_s=sample['simulation_s'],now_ns=time.monotonic_ns())
                 if submitted:self.collision_submitted_revision=sample['revision']
