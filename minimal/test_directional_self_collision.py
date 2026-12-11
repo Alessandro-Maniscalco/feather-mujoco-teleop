@@ -68,3 +68,52 @@ def test_native_directional_sim_guard_keeps_peer_and_allows_retreat(start_in_con
             assert result[4] == pytest.approx(position if sequence == 1 else left)
     finally:
         lib.driver_destroy(owner)
+
+
+@pytest.mark.parametrize('project,overrun,expected_fault', [
+    (False, .0002, True), (True, .0002, False), (True, .04, True),
+])
+def test_preview_joint_stop_settles_only_small_travel_overruns(project, overrun, expected_fault):
+    links = ''.join(f'<body pos="{axis} 0 0"><joint name="j{axis}" type="slide" range="-.5 .5"/>'
+                    '<geom size=".04" mass="1"/></body>' for axis in range(23))
+    actuators = ''.join(f'<position joint="j{axis}" kp="12" kv="1" ctrlrange="-.5 .5"/>'
+                        for axis in range(23))
+    model = mujoco.MjModel.from_xml_string(
+        '<mujoco><option integrator="implicitfast" timestep=".002" gravity="0 0 0"/>'
+        '<worldbody><body pos="0 0 -5"><freejoint/><geom size=".04" mass="1"/>'
+        '<site size=".01"/></body>' + links + '</worldbody><actuator>' + actuators + '</actuator></mujoco>')
+    data = mujoco.MjData(model)
+    axis = model.joint('j0')
+    data.qpos[axis.qposadr[0]] = .5 + overrun
+    data.qvel[axis.dofadr[0]] = .06
+    mujoco.mj_forward(model, data)
+
+    ptr = ct.c_void_p
+    lib = prepare()
+    lib.driver_create.argtypes = [ptr, ptr, ptr, ptr, ct.c_int64]
+    lib.driver_create.restype = ptr
+    lib.driver_destroy.argtypes = [ptr]
+    lib.driver_sync.argtypes = [ptr, ptr, ct.c_int64]
+    lib.driver_enable_preview_joint_stops.argtypes = [ptr]
+    lib.driver_run.argtypes = [ptr, ct.c_int, ptr, ptr, ct.c_int, ct.c_uint, ct.c_int, ct.c_int]
+    lib.driver_fault.argtypes = [ptr]
+    ids = np.r_[model.jnt_qposadr[1:], model.jnt_dofadr[1:], np.arange(model.nu)].astype(np.int32)
+    caps = np.tile([-.49, .49, 3., 5., 10., 100., 100., 12., 1.], (23, 1))
+    owner = lib.driver_create(model._address, data._address, ids.ctypes.data, caps.ctypes.data, 200_000_000)
+    assert owner
+    try:
+        state = np.zeros((3, 23))
+        state[0, 0] = .49
+        lib.driver_sync(owner, state.ctypes.data, 0)
+        if project:
+            lib.driver_enable_preview_joint_stops(owner)
+        result = np.zeros(73 + model.nq + 3 * model.nv + model.nu + 36)
+        stamps = np.zeros(166, dtype=np.int64)
+        assert lib.driver_run(owner, 1, result.ctypes.data, stamps.ctypes.data, -1, 0, 0, 0) == 1
+        if expected_fault:
+            assert lib.driver_fault(owner) & 2
+        else:
+            assert lib.driver_fault(owner) == 0
+            assert data.qpos[axis.qposadr[0]] == .5 and data.qvel[axis.dofadr[0]] <= 0.
+    finally:
+        lib.driver_destroy(owner)

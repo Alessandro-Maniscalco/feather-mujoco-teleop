@@ -30,7 +30,7 @@ def practice(tmp_path):
     return config.plant(), original
 
 
-def test_practice_baton_is_supported_and_pad_contacts_are_declared(practice):
+def test_practice_baton_is_supported_with_stock_jaw_contacts(practice):
     plant, original = practice
     model, data = plant.model.mj, plant.data
     lift = plant.limits.names.index('TwC')
@@ -46,11 +46,12 @@ def test_practice_baton_is_supported_and_pad_contacts_are_declared(practice):
     assert not plant.model.flat_floor_invariance
     assert not data.eq_active[model.equality('handoff_left_grasp').id]
     assert not data.eq_active[model.equality('handoff_right_grasp').id]
-    pad_pairs = {frozenset((int(a), int(b))) for a, b in zip(model.pair_geom1, model.pair_geom2)}
+    assert not any('practice_pad' in model.geom(i).name for i in range(model.ngeom))
     for side in ('left', 'right'):
         for jaw in ('left', 'right'):
-            pad = model.geom(f'tool_{side}_tip_{jaw}_practice_pad').id
-            assert frozenset((pad, prop)) in pad_pairs
+            body = model.body(f'tool_{side}_tip_{jaw}').id
+            geoms = np.flatnonzero(model.geom_bodyid == body)
+            assert any(model.geom_contype[geom] & model.geom_conaffinity[prop] for geom in geoms)
     for _ in range(100):
         mujoco.mj_step(model, data)
     state = observe_prop(plant, prop)

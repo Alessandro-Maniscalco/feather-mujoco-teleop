@@ -42,6 +42,8 @@ class BrowserActions:
             attachment=list(runtime.profile.raw.get('operator_attachment_m',[0,0,0])),translation_gain=s.translation_gain,
             state_heartbeat_ns=str(runtime.profile.raw.get('operator_state_heartbeat_ns',50_000_000)),
             feedback_schema='operator-feedback-v3'if self._reset_blockers else 'operator-feedback-v2'if self._body_owner else'operator-feedback-v1')
+        if getattr(runtime,'interactive_preview',False):
+            self.bootstrap['fault_restart_y'] = True
         read_recovery = runtime.profile.raw.get('operator_preview_read_recovery')
         if read_recovery is not None:
             if (read_recovery != 'original_deadlines_v1'

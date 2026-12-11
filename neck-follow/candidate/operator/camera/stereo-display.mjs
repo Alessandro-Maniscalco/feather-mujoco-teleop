@@ -103,6 +103,7 @@ export class StereoDisplay {
   }
   setEnableHint(hint){
     if(![null,'Initial alignment failed\nB Stop, reset, then fresh Y','Center sticks; left drive, right lift','Press Y to enable','Release Y, then press to enable','Waiting for controllers and video','Image test; controls disabled','Control link failed; restart operator session','Release Y, then hold 3s to park','Hold Y 3s to park; then enable',
+      'Hold Y 3s to restart the sim',
       'Y cannot clear Stop. Release B/grips\nCenter sticks; hold B 2s, release to reset',
       'Stop: waiting for rest; Y cannot resume\nRelease B and grips; center sticks',
       'Park blocked: torso too low\nRaise torso; release Y and retry',

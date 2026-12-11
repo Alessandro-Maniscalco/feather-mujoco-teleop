@@ -504,7 +504,10 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
     try{
     const now=BigInt(nsNow()),label=control.status(now,view.proof),state=control.snapshot();let hint=null;
     const owner=control.ownerState(now,view.proof),recovery=control.recoveryHint(now,view.proof,lastInput?.y===true),alignment=control.initialCalibrationHint(now);
-    if(state.stopped&&['Stopped','Stopping','Disconnected'].includes(label)&&session.bootstrap.feedback_schema==='operator-feedback-v3')
+    if(session.bootstrap.fault_restart_y===true&&(label==='Fault'||
+        (owner?.phase==='supported_hold'&&owner.reason.startsWith('collision_'))))
+      hint='Hold Y 3s to restart the sim';
+    else if(state.stopped&&['Stopped','Stopping','Disconnected'].includes(label)&&session.bootstrap.feedback_schema==='operator-feedback-v3')
       hint=resetHint(label==='Disconnected'?null:control.resetBlockers(now,view.proof),now);
     else if(state.stopped&&label==='Stopped')
       hint='Y cannot clear Stop. Release B/grips\nCenter sticks; hold B 2s, release to reset';

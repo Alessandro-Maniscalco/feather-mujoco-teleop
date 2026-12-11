@@ -57,6 +57,54 @@ def test_release_brakes_only_its_arm_without_homing_or_disabling(rig):
     assert np.max(abs(rt.body.state.position[:7]-before[:7]))<.1
     assert not rt.faults
 
+
+def test_fault_restart_y_needs_a_fresh_release_and_continuous_hold(rig, monkeypatch):
+    rt, _ = rig
+    rt.interactive_preview = True
+    rt.faults.append({'reason': 'measured_numerical_limits'})
+    leases = {}
+    left_tracked = True
+
+    def fresh(stream, pressed, when):
+        if stream == 'tracking:left':
+            return left_tracked
+        if stream != 'y:global':
+            return True
+        prior = leases.get(stream)
+        return prior is not None and prior.pressed == pressed and when - prior.source.original < 200_000_000
+
+    monkeypatch.setattr(rt.actions, '_leases', leases)
+    monkeypatch.setattr(rt.actions, '_fresh_state', fresh)
+
+    def sample(pressed, generation, edge, stamp):
+        source = SourceTime('fixture', stamp, stamp, stamp, stamp + 200_000_000)
+        action = SimpleNamespace(pressed=pressed, edge_generation=generation, edge_source_ns=edge, source=source)
+        assert rt._observe_recovery_y(action, source, stamp)
+        leases['y:global'] = action
+
+    start = 10_000_000_000
+    for i in range(32):
+        sample(True, 1, start, start + i * 100_000_000)
+    assert not rt.restart_requested  # Holding from before the fault is insufficient.
+    sample(False, 2, start + 3_200_000_000, start + 3_200_000_000)
+    edge = start + 3_300_000_000
+    for i in range(21):
+        sample(True, 3, edge, edge + i * 100_000_000)
+    left_tracked = False
+    sample(True, 3, edge, edge + 2_100_000_000)
+    left_tracked = True
+    for i in range(22, 35):
+        sample(True, 3, edge, edge + i * 100_000_000)
+    assert not rt.restart_requested
+    release = edge + 3_500_000_000
+    sample(False, 4, release, release)
+    edge = release + 100_000_000
+    for i in range(30):
+        sample(True, 5, edge, edge + i * 100_000_000)
+    assert not rt.restart_requested
+    sample(True, 5, edge, edge + 3_000_000_000)
+    assert rt.restart_requested
+
 def test_original_expiry_is_never_renewed_by_reference_replacement(rig):
     rt,f=rig;f.acquire();intent=target(rt,f,"left");original=rt.body.deadline("left")
     time.sleep(.205);f.health();rt.step()

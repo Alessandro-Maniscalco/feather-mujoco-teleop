@@ -1,7 +1,8 @@
 """Finite local Quest/browser preview for the staged minimal MuJoCo owner."""
 from pathlib import Path
-import argparse, json, os, signal, subprocess, sys, time
+import argparse, json, os, signal, subprocess, sys, tempfile, time
 HERE=Path(__file__).resolve().parent
+RESTART_PREVIEW = 75
 
 
 def owner_recorder_capacity(retention):
@@ -96,6 +97,8 @@ def main():
     if a.headset_ipd is not None and (not .04<=a.headset_ipd<=.09 or a.attended or a.record_qualification):
         p.error('headset IPD must be 0.04–0.09 m in an unrecorded preview')
     network_preview=a.network_rejoin or a.lan_tls is not None
+    interactive_preview = (not a.attended and not a.record_qualification
+                           and a.owner_cpu is None and a.owner_profile is None)
     if network_preview and (a.attended or a.record_qualification or a.owner_cpu is not None or a.owner_profile is not None):
         p.error('network preview requires an unrecorded, unpinned session')
     macos = sys.platform == 'darwin'
@@ -128,22 +131,31 @@ def main():
         if a.tracking_diagnostics:command+=['--tracking-diagnostics']
         if a.headset_ipd is not None:command+=['--headset-ipd',str(a.headset_ipd)]
         if a.lan_tls is not None:command+=['--lan-tls',str(a.lan_tls.resolve())]
-        if macos:
-            from macos_owner import launch
-            return launch(command, a.output.resolve(), max_seconds=a.seconds+30)
-        command=[sys.executable,'-B',str(candidate/'tools/run_owned.py'),
-            '--receipt-dir',str(a.output.resolve()),'--max-seconds',str(a.seconds+30),
-            *(['--network-preview'] if network_preview else []),'--',*command]
-        try:return subprocess.run(command).returncode
-        except KeyboardInterrupt:
-            receipt=a.output/'service-command.json'
-            if receipt.is_file():
-                unit=json.loads(receipt.read_text())['unit']
-                from teleop_v2.lifetime import unit_name
-                token=json.loads(receipt.read_text())['scope_id']
-                if unit!=unit_name(token):raise ValueError('owned_preview_identity')
-                subprocess.run(['systemctl','--user','stop',unit],timeout=15,check=False)
-            return 130
+        output = a.output.resolve()
+        while True:
+            if macos:
+                from macos_owner import launch
+                code = launch(command, output, max_seconds=a.seconds+30)
+            else:
+                invocation=[sys.executable,'-B',str(candidate/'tools/run_owned.py'),
+                    '--receipt-dir',str(output),'--max-seconds',str(a.seconds+30),
+                    *(['--network-preview'] if network_preview else []),'--',*command]
+                try:
+                    code = subprocess.run(invocation).returncode
+                except KeyboardInterrupt:
+                    receipt=output/'service-command.json'
+                    if receipt.is_file():
+                        unit=json.loads(receipt.read_text())['unit']
+                        from teleop_v2.lifetime import unit_name
+                        token=json.loads(receipt.read_text())['scope_id']
+                        if unit!=unit_name(token):raise ValueError('owned_preview_identity')
+                        subprocess.run(['systemctl','--user','stop',unit],timeout=15,check=False)
+                    return 130
+            if code != RESTART_PREVIEW or not interactive_preview:
+                return code
+            output = Path(tempfile.mkdtemp(prefix='restart.', dir=a.output.resolve().parent)) / 'session'
+            command[command.index('--output')+1] = str(output)
+            print(f'Restarting MuJoCo preview in Disabled. Session output: {output}', flush=True)
     from teleop_v2.lifetime import ensure_owned_scope
     if ensure_owned_scope() is None:raise RuntimeError('owned_preview_service_required')
     from runtime import MinimalRuntime, configuration
@@ -180,7 +192,8 @@ def main():
                 compression='raw'if retention is None else retention.get('originals_compression','raw'),**rolling_options)
             configure_history_recorder(recorder)
             rows=FrozenHistory(max_records=50000,max_record_bytes=16384,max_total_bytes=8*1024**2,name='minimal-cycle-complete')
-        runtime=MinimalRuntime(selected,source_clock_epoch='minimal-browser-'+os.urandom(8).hex())
+        runtime=MinimalRuntime(selected,source_clock_epoch='minimal-browser-'+os.urandom(8).hex(),
+                               interactive_preview=interactive_preview)
         runtime.network_browser_resume=network_preview
         if a.headset_ipd is not None:
             if not runtime.gripper_control:p.error('headset IPD registration requires the 4310 simulator')
@@ -337,6 +350,9 @@ def main():
                 else:critical_dropped+=1
                 last_critical=edge
             completed_cycle(metrics,token)
+            if runtime.restart_requested:
+                result['termination_reason']='operator_fault_restart'
+                break
         result.setdefault('termination_reason','signal_'+str(stop_signal) if stop else 'session_deadline')
         result['loop_finished_ns']=time.monotonic_ns()
         result.update(optional_diagnostic_failures=diagnostic_failures,critical_transitions=critical,critical_transitions_dropped=critical_dropped)
@@ -482,6 +498,8 @@ def main():
         (a.output/'preview-result.json').write_text(json.dumps(result,indent=2,default=str)+'\n')
         if actions is not None:(a.output/'actions.json').write_text(json.dumps(list(actions.rows),default=str)+'\n')
         if cleanup_interrupt is not None and primary_exception is None:raise cleanup_interrupt
+    if result['termination_reason'] == 'operator_fault_restart' and not result['cleanup_errors'] and not stop:
+        return RESTART_PREVIEW
     return int('error'in result or bool(result.get('cleanup_errors')) or result.get('rest_at_close')is False)
 
 

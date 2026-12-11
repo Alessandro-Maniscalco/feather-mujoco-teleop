@@ -108,6 +108,10 @@ class Driver:
   self.lib.driver_directional_blocks.argtypes=[ct.c_void_p]
   self.lib.driver_directional_blocks.restype=ct.c_uint64
   return self.lib.driver_directional_blocks(self.ctx)
+ def enable_preview_joint_stops(self):
+  self.lib.driver_enable_preview_joint_stops.argtypes=[ct.c_void_p]
+  self.lib.driver_enable_preview_joint_stops.restype=None
+  self.lib.driver_enable_preview_joint_stops(self.ctx)
  def recover_collision(self,original_y_deadline_ns):
   self.lib.driver_recover_collision.argtypes=[ct.c_void_p,ct.c_int64]
   return bool(self.lib.driver_recover_collision(self.ctx,original_y_deadline_ns))

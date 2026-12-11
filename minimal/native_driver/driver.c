@@ -33,6 +33,7 @@ typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];A
  mjData*directional_probe;
  uint8_t*directional_pairs;
  uint64_t directional_blocks;
+ int preview_joint_stops;
 } Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
  mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||(m->nu!=23&&m->nu!=27)||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
@@ -58,6 +59,27 @@ int driver_configure_directional_collision(Driver*c,const int*pairs,int count){
  c->directional_probe=probe;c->directional_pairs=mask;return 1;
 }
 uint64_t driver_directional_blocks(const Driver*c){return c->directional_blocks;}
+void driver_enable_preview_joint_stops(Driver*c){c->preview_joint_stops=1;}
+
+// MuJoCo joint limits are soft constraints. In an interactive preview, treat
+// small integration overruns at the source range as inelastic hard-stop
+// contact. The declared command reserve bounds this correction.
+static void settle_preview_joint_stops(Driver*c){
+ if(!c->preview_joint_stops)return;
+ for(int j=0;j<20;j++){
+  int q=c->ids[j],v=c->ids[23+j];
+  const int joint=c->m->dof_jntid[v];
+  const double lower=c->m->jnt_range[2*joint],upper=c->m->jnt_range[2*joint+1];
+  const double position=c->d->qpos[q];
+  if(position<lower&&lower-position<=c->caps[j*9]-lower){
+   c->d->qpos[q]=lower;
+   if(c->d->qvel[v]<0.)c->d->qvel[v]=0.;
+  }else if(position>upper&&position-upper<=upper-c->caps[j*9+1]){
+   c->d->qpos[q]=upper;
+   if(c->d->qvel[v]>0.)c->d->qvel[v]=0.;
+  }
+ }
+}
 
 // The practice preview shares MuJoCo's contact geometry. Compare candidate
 // contacts with the measured pose pair by pair, allowing existing contact to
@@ -270,7 +292,8 @@ int driver_run(Driver*c,int steps,double*out,int64_t*stamps,int inject_step,unsi
    expired|=blocked;
   }
   gripper_controls(c,fence);
-  mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);mj_forward(m,d);controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
+  mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);settle_preview_joint_stops(c);
+  mj_forward(m,d);controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
   int64_t acquired=now_ns();if(acquired<=c->last_sample||fabs(d->time-c->last_simulation-.002)>1e-10)flags|=32;c->last_sample=acquired;c->last_simulation=d->time;double norm=0;for(int k=3;k<7;k++)norm+=d->qpos[k]*d->qpos[k];if(fabs(norm-1)>1e-8)flags|=16;double*r=out+row*stride;r[0]=(double)acquired;r[1]=d->time;r[2]=(double)c->revision;r[3]=expired;
   for(int j=0;j<N;j++){r[4+j]=c->ax[j].q;r[27+j]=c->ax[j].v;r[50+j]=c->ax[j].a;int q=c->ids[j],v=c->ids[23+j],u=c->ids[46+j];if(j<20&&(d->qpos[q]<m->jnt_range[2*m->dof_jntid[v]]||d->qpos[q]>m->jnt_range[2*m->dof_jntid[v]+1]))flags|=2;if(fabs(d->qvel[v])>c->caps[j*9+5]+1e-8)flags|=4;if(fabs(d->qfrc_actuator[v])>c->caps[j*9+6]+1e-8)flags|=8;}
   memcpy(r+73,d->qpos,m->nq*8);memcpy(r+73+m->nq,d->qvel,m->nv*8);memcpy(r+73+m->nq+m->nv,d->qacc,m->nv*8);memcpy(r+73+m->nq+2*m->nv,d->actuator_force,m->nu*8);double*geometry=r+73+m->nq+2*m->nv+m->nu;memcpy(geometry,d->qfrc_actuator,m->nv*8);geometry+=m->nv;for(int k=0;k<2;k++){memcpy(geometry,d->site_xpos+3*c->sites[k],3*8);memcpy(geometry+3,d->site_xmat+9*c->sites[k],9*8);geometry+=12;}memcpy(geometry,d->xpos+3*c->base,3*8);memcpy(geometry+3,d->xmat+9*c->base,9*8);

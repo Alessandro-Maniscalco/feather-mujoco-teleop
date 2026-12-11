@@ -39,6 +39,12 @@ Across the native MuJoCo previews, the torso lift accepts measured speeds up
 to 180 mm/s. This gives floor-contact reactions more room than the former
 30 mm/s cap. The lift command is capped at 20 mm/s.
 
+Small physics overruns at the end of a joint's travel settle against the
+hard stop. You can move back from the limit without re-enabling. If the
+preview displays **Fault** and the controller link is live, hold **Y** for
+three seconds to restart the scene. Release Y and press it once to enable
+the fresh scene.
+
 ## Same Wi-Fi
 
 Put the Quest and the sim computer on the same network. Pick the sim computer's active private IPv4 address. Use a TLS certificate for the hostname or IP the Quest will open. Its certificate chain must be trusted by Quest Browser for immersive WebXR.
@@ -92,9 +98,9 @@ close it, then release the left trigger and lift with the right jaw. Keep both
 controllers on their own sides. If you drop the baton out of reach, a fresh
 practice launch returns it to its stand.
 
-The practice scene streams 480×300 per eye. It engages a simulated anti-slip grasp after both pads touch
+The practice scene streams 480×300 per eye. It engages a simulated anti-slip grasp after both bare jaws touch
 the baton and the corresponding trigger is squeezed. Opening the donor transfers
-the hold if the receiver has a two-pad pinch. Otherwise the baton falls under
+the hold if the receiving jaws have pinched the baton. Otherwise the baton falls under
 gravity. Environment contacts still affect the physics. Directional blocking
 checks robot self-collision, including the housings and forearms. It holds the
 affected motion at the boundary and accepts a clear or separating command

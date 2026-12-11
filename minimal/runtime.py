@@ -130,12 +130,17 @@ class MinimalRuntime:
     qualified=False
     neck=None
 
-    def __init__(self, cfg, *, robot_id="sim", source_clock_epoch="xr", workers=True, latency_profile_name=None):
+    def __init__(self, cfg, *, robot_id="sim", source_clock_epoch="xr", workers=True,
+                 latency_profile_name=None, interactive_preview=False):
         from teleop_v2.latency_profile import latency_profile
         selected=getattr(cfg,"latency_profile_name","local-v1")
         if latency_profile_name is not None and latency_profile_name!=selected:raise ValueError("latency_profile_configuration_mismatch")
         self.latency_profile=latency_profile(selected)
         self.configuration=cfg
+        self.interactive_preview = interactive_preview
+        self.restart_requested = False
+        self._restart_release = None
+        self._restart_hold = None
         self.profile,self.body_profile,self.dynamics,_=cfg.load()
         self.period_ns=round(self.body_profile.executor_period_s*1e9)
         prepare_native_execution()
@@ -208,6 +213,8 @@ class MinimalRuntime:
         # Allocate once while disabled and before any control ingress exists.
         self.native=NativeExecution(self,initial_positions=np.r_[self.plant.data.qpos[self.plant.body_qids],self.plant.data.qpos[self.plant.wheel_qids]])
         try:
+            if self.interactive_preview:
+                self.native.driver.enable_preview_joint_stops()
             if self.directional_collision:
                 if self.collision is None:
                     raise RuntimeError('practice_collision_geometry_unavailable')
@@ -395,6 +402,9 @@ class MinimalRuntime:
         return (*self._recovery_context(),s._reset_serial,s.input_loss_revision-s._input_grip_rises)
 
     def _observe_recovery_y(self,action,source,now_ns):
+        if self.interactive_preview and (self.faults or self.collision_hold is not None):
+            self._observe_restart_y(action, source, now_ns)
+            return True
         if self.directional_collision:
             return False
         authority=self._recovery_y_authority()
@@ -413,6 +423,32 @@ class MinimalRuntime:
         return bool(action.pressed and self.plant.support_enabled and
             (self.collision_recovery or (self.collision_hold is not None and not self._collision_check().accepted) or
                 not self.supervisor.operator_enabled and any(c.grip_pressed for c in self.supervisor.channels.values())))
+
+    def _observe_restart_y(self, action, source, now_ns):
+        """A fresh 3-second hold requests a new disabled simulation owner."""
+        if not action.pressed:
+            self._restart_release = action.edge_generation
+            self._restart_hold = None
+            return
+        prior = self.actions._leases.get('y:global')
+        if (prior is None or not self.actions._fresh_state('y:global', prior.pressed, now_ns)
+                or not self.actions._fresh_state('focus:global', True, now_ns)
+                or not self.actions._fresh_state('tracking:left', True, now_ns)
+                or not self.actions._fresh_state('b:global', False, now_ns)):
+            self._restart_release = self._restart_hold = None
+            return
+        edge = (action.edge_generation, action.edge_source_ns)
+        if (not prior.pressed and self._restart_release == prior.edge_generation
+                and action.edge_generation == prior.edge_generation + 1
+                and action.edge_source_ns > prior.edge_source_ns):
+            self._restart_hold = (edge, source.latest_ns)
+        elif (prior.pressed and edge == (prior.edge_generation, prior.edge_source_ns)
+                and self._restart_hold is not None and self._restart_hold[0] == edge):
+            if source.earliest_ns - self._restart_hold[1] >= 3_000_000_000:
+                self.restart_requested = True
+        else:
+            self._restart_hold = None
+        self._restart_release = None
 
     def _record_prepare_failure(self,error,where):
         self.operations.reason='native_setup_failed'
@@ -1232,6 +1268,15 @@ class MinimalRuntime:
                         dict(joint=mj.joint(mj.dof_jntid[dof]).name,
                              velocity=float(value), limit=float(limit))
                         for dof,value,limit in zip(dofs,velocities,limits) if abs(value)>limit+1e-8
+                    ]
+                if 'body_joint_position' in verdict.reasons:
+                    p = self.plant
+                    mj = self.model.mj
+                    details['outside_travel'] = [
+                        dict(joint=mj.joint(joint).name, position=float(value),
+                             lower=float(lower), upper=float(upper))
+                        for joint, value in zip(p.body_jids, measured.body.position)
+                        for lower, upper in [mj.jnt_range[joint]] if not lower <= value <= upper
                     ]
                 self.external_fault('measured_numerical_limits',time.monotonic_ns(),details)
             if sink is not None:

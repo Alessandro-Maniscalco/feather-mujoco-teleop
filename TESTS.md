@@ -154,12 +154,12 @@ actual contacts and which jaw holds the anti-slip constraint. With fresh
 Enable and both arms acquired, raise the torso about 40 mm, approach the
 orange handle from above, and close with the left index trigger. Lift the
 baton off the stand. Approach the yellow handle with the right jaw open and
-close it. Open the donor once the receiver has a two-pad pinch. Verify that
-the baton is above the pedestal with two receiving-pad contacts and no donor
+close it. Open the donor once both receiving jaws touch. Verify that
+the baton is above the pedestal with both receiving jaws in contact and no donor
 contact. Compare the measured result with both input grip origins to verify
 that each controller stayed on its own side.
 
-The December 11 desktop WebXR replay transferred the baton left to right at
+An earlier December 11 desktop WebXR replay with the former flat pads transferred the baton left to right at
 639 mm above the floor. After the left jaw opened, the right jaw carried it
 145 mm sideways and retained both pad contacts. The controller origins were
 218 mm apart sideways at transfer and at least 126 mm apart throughout the
@@ -168,7 +168,7 @@ the right jaw, but the follow-on carry reached an arm joint reserve. Use the
 lower transfer posture for this course.
 
 The practice anti-slip constraint is applied only after contact with both
-pads and a fresh closing command. The initial pedestal contact and the
+original jaws and a fresh closing command. The initial pedestal contact and the
 inactive grasp constraints are covered by `minimal/test_handoff_practice.py`.
 
 ## Directional self-collision in practice mode
@@ -210,3 +210,23 @@ A separate replay pushed the left jaw into the rigid holder three times and
 backed away after each contact. The lift peaked at 56.3 mm/s with no fault.
 The configuration test also verifies that the ordinary Wi-Fi preview and
 the base MuJoCo configuration both load the 180 mm/s cap.
+
+### Joint stops, bare jaws and fault restart
+
+A later wearer run reached the lower torso stop. At the first
+`body_joint_position` fault, the nearby sample read −575.35 mm against the
+−575.15 mm source limit. The preview now settles small integration overruns
+within the joint's declared reserve at the hard stop, cancelling only
+outward velocity. The native regression checks the corrected overrun and
+verifies that a large out-of-range state still faults.
+
+Desktop WebXR repeated the baton transfer using the original CAD jaws.
+Both receiving jaws touched before the donor opened, and the receiver
+carried the baton 145 mm clear. B Stop reached measured rest. The synthetic
+controller origins stayed at least 124 mm apart sideways.
+
+To test restart, inject a numerical fault after Enable in an isolated
+preview. Verify a short Y tap leaves the fault in place. Hold Y for three
+seconds while the authenticated controller link is live and verify that a
+fresh simulation session starts inside VR. Keep holding Y and confirm it
+stays Disabled. Release Y and confirm that a fresh press can enable it.

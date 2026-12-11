@@ -37,7 +37,6 @@ def prepare_scene(manifest_path, run_directory, config, arm):
                   quat=f'{cos(heading/2)} 0 0 {sin(heading/2)}',
                   rgba='.95 .39 .04 1', mass='.006', friction='2 .02 .002',
                   condim='4', priority='1', contype='0', conaffinity='1')
-    pad_targets = ['handoff_baton_contact']
     for side, sign, color in (('left', 1, '.99 .39 .04 1'), ('right', -1, '1 .77 .08 1')):
         grip_position = f'{sign*span[0]} {sign*span[1]} 0'
         handle = f'handoff_baton_{side}_handle'
@@ -47,11 +46,6 @@ def prepare_scene(manifest_path, run_directory, config, arm):
                       size='.009 .008 .014', rgba=color, mass='.001',
                       contype='0', conaffinity='0')
         ET.SubElement(prop, 'site', name=handle, pos=grip_position, size='.001', rgba='0 0 0 0')
-        pad_targets.append(handle)
-    # Add flat rubber gripping faces to the practice jaws. The curved CAD
-    # meshes still contact the scene and one another. Only the baton uses
-    # the flat faces instead of the bare curved mesh.
-    contacts = xml.find('contact')
     equality = xml.find('equality')
     if equality is None:
         equality = ET.SubElement(xml, 'equality')
@@ -59,21 +53,6 @@ def prepare_scene(manifest_path, run_directory, config, arm):
         ET.SubElement(equality, 'weld', name=f'handoff_{side}_grasp',
                       body1=f'tool_{side}_gripper', body2='handoff_baton',
                       active='false', solref='.025 1')
-        for jaw, pos, quat in (
-                ('left', '-.0640902 .023995 -.0510229', '-.5 .499998 .500002 -.5'),
-                ('right', '-.0238013 -.0640905 -.0511005', '.7071083 .7071053 0 0')):
-            body = room.find(f".//body[@name='tool_{side}_tip_{jaw}']")
-            mesh = body.find('geom')
-            mesh.set('contype', '8')
-            mesh.set('conaffinity', '9')
-            pad = f'tool_{side}_tip_{jaw}_practice_pad'
-            ET.SubElement(body, 'geom', name=pad, type='box', pos=pos, quat=quat,
-                          size='.026 .006 .019', rgba='.18 .20 .24 1',
-                          mass='0', contype='0', conaffinity='0')
-            for target in pad_targets:
-                # A finite rubber patch resists rolling as well as sliding.
-                ET.SubElement(contacts, 'pair', geom1=pad, geom2=target,
-                              condim='6', friction='2.5 2.5 .02 .018 .018', solref='.012 1')
     # The stand and free object break the infinite floor symmetry. Retain
     # ordinary measured collision checks in this explicit practice scene.
     arm.pop('scene_root_policy', None)
@@ -142,14 +121,14 @@ def observe_prop(plant, geom_id):
 
 
 class PracticeGrasp:
-    """Keep the practice baton from slipping after a real two-pad pinch."""
+    """Keep the practice baton from slipping after both original jaws touch."""
 
     def __init__(self, plant, prop_body):
         self.model, self.data = plant.model.mj, plant.data
         self.prop_body = prop_body
         self.palms = tuple(self.model.body(f'tool_{side}_gripper').id for side in SIDES)
         self.welds = tuple(self.model.equality(f'handoff_{side}_grasp').id for side in SIDES)
-        self.pads = tuple(tuple(self.model.geom(f'tool_{side}_tip_{jaw}_practice_pad').id
+        self.jaws = tuple(tuple(self.model.body(f'tool_{side}_tip_{jaw}').id
                                 for jaw in SIDES) for side in SIDES)
         self.holder = None
 
@@ -166,11 +145,11 @@ class PracticeGrasp:
         for contact in self.data.contact:
             first, second = contact.geom
             if self.model.geom_bodyid[first] == self.prop_body:
-                touching.add(int(second))
+                touching.add(int(self.model.geom_bodyid[second]))
             if self.model.geom_bodyid[second] == self.prop_body:
-                touching.add(int(first))
+                touching.add(int(self.model.geom_bodyid[first]))
         for index, target in enumerate(targets):
-            if target is not None and target <= .5 * HALF_STROKE_M and touching.issuperset(self.pads[index]):
+            if target is not None and target <= .5 * HALF_STROKE_M and touching.issuperset(self.jaws[index]):
                 self._attach(index)
                 return
 
