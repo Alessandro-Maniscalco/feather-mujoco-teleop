@@ -24,10 +24,12 @@ def prepare_scene(manifest_path, run_directory, config, arm):
     room = xml.find('worldbody')
     position = (.52, .025, .532)
     stand = ET.SubElement(room, 'body', name='handoff_stand', pos='.52 .025 0')
+    # A padded practice fixture absorbs contact instead of rebounding as steel.
+    padding = dict(priority='2', solref='.055 1.1', solimp='.8 .95 .005')
     ET.SubElement(stand, 'geom', name='handoff_stand_base', type='box',
-                  pos='0 0 .025', size='.095 .07 .025', rgba='.22 .27 .33 1')
+                  pos='0 0 .025', size='.095 .07 .025', rgba='.22 .27 .33 1', **padding)
     ET.SubElement(stand, 'geom', name='handoff_pedestal', type='box',
-                  pos='0 0 .2655', size='.035 .022 .2155', rgba='.27 .33 .42 1')
+                  pos='0 0 .2655', size='.035 .022 .2155', rgba='.27 .33 .42 1', **padding)
     prop = ET.SubElement(room, 'body', name='handoff_baton', pos=' '.join(map(str, position)))
     ET.SubElement(prop, 'freejoint', name='handoff_baton_free')
     span = (.045, .12)
@@ -107,6 +109,8 @@ def observe_prop(plant, geom_id):
     body = model.geom_bodyid[geom_id]
     partners = set()
     tips_touching = False
+    stand_links = set()
+    stand_body = model.body('handoff_stand').id
     for contact in data.contact:
         first, second = contact.geom
         if model.geom_bodyid[first] == body:
@@ -114,6 +118,10 @@ def observe_prop(plant, geom_id):
         if model.geom_bodyid[second] == body:
             partners.add(int(first))
         if contact.dist <= 0:
+            if model.geom_bodyid[first] == stand_body:
+                stand_links.add(model.body(model.geom_bodyid[second]).name or 'world')
+            if model.geom_bodyid[second] == stand_body:
+                stand_links.add(model.body(model.geom_bodyid[first]).name or 'world')
             bodies = sorted(model.body(model.geom_bodyid[geom]).name for geom in contact.geom)
             tips_touching |= (bodies[0].startswith('tool_left_tip_') and
                               bodies[1].startswith('tool_right_tip_'))
@@ -124,6 +132,7 @@ def observe_prop(plant, geom_id):
                 contacts=sorted(model.geom(geom).name or model.body(model.geom_bodyid[geom]).name
                                 for geom in partners),
                 held_by=next((side for side in SIDES if data.eq_active[model.equality(f'handoff_{side}_grasp').id]), None),
+                stand_contacts=sorted(stand_links),
                 tips_touching=tips_touching)
 
 

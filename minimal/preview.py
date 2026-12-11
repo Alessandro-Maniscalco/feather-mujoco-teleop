@@ -327,6 +327,7 @@ def main():
                     measured['practice_prop'] = observe_prop(runtime.plant, practice_prop)
                 if runtime.directional_collision:
                     measured['self_collision_blocks'] = runtime.native.driver.directional_blocks()
+                    measured['stand_impact_limits'] = runtime.native.driver.stand_impact_limits()
                 tracking_log.write(json.dumps(dict(cycle=cycles,now_ns=time.monotonic_ns(),label=runtime.status_label,
                     arms=arms,measured=measured,work_ns=metrics['work_ns'],gap_ns=metrics['owner_start_gap_ns'],
                     faults=runtime.faults[-1:]))+'\n')

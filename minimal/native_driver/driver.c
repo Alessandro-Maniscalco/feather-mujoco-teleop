@@ -33,6 +33,8 @@ typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];A
  mjData*directional_probe;
  uint8_t*directional_pairs;
  uint64_t directional_blocks;
+ int practice_stand, practice_robot;
+ uint64_t stand_impact_limits;
 } Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
  mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||(m->nu!=23&&m->nu!=27)||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
@@ -58,6 +60,55 @@ int driver_configure_directional_collision(Driver*c,const int*pairs,int count){
  c->directional_probe=probe;c->directional_pairs=mask;return 1;
 }
 uint64_t driver_directional_blocks(const Driver*c){return c->directional_blocks;}
+int driver_configure_practice_stand(Driver*c,int stand,int robot){
+ if(!c||!c->directional_probe||stand<=0||stand>=c->m->nbody||
+    robot<=0||robot>=c->m->nbody||robot==stand)return 0;
+ c->practice_stand=stand;c->practice_robot=robot;
+ return 1;
+}
+uint64_t driver_stand_impact_limits(const Driver*c){return c->stand_impact_limits;}
+
+static int on_practice_robot(const Driver*c,int body){
+ while(body>0&&body!=c->practice_robot)body=c->m->body_parentid[body];
+ return body>0;
+}
+static int practice_stand_loaded(const Driver*c){
+ if(!c->practice_stand)return 0;
+ const mjModel*m=c->m;
+ const mjData*d=c->d;
+ for(int i=0;i<d->ncon;i++){
+  const mjContact*contact=&d->contact[i];
+  int a=contact->geom[0],b=contact->geom[1];
+  if(a<0||b<0||contact->efc_address<0)continue;
+  int first=m->geom_bodyid[a],second=m->geom_bodyid[b];
+  if((first==c->practice_stand&&on_practice_robot(c,second))||
+     (second==c->practice_stand&&on_practice_robot(c,first))){
+   mjtNum force[6];
+   mj_contactForce(m,d,i,force);
+   if(force[0]>0)return 1;
+  }
+ }
+ return 0;
+}
+static double body_speed_scale(const Driver*c){
+ double scale=1.;
+ for(int j=0;j<N;j++){
+  const double speed=fabs(c->d->qvel[c->ids[23+j]]);
+  if(!isfinite(speed))return 0.;
+  if(speed>c->caps[j*9+5])scale=fmin(scale,c->caps[j*9+5]/speed);
+ }
+ return scale;
+}
+static void limit_practice_stand_impact(Driver*c,int loaded_before){
+ const double scale=body_speed_scale(c);
+ if(scale<=0.||scale>=1.||(!loaded_before&&!practice_stand_loaded(c)))return;
+ // Only a new overspeed during a loaded stand contact reaches this path.
+ // Dissipate the rebound without changing joint positions or the prop velocity.
+ for(int v=0;v<c->m->nv;v++)
+  if(on_practice_robot(c,c->m->dof_bodyid[v]))c->d->qvel[v]*=scale;
+ mj_forward(c->m,c->d);
+ c->stand_impact_limits++;
+}
 
 // The practice preview shares MuJoCo's contact geometry. Compare candidate
 // contacts with the measured pose pair by pair, allowing existing contact to
@@ -270,7 +321,11 @@ int driver_run(Driver*c,int steps,double*out,int64_t*stamps,int inject_step,unsi
    expired|=blocked;
   }
   gripper_controls(c,fence);
-  mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);mj_forward(m,d);controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
+  int practice_impact=c->practice_stand&&!c->fault&&!atomic_load(&c->stop)&&body_speed_scale(c)==1.;
+  int stand_loaded=practice_impact&&practice_stand_loaded(c);
+  mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);mj_forward(m,d);
+  if(practice_impact)limit_practice_stand_impact(c,stand_loaded);
+  controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
   int64_t acquired=now_ns();if(acquired<=c->last_sample||fabs(d->time-c->last_simulation-.002)>1e-10)flags|=32;c->last_sample=acquired;c->last_simulation=d->time;double norm=0;for(int k=3;k<7;k++)norm+=d->qpos[k]*d->qpos[k];if(fabs(norm-1)>1e-8)flags|=16;double*r=out+row*stride;r[0]=(double)acquired;r[1]=d->time;r[2]=(double)c->revision;r[3]=expired;
   for(int j=0;j<N;j++){r[4+j]=c->ax[j].q;r[27+j]=c->ax[j].v;r[50+j]=c->ax[j].a;int q=c->ids[j],v=c->ids[23+j],u=c->ids[46+j];if(j<20&&(d->qpos[q]<m->jnt_range[2*m->dof_jntid[v]]||d->qpos[q]>m->jnt_range[2*m->dof_jntid[v]+1]))flags|=2;if(fabs(d->qvel[v])>c->caps[j*9+5]+1e-8)flags|=4;if(fabs(d->qfrc_actuator[v])>c->caps[j*9+6]+1e-8)flags|=8;}
   memcpy(r+73,d->qpos,m->nq*8);memcpy(r+73+m->nq,d->qvel,m->nv*8);memcpy(r+73+m->nq+m->nv,d->qacc,m->nv*8);memcpy(r+73+m->nq+2*m->nv,d->actuator_force,m->nu*8);double*geometry=r+73+m->nq+2*m->nv+m->nu;memcpy(geometry,d->qfrc_actuator,m->nv*8);geometry+=m->nv;for(int k=0;k<2;k++){memcpy(geometry,d->site_xpos+3*c->sites[k],3*8);memcpy(geometry+3,d->site_xmat+9*c->sites[k],9*8);geometry+=12;}memcpy(geometry,d->xpos+3*c->base,3*8);memcpy(geometry+3,d->xmat+9*c->base,9*8);

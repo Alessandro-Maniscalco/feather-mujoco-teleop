@@ -193,3 +193,22 @@ between new frames was 290 ms at 640 and 175 ms at 480. Both profiles kept
 both grips, completed B Stop, and had zero sampled blackouts or stale views.
 Practice uses 480×300 for sharper frames than 320×200 with smaller gaps in
 this comparison.
+
+### Holder impact regression
+
+A wearer run touched the practice holder and triggered the measured
+`body_velocity` fault at simulation time 1381.412 s. The directional
+self-collision filter had already excluded the stand. The fault came from
+the separate numerical joint-speed check after physics stepped.
+
+The native fixture in `minimal/test_directional_self_collision.py` drives the
+same contact impulse against a configured stand and another collider. The
+stand run dissipates the new rebound to the original speed cap and retains
+motion authority. The other collider still exercises the overspeed fault.
+`minimal/test_handoff_practice.py` verifies that the practice baton still rests
+on the stand.
+
+In the desktop WebXR replay, the left gripper pushed against the holder
+three times and backed away on each pass without Y or regrip. The native
+counter recorded 109 holder-impact speed limits. No numerical fault latched,
+and B Stop reached measured rest.

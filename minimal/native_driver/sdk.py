@@ -108,6 +108,15 @@ class Driver:
   self.lib.driver_directional_blocks.argtypes=[ct.c_void_p]
   self.lib.driver_directional_blocks.restype=ct.c_uint64
   return self.lib.driver_directional_blocks(self.ctx)
+ def configure_practice_stand(self,stand,robot):
+  self.lib.driver_configure_practice_stand.argtypes=[ct.c_void_p,ct.c_int,ct.c_int]
+  self.lib.driver_configure_practice_stand.restype=ct.c_int
+  if not self.lib.driver_configure_practice_stand(self.ctx,stand,robot):
+   raise RuntimeError('invalid_practice_stand_model')
+ def stand_impact_limits(self):
+  self.lib.driver_stand_impact_limits.argtypes=[ct.c_void_p]
+  self.lib.driver_stand_impact_limits.restype=ct.c_uint64
+  return self.lib.driver_stand_impact_limits(self.ctx)
  def recover_collision(self,original_y_deadline_ns):
   self.lib.driver_recover_collision.argtypes=[ct.c_void_p,ct.c_int64]
   return bool(self.lib.driver_recover_collision(self.ctx,original_y_deadline_ns))

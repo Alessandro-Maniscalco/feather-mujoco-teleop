@@ -95,7 +95,10 @@ gravity. Environment contacts still affect the physics. Directional blocking
 checks robot self-collision, including the housings and forearms. It holds the
 affected motion at the boundary and accepts a clear or separating command
 while Enable and the grips stay active. Back away with the controller if you
-encounter this boundary. B Stop and tracking and transport expiry retain their
+encounter this boundary. The padded practice holder absorbs contact. If a
+loaded holder contact briefly kicks a joint above its speed limit, the
+simulator dissipates that rebound so you can back away with the same grip.
+B Stop and tracking and transport expiry retain their
 existing behavior. For a light empty-jaw touch, approach with the jaw tips
 facing each other and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
 

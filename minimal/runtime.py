@@ -196,6 +196,9 @@ class MinimalRuntime:
                 if self.collision is None:
                     raise RuntimeError('practice_collision_geometry_unavailable')
                 self.native.driver.configure_directional_collision(self.collision.first, self.collision.second)
+                mj = self.model.mj
+                self.native.driver.configure_practice_stand(mj.body('handoff_stand').id,
+                    int(mj.jnt_bodyid[mj.joint('root').id]))
             self.execution_artifact_sha256={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in execution_paths()}
             prepare_native_execution()  # Reject changes across startup capture.
             if workers:
@@ -1204,7 +1207,20 @@ class MinimalRuntime:
                 axes.append((name,mode,deadline,budget,self.native.sources[g],epoch,revision))
             bound['axes']=tuple(axes);self.last_applied_interval=bound;self.last_observation=measured.original;self.stats['substeps']+=1
             if int(stamps[2])&128:self._collision_hold(CollisionResult(False,'collision_coverage_expired','measured'),time.monotonic_ns())
-            if not verdict.accepted:self.external_fault('measured_numerical_limits',time.monotonic_ns(),dict(revision=measured.original.revision,reasons=verdict.reasons))
+            if not verdict.accepted:
+                details = dict(revision=measured.original.revision,reasons=verdict.reasons)
+                if 'body_velocity' in verdict.reasons:
+                    p = self.plant
+                    mj = self.model.mj
+                    dofs = np.r_[p.body_dofs,p.wheel_dofs]
+                    velocities = measured.original.qvel[dofs]
+                    limits = self.native.driver.caps[:,5]
+                    details['overspeed'] = [
+                        dict(joint=mj.joint(mj.dof_jntid[dof]).name,
+                             velocity=float(value), limit=float(limit))
+                        for dof,value,limit in zip(dofs,velocities,limits) if abs(value)>limit+1e-8
+                    ]
+                self.external_fault('measured_numerical_limits',time.monotonic_ns(),details)
             if sink is not None:
                 before=time.monotonic_ns();sink(measured,verdict,br,wr);sink_work_ns+=time.monotonic_ns()-before
             prior=measured.original
