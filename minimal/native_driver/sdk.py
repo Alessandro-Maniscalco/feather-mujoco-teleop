@@ -57,6 +57,8 @@ class Driver:
   self.lib=prepare();L=self.lib
   L.driver_create.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_void_p,ct.c_int64];L.driver_create.restype=ct.c_void_p
   L.driver_fault.argtypes=[ct.c_void_p];L.driver_destroy.argtypes=[ct.c_void_p];L.driver_generation.argtypes=[ct.c_void_p,ct.c_int];L.driver_generation.restype=ct.c_uint64
+  L.driver_rejected_reference.argtypes=[ct.c_void_p,ct.POINTER(ct.c_double),ct.POINTER(ct.c_int)]
+  L.driver_rejected_reference.restype=ct.c_int
   L.driver_rearm.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int64,ct.c_int];L.driver_rearm.restype=ct.c_int
   L.driver_rollback_rearm.argtypes=[ct.c_void_p,ct.c_void_p];L.driver_rollback_rearm.restype=ct.c_int
   L.driver_commit_rearm.argtypes=[ct.c_void_p]
@@ -103,6 +105,12 @@ class Driver:
  def signal(self,mask=63,stop=False):self.lib.driver_signal(self.ctx,mask,int(stop))
  def set_gripper_target(self,side,target,deadline):
   self.lib.driver_gripper_target(self.ctx,side,target,deadline)
+ def rejected_reference(self):
+  point=(ct.c_double*3)();mode=ct.c_int()
+  axis=self.lib.driver_rejected_reference(self.ctx,point,ct.byref(mode))
+  if axis<0:return None
+  return dict(axis=axis,mode=mode.value,position=point[0],velocity=point[1],acceleration=point[2],
+              lower=self.caps[axis,0],upper=self.caps[axis,1],velocity_limit=self.caps[axis,2])
  def run(self,*,steps=20,inject_step=-1,inject_mask=0,inject_stop=False,delay_us=0,checkpoint=None,checkpoint_steps=None):
   if self.collision is not None:
    checked=self.p.observe();verdict=self.collision.check(checked.qpos);self.collisions.append(dict(revision=checked.revision,sample_ns=checked.sample_ns,accepted=verdict.accepted,reason=verdict.reason))

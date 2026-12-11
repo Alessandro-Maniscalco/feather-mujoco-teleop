@@ -5,6 +5,7 @@ The existing gateway owns the sole ordered native writer and original receipts.
 """
 import json
 import select
+from ssl import SSLSocket
 from websockets.server import ServerProtocol
 from websockets.http11 import Request
 from websockets.datastructures import Headers
@@ -35,7 +36,10 @@ def serve(handler,gateway,matches,stopped,origin):
             # available while the robot's original leases expire independently.
             # Waiting before read1 avoids poisoning BufferedReader on a socket
             # timeout; the bounded wait also observes owned shutdown while idle.
-            if authenticated is not None and not select.select([handler.connection],[],[],.1)[0]:continue
+            if authenticated is not None:
+                connection=handler.connection
+                pending=isinstance(connection,SSLSocket) and connection.pending()
+                if not pending and not select.select([connection],[],[],.1)[0]:continue
             raw=handler.rfile.read1(4096)
             if not raw:
                 protocol.receive_eof();flush();return

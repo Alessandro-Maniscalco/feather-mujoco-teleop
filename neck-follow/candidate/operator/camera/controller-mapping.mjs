@@ -35,6 +35,40 @@ export function gripPoint(controller,attachment=[0,0,0]){
   const p=pose(controller),offset=apply(quaternionMatrix(p.orientation),vec(attachment,3));
   return p.position.map((x,i)=>x+offset[i]);
 }
+
+// Grip origins stay separated by the controller shells. Near a two-handed
+// approach, bias the virtual fingertip points toward each other in XR metres.
+export class ControllerClearance {
+  #offsets={};#previous=null;
+  apply(points,engaged,sourceNs){
+    const elapsed=this.#previous===null?0:Math.min(.04,Math.max(0,Number(sourceNs-this.#previous)/1e9));
+    this.#previous=sourceNs;
+    const pair=points.left&&points.right;
+    const delta=pair?points.right.map((x,i)=>x-points.left[i]):[0,0,0];
+    const gap=Math.hypot(...delta);
+    // Match the close, level handoff posture on Touch Plus. Staggered hands
+    // retain their clearance for crossing above or below each other.
+    const proximity=Math.min(1,Math.max(0,(.19-gap)/.065));
+    const sameHeight=Math.min(1,Math.max(0,(.085-Math.abs(delta[1]))/.045));
+    const desired=pair&&engaged.left&&engaged.right
+      ?Math.min(.02,Math.max(0,(gap-.01)/2))*proximity*sameHeight:0;
+    const result={};
+    for(const [side,sign] of [['left',1],['right',-1]]){
+      if(!points[side]){delete this.#offsets[side];continue;}
+      const prior=this.#offsets[side]??[0,0,0];
+      const step=delta.map((x,i)=>(gap>0?sign*x*desired/gap:0)-prior[i]);
+      const fraction=Math.min(1,.10*elapsed/(Math.hypot(...step)||1));
+      let offset=prior.map((x,i)=>x+step[i]*fraction);
+      const length=Math.hypot(...offset);
+      // A sudden close approach must never drive the two points past each other.
+      const limit=Math.max(0,(gap-.01)/2);
+      if(pair&&length>limit)offset=offset.map(x=>x*limit/length);
+      this.#offsets[side]=offset;
+      result[side]=points[side].map((x,i)=>x+offset[i]);
+    }
+    return result;
+  }
+}
 export function directWristProximity(capture,side,pointWorld,{radius=DIRECT_RADIUS_M}={}){
   if(!['left','right'].includes(side)||!Number.isFinite(radius)||radius<=0||radius>.1)throw Error('Direct selection policy required');
   const p=vec(pointWorld,3),row=capture.wrists_world?.find(x=>x[0]===side);

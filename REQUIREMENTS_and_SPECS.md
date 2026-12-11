@@ -35,7 +35,7 @@ coverage, commands and duration estimates.
 | R07 | Follow newest cumulative intent without backlog catch-up. Reject replay/reordering. A submitted result may start after newer input arrives, only within its own original S01 intent expiry and authority; newer traffic or result receipt cannot renew it. No separate newest-input lag bound is promised. |
 | R08 | Handle Stop and stale-reference rejection locally without waiting for planner, network, media or logging replies. Bound resources, process lifetimes and cleanup. |
 | R09 | Acquire, plan and recover each arm independently; shared dependencies or coupled collision hazards may hold both. |
-| R10 | Acquire by placing the controller grip point at its measured wrist sphere and freshly squeezing at green proximity. Laser aiming cannot acquire. |
+| R10 | Acquire by placing the controller grip point at the measured tool-point sphere and freshly squeezing at green proximity. On the 4310 this point is centered between the distal jaw tips. Laser aiming cannot acquire. |
 | R11 | Map controller motion predictably in named calibrated frames, with explicit units, gains and tool/control-point offsets. Useful inward and outward arm reaches use continuous bounded redundant-posture selection; reduce avoidable joint-position boundary stalls where a feasible posture exists, without weakening joint/torque limits or claiming every target reachable. Equivalent mirrored arm inputs use shared posture calculations; qualify shoulder/elbow/wrist reflection with declared CAD/TCP offsets and tolerances, not endpoint reach alone. [Decision](docs/DECISIONS_INDEX.md#decision-0ea7c2dc4ffd). |
 | R12 | Enable, grab/release, recenter, gain and park transitions preserve continuity. Release brakes/Holds that arm; it does not home or disable. |
 | R13 | Fresh head motion updates local viewing and smoothly follows with the neck. Pitch stays gravity-referenced; the image follows measured capture-camera/base transforms. |
@@ -79,10 +79,18 @@ R19/R20 recovery clarification: the required fresh Y release/press is scoped to 
 | Head | Gravity-referenced pitch and smooth neck following; looking down never becomes the new forward direction. |
 | X, including active grabs | Recenter alignment without changing the active grab basis, snapping the neck or revoking acquisition. |
 | B | Latched global Stop. Release, then a fresh 2-second hold/release while stopped may request reset under health/rest, released-grip and neutral-stick gates. |
-| Corresponding side grip | Fresh direct wrist-proximity acquisition; release brakes/Holds that arm. Translation gain 2; rotation gain 1. |
-| Index trigger | Proportional closure of a qualified supported hand; currently unavailable. |
+| Corresponding side grip | Fresh direct tool-point acquisition. Release brakes and holds that arm. See the 4310 stereo registration below for translation and rotation. |
+| Index trigger | Proportional closure of a supported hand. The 4310 sim maps released to 95 mm open and fully pressed to zero nominal gap. |
 | Left stick | Robot-relative forward/back and SDK-convention left/right turning; no L3 hold and no sideways assignment. Neutral brakes the base. |
 | Right-stick vertical | Torso up/down without holding R3. A, stick clicks and right-stick horizontal have no assigned motion action. |
+
+### Linear 4310 movement baseline
+
+- Each controller drives its corresponding jaw-tip center. The target uses the inverse transform of the displayed stereo frame. Set the simulation baseline to twice the measured headset IPD. Outside the close-handoff correction, 10 cm of controller movement commands 20 cm in MuJoCo and appears as 10 cm in the headset. Wrist rotation follows relative to the grab at 1×. The left and right assignments persist when the hands cross. R10, R11, R14, R15, R26 and R27 apply.
+- Blue dots follow the tracked controllers both during and after a grab. At release, the dot stays at the controller without jumping to the robot's held pose. The arm brakes under R12 and moves again only after fresh acquisition.
+- During a close, level two-handed approach, the registered jaw targets can ease inward by up to 20 mm per controller in headset space at 100 mm/s. The correction tapers out with separation or height difference and eases out for the remaining hand on release. It keeps at least 10 mm between the virtual targets in headset space when the tracked origins permit it. Reach, joint limits and inter-arm collision checks remain binding.
+- A full jaw command takes one second in the simulation. Head-follow pan and tilt references are capped at 0.5 rad/s. The jaw timing is a simulation setting pending a hardware measurement.
+- A reachable wrist point can settle through bounded intermediate targets when the measured wrist trails continuous input. When rigid-pose IK cannot solve a target, the 4310 preview can try its position with relaxed orientation, using the original deadline and the same collision checks. Track and verify settling, crossing, release continuity and the absence of sustained motion on reconnect. [4310 setup](docs/QUEST_4310_SETUP.md) · [Gripper model and controls](docs/FEATHER_LINEAR_4310.md)
 
 Enable reserves the fresh calibration identity for the first released, ungrabbed
 initial alignment; that alignment consumes the reservation without another identity

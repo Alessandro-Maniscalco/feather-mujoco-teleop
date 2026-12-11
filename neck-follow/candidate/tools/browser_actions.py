@@ -114,8 +114,10 @@ class BrowserActions:
             self.bootstrap['intent_wire_policy']='compact_original_history_v1'
         if self._body_owner:
             self.bootstrap.update(requires_enable=True,body_controls=runtime.configuration.controls.binding,neck_following=True)
+            if getattr(runtime,'network_browser_resume',False):self.bootstrap['browser_resume']=True
             if getattr(runtime,'gripper_control',None):
                 self.bootstrap['gripper_control']=runtime.gripper_control
+                self.bootstrap['wrist_position_policy']='registered-stereo-v1'
             if getattr(runtime,'collision_recovery_policy',None) in ('held_y_simulation_v1','held_y_grab_simulation_v2'):
                 self.bootstrap['collision_recovery_policy']=runtime.collision_recovery_policy
             if runtime.configuration.controls.binding in ('direct-stick-r3-robot-relative-v1','direct-stick-robot-relative-v1'):

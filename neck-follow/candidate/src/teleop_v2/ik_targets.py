@@ -45,7 +45,7 @@ class ArmTargetCollision:
         return not breach
 
 
-def ik_target_factory(configuration,channel):
+def ik_target_factory(configuration,channel,position_fallback=False):
     if channel not in("left","right"):raise ValueError("independent_ik_arm_required")
     plant=configuration.plant();model=plant.model
     ik=ArmIK(model, position_validator=ArmTargetCollision(model,
@@ -60,6 +60,14 @@ def ik_target_factory(configuration,channel):
         # Only the owner may authorize this mode; it grants no worker authority.
         solver=recovery_ik if recovery else ik
         solved=solver.solve(payload["qpos"],{channel:transform},active_sides=(channel,),deadline_ns=payload["deadline_ns"])
+        used_fallback=False
+        if position_fallback and not recovery and solved.reason=='unreachable_or_iteration_limit':
+            # A constrained wrist orientation can fail even when the wrist point is reachable.
+            # Use the same deadline and endpoint collision check for the position solve.
+            solved=solver.solve(payload["qpos"],{channel:transform},active_sides=(channel,),
+                                deadline_ns=payload["deadline_ns"],position_only=True)
+            used_fallback=solved.converged
         if not solved.converged:return dict(accepted=False,reason="ik:"+solved.reason)
-        return dict(accepted=True,target=tuple(float(x)for x in solved.positions[INDICES[channel]]),configuration=configuration.identity,model=model.identity)
+        return dict(accepted=True,target=tuple(float(x)for x in solved.positions[INDICES[channel]]),configuration=configuration.identity,model=model.identity,
+                    **({'reason':'ik:position_fallback'} if used_fallback else {}))
     return compute

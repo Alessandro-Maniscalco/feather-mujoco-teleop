@@ -50,9 +50,9 @@ class Harness {
         if(ack){const accepted=this.client.receiveAck('simulator',bytes,this.now,this.proof);const action=decodeAction(p.bytes);if(accepted&&action.action_type==='y'&&action.payload.pressed)this.lastYLease=action.source_time_ns;}}}
     return received;
   }
-  async step({ack=true,present=true,ns=17_000_000}={}){
+  async step({ack=true,present=true,ns=17_000_000,registered}={}){
     this.row=await this.rpc({kind:'advance',ns});this.now=BigInt(this.row.now);
-    if(present)this.presentation();this.client.sample({...this.input,source_ns:this.now});return this.dispatch({ack});
+    if(present)this.presentation();this.client.sample({...this.input,source_ns:this.now},registered);return this.dispatch({ack});
   }
   async prepare(){
     await this.step();assert.ok(this.client.requestCalibrate(this.now));await this.dispatch();
@@ -344,6 +344,26 @@ test('production native ACK alone grants the measured anchor, frozen at latest a
   const grant=h.client.authority('left',h.now);assert.ok(grant);near(grant.mapping.goal(h.input.controllers.left.pose).position,[.4,-.2,.8]);
   for(const distance of [.01,.07]){h.input.controllers.left.pose.position=[.23+distance,-.12,.07];await h.step();
     near(h.intents.at(-1).goal.position.map(Number),[.4+2*distance,-.2,.8]);}
+});
+test('stereo registration sends crossed targets to the original arms and drops a released arm',async t=>{
+  const h=await new Harness().start(t,null,null,true,true);
+  h.client.close();
+  h.client=new ControlClient({...h.row.bootstrap,gripper_control:'i2rt-linear-4310-trigger-v1',wrist_position_policy:'registered-stereo-v1'},
+    (bytes,priority)=>{h.actions.push({bytes,priority});return true;},bytes=>{h.intents.push(readJson(bytes));return true;});
+  await h.step();h.input.y=true;await h.step();h.input.y=false;await h.prepare();await h.grab();
+  h.input.controllers.right.grip=true;await h.step();
+  assert.ok(h.client.requestGrab('right',h.shown,[0,0,0],[1,0,0],h.now));await h.dispatch();
+  const registered={left:[.45,-.075,.72],right:[.45,.075,.4]};
+  await h.step({registered});
+  for(const side of ['left','right']){
+    near(h.intents.findLast(intent=>intent.channel===side).goal.position.map(Number),registered[side]);
+    near(h.client.goal(side,h.now).position,registered[side]);
+  }
+  const count=h.intents.length;
+  await h.step();assert.equal(h.intents.length,count);
+  h.input.controllers.right.grip=false;await h.step({registered});
+  assert.equal(h.client.goal('right',h.now),null);
+  assert.deepEqual(h.intents.slice(count).map(intent=>intent.channel),['left']);
 });
 for(const mutation of ['sender','recipient','robot','session','config','model','action_id','sequence','future_ack','frame','expired'])
 test('native acquisition ACK rejects '+mutation,async t=>{

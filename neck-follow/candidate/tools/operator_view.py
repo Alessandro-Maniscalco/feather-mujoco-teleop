@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 from queue import Empty,Full,Queue
 import socket
+import ssl
+import sys
 import threading
 import select
 import time
@@ -38,7 +40,12 @@ def client_identity(assets,*,verify=True):
     return dict(client_protocol=CLIENT_PROTOCOL,client_bundle=bundle),module
 
 
-def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,encoder_pid=None,document_events=None,expected_document=None,journals=None):
+def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,encoder_pid=None,document_events=None,expected_document=None,journals=None,lan=None):
+    from hmac import compare_digest
+    from operator_lan import COOKIE, PAIR_PAGE
+    origins=(lan.origin,) if lan else tuple(f'http://{host}:{origin_port}'
+        for host in ('127.0.0.1','localhost') for origin_port in (port,17894))
+    tls=lan.context() if lan else None
     state={'latest':None,'failure':None,'dependency_exit':None,'received':0,'served':0,'not_modified':0,
            'encoded_bytes':0,'encoding_ns':[],'encoding_samples_dropped':0,
            'deliveries':[],'delivery_evidence_dropped':0,'delivery_records':0}
@@ -137,6 +144,13 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
             self.slots=threading.BoundedSemaphore(8 if gateway is not None else 4)
             self.active=set();self.active_lock=threading.Condition()
             super().__init__(address,handler)
+        def get_request(self):
+            request,address=super().get_request()
+            if tls is not None:
+                try:request=tls.wrap_socket(request,server_side=True,do_handshake_on_connect=False)
+                except OSError:
+                    request.close();raise
+            return request,address
         def process_request(self,request,address):
             # A client can receive its reply before that handler's finally
             # releases the slot. Bounded acceptor backpressure absorbs this
@@ -153,6 +167,10 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
             finally:
                 with self.active_lock:self.active.discard(request);self.active_lock.notify_all()
                 self.slots.release()
+        def handle_error(self,request,address):
+            if lan is not None and isinstance(sys.exception(),(ssl.SSLError,ConnectionError,TimeoutError)):
+                return
+            super().handle_error(request,address)
         def quiesce_handlers(self):
             with self.active_lock:
                 for request in tuple(self.active):
@@ -169,32 +187,45 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
             if (self.headers.get_all('Transfer-Encoding') or len(lengths)>1 or
                     (self.command!='POST' and lengths not in ([],['0']))):
                 self.reply(400);return False
+            if lan is not None:
+                origins_from_request=self.headers.get_all('Origin',[])
+                if self.headers.get_all('Host',[])!=[lan.host] or origins_from_request not in ([],[lan.origin]):
+                    self.reply(403);return False
+                if self.path!='/pair' and not lan.paired(self.headers.get('Cookie')):
+                    self.reply(401);return False
             return True
         def setup(self):
             self.request.settimeout(2)
             super().setup()
         def log_message(self,*args):pass
-        def reply(self,status,data=b'',content_type='application/octet-stream',etag=None):
+        def reply(self,status,data=b'',content_type='application/octet-stream',etag=None,cookie=None):
             if status>=400:self.close_connection=True
             self.send_response(status)
             if self.close_connection:self.send_header('Connection','close')
             self.send_header('Content-Type',content_type);self.send_header('Content-Length',str(len(data)))
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Permissions-Policy','xr-spatial-tracking=(self), camera=(), microphone=()')
+            if cookie is not None:self.send_header('Set-Cookie',cookie)
             if etag is not None:self.send_header('ETag',etag)
             self.end_headers()
             if data:self.wfile.write(data)
         def do_GET(self):
-            if self.headers.get('Origin') not in (None,f'http://127.0.0.1:{port}',f'http://localhost:{port}'):
+            if self.headers.get('Origin') not in (None,*origins):
                 self.reply(403);return
+            if lan is not None and self.path=='/pair':
+                self.reply(200,PAIR_PAGE,'text/html');return
             parsed=urlsplit(self.path)
+            if parsed.path=='/operator-ready' and gateway is not None and gateway.bootstrap.get('browser_resume') is True:
+                if parsed.query or state['dependency_exit'] is not None or gateway.retired.is_set():
+                    self.reply(503);return
+                self.reply(204 if self.control_matches() else 409);return
             if gateway is not None and parsed.path in ('/control','/clock') and not self.control_matches():
                 self.reply(409);return
             if state['dependency_exit'] is not None and parsed.path in ('/frame','/frame-stream','/control','/clock'):
                 self.reply(503);return
             if parsed.path=='/control-stream' and gateway is not None:
                 if (self.request_version!='HTTP/1.1' or parsed.query or gateway.bootstrap.get('ordinary_transport_policy')!=CONTROL_STREAM_POLICY or
-                        self.headers.get('Origin')!=f'http://127.0.0.1:{port}' and self.headers.get('Origin')!=f'http://localhost:{port}'):
+                        self.headers.get('Origin') not in origins):
                     self.reply(403);return
                 if state['dependency_exit'] is not None or not ordinary_stream.acquire(blocking=False):
                     self.reply(503);return
@@ -282,8 +313,13 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
             except (ValueError,Full):return False
 
         def do_POST(self):
+            if lan is not None and self.path=='/pair':
+                if (self.headers.get('Origin')!=lan.origin or self.headers.get('Content-Type')!='application/octet-stream' or
+                        self.headers.get('Content-Length')!='64' or not compare_digest(self.rfile.read(64),lan.code.encode())):
+                    self.reply(403);return
+                self.reply(204,cookie=f'{COOKIE}={lan.code}; Path=/; Secure; HttpOnly; SameSite=Strict');return
             if gateway is None:self.reply(404);return
-            if (self.headers.get('Origin') not in (None,f'http://127.0.0.1:{port}',f'http://localhost:{port}') or
+            if (self.headers.get('Origin') not in (None,*origins) or
                 self.headers.get('Content-Type')!='application/octet-stream'):
                 self.reply(403);return
             path=urlsplit(self.path)
@@ -310,7 +346,7 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
     server=None;encoder_fd=None
     try:
         if encoder_pid is not None:encoder_fd=os.pidfd_open(encoder_pid)
-        server=Server(('127.0.0.1',port),Handler);server.timeout=.05
+        server=Server((lan.address if lan else '127.0.0.1',port),Handler);server.timeout=.05
         if delivery_worker is not None:delivery_worker.start()
         worker.start()
         if control_worker is not None:control_worker.start()
@@ -360,7 +396,7 @@ def _view_loop(receiver,assets,expected,port,stop,ready,report,control=None,enco
 
 
 class OperatorView:
-    def __init__(self,receiver,assets,expected,*,port=17890,control=None,expected_document=None,image_detail_directory=None):
+    def __init__(self,receiver,assets,expected,*,port=17890,control=None,expected_document=None,image_detail_directory=None,lan=None):
         from teleop_v2.lifetime import ensure_owned_scope,register_owned_child
         ensure_owned_scope()
         if expected_document is not None:
@@ -387,6 +423,7 @@ class OperatorView:
         self._stop=SharedFlag();self.ready=SharedFlag();self.report=LatestSharedSlot(4_194_304)
         self.closed=False;self.encoder=None;self.process=None
         self.document_events=None;self.journals=None
+        self.lan=lan
         from operator_rgb_encoder import OperatorRgbEncoder
         try:
             from teleop_v2.journal_retention import current,make_journal
@@ -402,7 +439,7 @@ class OperatorView:
                 options.update(image_detail=control['bootstrap']['image_detail'],image_detail_directory=image_detail_directory)
             self.encoder=OperatorRgbEncoder(receiver,expected,**options)
             self.process=mp.get_context('spawn').Process(target=_view_loop,
-                args=(self.encoder.receiver(),assets,dict(expected),port,self._stop,self.ready,self.report,control,self.encoder.process.pid,self.document_events,expected_document,self.journals),daemon=True)
+                args=(self.encoder.receiver(),assets,dict(expected),port,self._stop,self.ready,self.report,control,self.encoder.process.pid,self.document_events,expected_document,self.journals,lan),daemon=True)
             self.process.start();register_owned_child(self.process,'operator-rgb-view')
         except BaseException:
             self._stop.set()

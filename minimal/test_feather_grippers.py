@@ -64,7 +64,7 @@ def test_native_grippers_follow_proportional_triggers_and_hold_on_loss(owner):
     np.testing.assert_allclose(gripper_data(rt)[0], [.095, .095], atol=1e-6)
     enable(rt, fixture)
     for triggers in ((0., 1.), (.5, .25), (1., 0.), (0., 0.)):
-        for _ in range(22):
+        for _ in range(32):
             cycle(rt, fixture, triggers)
         measured, effort = gripper_data(rt)
         expected = .095 * (1 - np.asarray(triggers))
@@ -73,7 +73,7 @@ def test_native_grippers_follow_proportional_triggers_and_hold_on_loss(owner):
         assert rt.collision_result.accepted
         assert not rt.faults
 
-    for _ in range(22):
+    for _ in range(32):
         cycle(rt, fixture, (.5, 1.))
     for _ in range(22):
         cycle(rt, fixture, (None, .25))
@@ -88,6 +88,26 @@ def test_native_grippers_follow_proportional_triggers_and_hold_on_loss(owner):
     np.testing.assert_allclose(gripper_data(rt)[0], [.0475, .07125], atol=0.001)
 
 
+def test_gripper_full_stroke_and_neck_follow_rate(owner):
+    from math import sin, cos
+    rt, fixture = owner
+    enable(rt, fixture)
+    assert fixture.action('head', presented_frame=fixture.shown(), head_orientation=(0., 0., 0., 1.)).accepted
+    closed_at = None
+    peak_neck_rate = 0.
+    begin = rt.plant.data.time
+    for _ in range(32):
+        fixture.health()
+        assert fixture.action('head', presented_frame=fixture.shown(), head_orientation=(0., sin(.275), 0., cos(.275))).accepted
+        cycle(rt, fixture, (1., 1.))
+        peak_neck_rate = max(peak_neck_rate, abs(rt.body.state.velocity[14]))
+        if closed_at is None and max(gripper_data(rt)[0]) < .001:
+            closed_at = rt.plant.data.time - begin
+        assert not rt.faults
+    assert closed_at is not None and .96 <= closed_at <= 1.12
+    assert .45 <= peak_neck_rate <= .5 + 1e-9
+
+
 def test_headset_profile_uses_unit_gain_and_hides_only_wrist_debug_geometry(owner):
     rt, _ = owner
     import mujoco
@@ -95,7 +115,9 @@ def test_headset_profile_uses_unit_gain_and_hides_only_wrist_debug_geometry(owne
     assert rt.configuration.operator_translation_gain == rt.supervisor.translation_gain == 1.0
     model = rt.model.mj
     for side in ('left', 'right'):
-        assert model.site(f'hand_{side}_tcp').id >= 0
+        tip = model.site(f'hand_{side}_tcp').id
+        vendor_grasp = model.site(f'tool_{side}_grasp_site').id
+        np.testing.assert_allclose(rt.plant.data.site_xpos[tip], rt.plant.data.site_xpos[vendor_grasp], atol=1e-9)
         for axis in ('x','y','z'):
             geom = model.geom(f'{side}_tcp_{axis}')
             assert geom.type[0] == mujoco.mjtGeom.mjGEOM_CAPSULE

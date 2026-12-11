@@ -1,18 +1,18 @@
 # Feather Quest teleoperation
 
-For the Quest build with the Linear 4310 grippers and 1:1 wrist movement, follow the [computer setup guide](docs/QUEST_4310_SETUP.md).
+For the Quest build with Linear 4310 grippers and 1:1 wrist movement, ask Codex to set up the sim over Wi-Fi, by USB, or through LiveKit Cloud. The [Quest setup guide](docs/QUEST_4310_SETUP.md) has the individual setup and verification steps.
 
 ```sh
 bash run-sim.sh
 ```
 
-The default starts a finite local MuJoCo preview in Disabled mode. Use `--latency-profile wan-mujoco-v2` for the WAN timing profile. [Measured replay setup](tools/wan-replay/README.md) adds the loopback replay route and uses the separately retained measurement bundle.
+The default command starts a two-minute loopback MuJoCo preview in Disabled mode. The guide covers authenticated Wi-Fi, LiveKit relay sessions and longer unrecorded previews. [Measured replay setup](tools/wan-replay/README.md) uses the separately retained measurement bundle.
 
 [Feather Edge](feather-edge/README.md) contains the earlier Jetson SDK adapter, Unity operator sources, and LiveKit session services. The current Quest browser controls the simulator. The physical Feather path still requires matching hardware inputs, integration and on-robot validation.
 
 **Goal:** Give developers a source-only starting point for Feather MuJoCo teleoperation.
 
-This export is prepared for a **private GitHub source-only handoff**. It contains simulation source, browser code, profiles and development tests. Robot model/collision assets, generated binaries, private recordings and historical fixtures stay external. The SO101 hardware owner is not included. The simulation starts disabled; sampled modeled collisions and local Hold do not guarantee collision-free motion or braking. Historical qualifications remain bound to their original artifacts. Software Stop depends on owner scheduling and is not a hardware emergency stop.
+The checkout contains source, profiles and development tests. Robot model and collision assets, generated binaries, private recordings and historical fixtures stay external. Historical qualifications remain bound to their original artifacts. Software Stop depends on owner scheduling and is separate from a hardware emergency stop.
 
 [How it works](docs/HOW_IT_WORKS.md) explains the controls, local authority, collision monitoring and timing.
 

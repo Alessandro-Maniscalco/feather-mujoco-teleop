@@ -75,6 +75,10 @@ def main():
     p.add_argument('--configuration',type=Path,help='Explicit hashed diagnostic configuration; default control configuration is unchanged')
     p.add_argument('--output',type=Path,required=True)
     p.add_argument('--seconds',type=int,default=90)
+    p.add_argument('--network-rejoin',action='store_true',help='Allow disarmed browser rejoin and up to 30 minutes without full recording')
+    p.add_argument('--tracking-diagnostics',action='store_true',help='Sample local wrist errors and owner timing during the preview')
+    p.add_argument('--headset-ipd',type=float,help='Measured headset eye separation in metres for 2:1 stereo registration')
+    p.add_argument('--lan-tls',type=Path,help='Private HTTPS pairing configuration for direct Quest Wi-Fi')
     p.add_argument('--attended',action='store_true',help='Finite parent-owned development session, 10..1800 seconds; starts Disabled')
     p.add_argument('--record-qualification',action='store_true',help='Record complete originals for a finite qualification course')
     p.add_argument('--course',type=Path,help='Source course bound into the qualification manifest')
@@ -89,11 +93,16 @@ def main():
     p.add_argument('--parent-unit',help=argparse.SUPPRESS)
     p.add_argument('--owner',action='store_true',help=argparse.SUPPRESS)
     a=p.parse_args()
+    if a.headset_ipd is not None and (not .04<=a.headset_ipd<=.09 or a.attended or a.record_qualification):
+        p.error('headset IPD must be 0.04–0.09 m in an unrecorded preview')
+    network_preview=a.network_rejoin or a.lan_tls is not None
+    if network_preview and (a.attended or a.record_qualification or a.owner_cpu is not None or a.owner_profile is not None):
+        p.error('network preview requires an unrecorded, unpinned session')
     candidate=(a.candidate or HERE.parent/'neck-follow/candidate').resolve()
     if not(candidate/'src/teleop_v2').is_dir():raise ValueError('explicit_candidate_directory_required')
     from attended import retention_budget,attended_diagnostic_retention_budget,attended_diagnostic_retention_identity
     qualification_retention=retention_budget(a)
-    maximum=7350 if qualification_retention is not None and qualification_retention.get('schema') in ('minimal-g4-retention-v2','minimal-g4-rolling-retention-v1','minimal-g4-diagnostic-retention-v1')else(1800 if a.attended else 120)
+    maximum=7350 if qualification_retention is not None and qualification_retention.get('schema') in ('minimal-g4-retention-v2','minimal-g4-rolling-retention-v1','minimal-g4-diagnostic-retention-v1')else(1800 if a.attended or network_preview else 120)
     if not 10<=a.seconds<=maximum:raise ValueError('finite_preview_seconds_out_of_range')
     diagnostic_retention=attended_diagnostic_retention_budget(a)
     if qualification_retention is not None and diagnostic_retention is not None:raise ValueError('retention_profiles_are_mutually_exclusive')
@@ -109,11 +118,16 @@ def main():
         return launch(a,candidate,Path(__file__).resolve())
     if not a.owner:
         command=[sys.executable,'-B',str(candidate/'tools/run_owned.py'),
-            '--receipt-dir',str(a.output.resolve()),'--max-seconds',str(a.seconds+30),'--',
+            '--receipt-dir',str(a.output.resolve()),'--max-seconds',str(a.seconds+30),
+            *(['--network-preview'] if network_preview else []),'--',
             sys.executable,'-B',str(Path(__file__).resolve()),'--owner',
             '--candidate',str(candidate),'--output',str(a.output.resolve()),'--seconds',str(a.seconds)]
         from attended import qualification_arguments
         command+=qualification_arguments(a)
+        if a.network_rejoin:command+=['--network-rejoin']
+        if a.tracking_diagnostics:command+=['--tracking-diagnostics']
+        if a.headset_ipd is not None:command+=['--headset-ipd',str(a.headset_ipd)]
+        if a.lan_tls is not None:command+=['--lan-tls',str(a.lan_tls.resolve())]
         try:return subprocess.run(command).returncode
         except KeyboardInterrupt:
             receipt=a.output/'service-command.json'
@@ -132,12 +146,19 @@ def main():
     from native_route import NativeRoute
     from browser_actions import BrowserActions
     from operator_view import OperatorView, browser_assets
-    runtime=route=view=actions=data=recorder=journals=gc_audit=pacer=records=heap=affinity=profiler=feedback_hook=rolling_root=None;stop=False;stop_signal=None;cycles=0;rows=[];result={'stage':'functional-preview','g1_complete':False}
+    runtime=route=view=actions=data=recorder=journals=gc_audit=pacer=records=heap=affinity=profiler=feedback_hook=rolling_root=tracking_log=None;stop=False;stop_signal=None;cycles=0;rows=[];result={'stage':'functional-preview','g1_complete':False}
     def request_stop(*_):
         nonlocal stop,stop_signal
         stop=True;stop_signal=_[0] if _ else None
     signal.signal(signal.SIGTERM,request_stop);signal.signal(signal.SIGINT,request_stop)
     try:
+        lan_options={}
+        url='http://localhost:17890'
+        if a.lan_tls is not None:
+            from operator_lan import LanAccess
+            lan=LanAccess.load(a.lan_tls)
+            lan_options['lan']=lan
+            url=lan.origin
         selected=configuration(candidate,latency_profile_name=a.latency_profile) if a.configuration is None else configuration(candidate,a.configuration,latency_profile_name=a.latency_profile)
         if a.attended or a.record_qualification:
             from teleop_v2.stream_recording import StreamingRecorder
@@ -154,6 +175,10 @@ def main():
             configure_history_recorder(recorder)
             rows=FrozenHistory(max_records=50000,max_record_bytes=16384,max_total_bytes=8*1024**2,name='minimal-cycle-complete')
         runtime=MinimalRuntime(selected,source_clock_epoch='minimal-browser-'+os.urandom(8).hex())
+        runtime.network_browser_resume=network_preview
+        if a.headset_ipd is not None:
+            if not runtime.gripper_control:p.error('headset IPD registration requires the 4310 simulator')
+            runtime.operator_headset_ipd=a.headset_ipd
         if recorder is not None and (a.record_qualification or getattr(runtime.configuration,'motion_policy',None) in MINIMAL_MOTION_POLICIES):
             from records import MinimalRecords,qualification_manifest
             records=MinimalRecords(runtime,recorder,a.output/'diagnostics')
@@ -198,16 +223,18 @@ def main():
         view=OperatorView(route.transport.claim_decoded_rgb_receiver(),assets,
             dict(model=runtime.model.identity,mount=route.camera_mount,profile=route.render.profile.identity),
             control=dict(bootstrap=actions.bootstrap,endpoint=route.transport.claim_operator_endpoint()),
+            **lan_options,
             **(dict(image_detail_directory=route.transport.output/'image-detail'/'operator') if 'operator_image_detail' in runtime.profile.raw else {}))
         if not view.ready.wait(10):raise TimeoutError('operator_view_startup')
-        # Rejoin is limited to the default unrecorded development preview.
         # Recorded and diagnostic execution retain their existing paths.
-        if (not a.attended and not a.record_qualification and a.configuration is None
+        if network_preview or (not a.attended and not a.record_qualification and a.configuration is None
                 and a.owner_cpu is None and a.owner_profile is None):
             from session_data import SessionData
             from rejoin_recovery import MinimalRejoinRecovery
+            from functools import partial
             data=SessionData(runtime,route,actions,view,a.output,assets,
-                recovery_factory=MinimalRejoinRecovery,disconnect_on_block=True)
+                recovery_factory=partial(MinimalRejoinRecovery,timeout_s=30) if network_preview else MinimalRejoinRecovery,
+                disconnect_on_block=True)
         if a.feedback_plan is not None:
             from g1_fault_driver import FeedbackFaultHook
             feedback_hook=FeedbackFaultHook(runtime,a.feedback_plan,a.feedback_plan_sha256)
@@ -224,11 +251,14 @@ def main():
             from owner_heap import StartupHeap
             heap=StartupHeap('frozen-startup')
             heap.prepare(disarmed=not s.operator_enabled and not runtime.plant.support_enabled)
-        print('Minimal MuJoCo preview: http://localhost:17890 (starts Disabled)',flush=True)
+        print(f'Minimal MuJoCo preview: {url} (starts Disabled)',flush=True)
         a.output.mkdir(parents=True,exist_ok=True)
-        (a.output/'ready.json').write_text(json.dumps(dict(original_ns=time.monotonic_ns(),url='http://localhost:17890',
+        (a.output/'ready.json').write_text(json.dumps(dict(original_ns=time.monotonic_ns(),url=url,
             configuration=runtime.configuration.identity,model=runtime.model.identity,
             starts_disabled=not s.operator_enabled,retention_profile=retention_profile))+'\n')
+        if a.tracking_diagnostics:
+            from math import dist
+            tracking_log=(a.output/'tracking.jsonl').open('x',buffering=1)
         def health(_):
             if feedback_hook is not None:feedback_hook.poll()
             now=time.monotonic_ns()
@@ -272,6 +302,15 @@ def main():
             if data is None:actions.feedback()
             else:data.feedback()
             cycles+=1
+            if tracking_log is not None and cycles%3==0:
+                arms={}
+                for side,channel in s.channels.items():
+                    intent=channel.latest
+                    arms[side]=dict(mode=runtime.body.mode(side),reason=channel.reason,
+                        error_m=None if intent is None else dist(intent.goal.position,runtime.last_observation.wrist_in_base(side)[0]),
+                        ik=runtime.last_ik.get(side))
+                tracking_log.write(json.dumps(dict(cycle=cycles,now_ns=time.monotonic_ns(),label=runtime.status_label,
+                    arms=arms,work_ns=metrics['work_ns'],gap_ns=metrics['owner_start_gap_ns'],faults=runtime.faults[-1:]))+'\n')
             edge=(runtime.status_label,tuple(s.channels[side].reason for side in ('left','right')),runtime.operations.phase)
             if edge!=last_critical:
                 if len(critical)<256:critical.append(dict(original_ns=start,label=edge[0],channel_reasons=edge[1],phase=edge[2]))
@@ -288,6 +327,7 @@ def main():
         raise
     finally:
         primary_exception=sys.exception();cleanup_interrupt=None
+        if tracking_log is not None:tracking_log.close()
         errors=[]
         def cleanup_error(label,error):
             nonlocal cleanup_interrupt

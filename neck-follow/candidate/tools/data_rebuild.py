@@ -214,7 +214,7 @@ class DataRebuild:
 
 class ViewStart:
     """Start only the data consumer, without passing any actuator capability."""
-    def __init__(self,receiver,assets,expected,control,*,native_ready,deadline_ns,expected_document=None,executor=None,image_detail_directory=None):
+    def __init__(self,receiver,assets,expected,control,*,native_ready,deadline_ns,expected_document=None,executor=None,image_detail_directory=None,lan=None):
         if(type(native_ready)is not SharedFlag or type(deadline_ns)is not int
                 or deadline_ns<=time.monotonic_ns()):
             raise ValueError('finite_native_readiness_gate_required')
@@ -235,7 +235,9 @@ class ViewStart:
                 if self.cancel.is_set():result=dict(phase='cancelled');return
                 self.native_ready_observed_ns=time.monotonic_ns()
                 phase='view'
-                view=OperatorView(receiver,assets,expected,control=control,expected_document=expected_document,**(dict(image_detail_directory=image_detail_directory)if image_detail_directory is not None else{}))
+                view=OperatorView(receiver,assets,expected,control=control,expected_document=expected_document,
+                    **(dict(image_detail_directory=image_detail_directory)if image_detail_directory is not None else{}),
+                    **(dict(lan=lan) if lan is not None else {}))
                 if self.cancel.is_set():result=dict(phase='cancelled')
                 else:result=view;view=None
             except BaseException as error:result=dict(phase=phase,error_type=type(error).__name__)

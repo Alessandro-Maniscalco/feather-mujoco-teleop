@@ -550,7 +550,7 @@ public class QuestTeleop : MonoBehaviour {
     public static bool ActionAcknowledged(ServerStatus state,ulong actionId,ulong generation,string epoch)=>
         state!=null&&!string.IsNullOrEmpty(epoch)&&state.client_epoch==epoch&&
         state.control_generation==generation&&state.action_ack_id>=actionId;
-    [Serializable] class ConnectionConfig { public bool urdf_reference_only;public string session_api_url, robot_id, password, limited_control_url; }
+    [Serializable] class ConnectionConfig { public bool urdf_reference_only, use_direct_livekit;public string session_api_url, robot_id, password, limited_control_url;public TokenResponse direct_livekit; }
     [Serializable] class TokenResponse { public string room, token, livekit_url; }
     void AcceptLease(string candidate,double issuedAt) {
         // Robot monotonic time survives operator sequence resets. Never order
@@ -680,14 +680,22 @@ public class QuestTeleop : MonoBehaviour {
             limitedJointTrial=previewMode&&!config.urdf_reference_only&&!string.IsNullOrEmpty(config.limited_control_url);
             physicalMode=config.robot_id=="carm-robot";physicalCameraRegistered=false;
             physicalRuntimeEpoch=physicalModelHash=physicalMountHash=physicalRegistrationEpoch=null;physicalRegistrations.Clear();
-            string body=JsonUtility.ToJson(new LoginRequest{robot_id=config.robot_id,password=config.password});
-            using(var request=new UnityWebRequest(config.session_api_url+"/api/session/token/operator","POST")) {
-                request.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));request.downloadHandler=new DownloadHandlerBuffer();
-                request.SetRequestHeader("Content-Type","application/json");request.timeout=5;
-                yield return request.SendWebRequest();
-                trace?.Record("login_result",request.responseCode,timer.Elapsed.TotalSeconds,(int)request.result);
-                if(request.result!=UnityWebRequest.Result.Success){connectionMessage="Session API unavailable";yield return new WaitForSecondsRealtime(1);continue;}
-                var details=JsonUtility.FromJson<TokenResponse>(request.downloadHandler.text);
+            using(var request=config.use_direct_livekit?null:new UnityWebRequest(config.session_api_url+"/api/session/token/operator","POST")) {
+                var details=config.direct_livekit;
+                if(request!=null){
+                    string body=JsonUtility.ToJson(new LoginRequest{robot_id=config.robot_id,password=config.password});
+                    request.uploadHandler=new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));request.downloadHandler=new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type","application/json");request.timeout=5;
+                    yield return request.SendWebRequest();
+                    trace?.Record("login_result",request.responseCode,timer.Elapsed.TotalSeconds,(int)request.result);
+                    if(request.result!=UnityWebRequest.Result.Success){connectionMessage="Session API unavailable";yield return new WaitForSecondsRealtime(1);continue;}
+                    details=JsonUtility.FromJson<TokenResponse>(request.downloadHandler.text);
+                }else if(!physicalMode||details==null||details.room!="feather-carm-physical-robot"||string.IsNullOrEmpty(details.token)||
+                        !Uri.TryCreate(details.livekit_url,UriKind.Absolute,out var endpoint)||endpoint.Scheme!="wss"||
+                        string.IsNullOrEmpty(endpoint.Host)||!string.IsNullOrEmpty(endpoint.UserInfo)){
+                    connectionMessage="Invalid Direct Feather LiveKit invite";
+                    yield return new WaitForSecondsRealtime(2);continue;
+                }
                 session=details.room;robotIdentity="ajux-"+config.robot_id;sequence=0;lease="";leaseIssuedAt=stateIssuedAt=double.NegativeInfinity;status=null;
                 feedbackClock.Reset();Interlocked.Exchange(ref pendingState,null);
                 leftTarget?.ResetSelection();rightTarget?.ResetSelection();clientEpoch=Guid.NewGuid().ToString("N");clockBounds.Reset();nextClockSend=0;controlGeneration=nextActionId=pendingActionId=0;pendingAction=null;
@@ -697,7 +705,7 @@ public class QuestTeleop : MonoBehaviour {
                 BindRoomEvents(room);
                 var connect=room.Connect(details.livekit_url,details.token,new RoomOptions());yield return connect;
                 if(!connect.IsError){
-                    connected=true;connectionMessage="LiveKit connected, waiting for simulation";
+                    connected=true;connectionMessage=physicalMode?"LiveKit connected, waiting for Feather":"LiveKit connected, waiting for simulation";
                     joinedAt=timer.Elapsed.TotalSeconds;lastClockReply=lastAck=joinedAt;
                     trace?.Record("room_connected",0,timer.Elapsed.TotalSeconds,detail:clientEpoch);
                     // Connect completion precedes the SDK's ConnectionStateChanged

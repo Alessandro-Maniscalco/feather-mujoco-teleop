@@ -18,10 +18,11 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--receipt-dir',type=Path,required=True)
     parser.add_argument('--max-seconds',type=int,default=120)
+    parser.add_argument('--network-preview',action='store_true')
     parser.add_argument('command',nargs=argparse.REMAINDER)
     args=parser.parse_args();out=args.receipt_dir.resolve();out.mkdir(parents=True,exist_ok=False)
     command=args.command[1:] if args.command[:1]==['--'] else args.command
-    launched=service_command(command,out,max_runtime_s=args.max_seconds)
+    launched=service_command(command,out,max_runtime_s=args.max_seconds,network_preview=args.network_preview)
     result=subprocess.run(launched,check=False)
     identity=json.loads((out/'service-command.json').read_text())
     cleanup=json.loads((out/'manager-cleanup.json').read_text()) if (out/'manager-cleanup.json').exists() else None

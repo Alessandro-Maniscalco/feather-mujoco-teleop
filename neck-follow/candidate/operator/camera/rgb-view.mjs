@@ -122,7 +122,7 @@ export class CapturedStereo {
     if (left.some((x,i)=>i%4!==3 && Math.abs(x-right[i])>1e-8)) throw Error('Parallel stereo required');
     const delta=[right[3]-left[3],right[7]-left[7],right[11]-left[11]];
     this.baseline=Math.hypot(...delta);
-    if (this.baseline<.03-1e-9 || this.baseline>.12+1e-9 || delta.some((x,i)=>Math.abs(x-this.baseline*left[i*4])>1e-8))
+    if (this.baseline<.03-1e-9 || this.baseline>.18+1e-9 || delta.some((x,i)=>Math.abs(x-this.baseline*left[i*4])>1e-8))
       throw Error('Invalid signed baseline');
     if (!Array.isArray(c.wrists_world) || ![0,2].includes(c.wrists_world.length)) throw Error('Invalid measured wrists');
     const seen=new Set();

@@ -1,10 +1,51 @@
 # Run Feather with the Linear 4310 grippers
 
-**Goal:** Run the MuJoCo preview with the same grippers, 1:1 wrist travel and engaged controller dot used on the Quest.
+**Goal:** Run the MuJoCo preview with Linear 4310 grippers and stereo-registered wrist tracking on the Quest.
 
-The simulation owner requires Ubuntu Linux with the `6.8.0-147-generic` kernel and its matching headers, a user systemd session and EGL. A Mac can forward the Quest USB connection to dcf-lab over SSH. The source branch requires the separate model-input archive from the existing dcf-lab account.
+The simulation owner requires Ubuntu Linux with the `6.8.0-147-generic` kernel and its matching headers, a user systemd session and EGL. A Mac can run the operator relay or USB forwarding. Obtain the pinned model-input archive from an authorized copy available to the operator.
 
-If the model and environment are already prepared, run `bash run-sim.sh` from the checkout for a two-minute local preview. Use `bash run-sim.sh --attended --seconds 1800` for the recorded attended launch when that output filesystem has at least 8 GiB plus 64 MiB free. Each run starts Disabled. Pass `--latency-profile wan-mujoco-v2` to exercise that timing profile, or follow the [measured replay guide](../tools/wan-replay/README.md) to add the recorded delay trace.
+If the environment is ready, `bash run-sim.sh` starts a two-minute USB or desktop preview. Each run starts Disabled. To exercise a longer unrecorded session and allow a new browser document to rejoin, add `--network-rejoin --seconds 1800`. For a recorded attended launch with at least 8 GiB plus 64 MiB free, use `--attended --seconds 1800`. The [measured replay guide](../tools/wan-replay/README.md) covers the saved delay trace.
+
+## Same Wi-Fi
+
+Put the Quest and the sim computer on the same network. Pick the sim computer's active private IPv4 address. Use a TLS certificate for the hostname or IP the Quest will open. Its certificate chain must be trusted by Quest Browser for immersive WebXR.
+
+Create a private `0600` JSON file outside the checkout with `address` (private IPv4 to bind), `hostname` (the certificate name or IP), `certificate` (certificate chain path), `key` (TLS key path), and `code` (64 lowercase hex characters from `openssl rand -hex 32`). TLS file paths can be relative to that JSON file. Open trusted HTTPS directly on port `17890`. Use a fresh code for each preview. Start the owner with the file path:
+
+```bash
+./run-sim.sh --lan-tls /path/to/private/lan.json --seconds 1800
+```
+
+Open `https://HOSTNAME:17890/pair#CODE` privately in Quest Browser. Pairing grants browser access to this run. The owner uses its local LiveKit server for capture and delivers the browser stream over HTTPS on the LAN. The headset can stay unplugged once paired. After a broken connection reload the page and wait for a fresh Disabled session before pressing Y. If the network isolates devices, use USB or the LiveKit relay.
+
+## LiveKit Cloud
+
+Use your LiveKit project's `wss://` URL, API key and secret in a private environment on the operator's signing computer. Keep the API secret there. The standard Linux owner environment already contains the relay dependencies. On a Mac used for the Quest relay, create a Python 3.12 environment from the checkout:
+
+```bash
+uv venv .venv --python 3.12
+uv pip install --python .venv/bin/python 'livekit==1.1.20' 'livekit-api==1.2.1'
+```
+
+Use that environment's Python for the relay commands below.
+
+1. With `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` available to the signer, run `python tools/quest-livekit/relay.py issue --output /private/path/new-session`. It creates `host.json` and `operator.json` for a fresh room. The default token can start or rejoin a room for 30 minutes. Give each relay its own file over a private channel. Issue a fresh pair for a new room if the join window expires.
+2. On the Linux sim computer, run `./run-sim.sh --network-rejoin --latency-profile wan-mujoco-v2 --seconds 1800`. Wait for `ready.json`, then run `python tools/quest-livekit/relay.py host --session /private/path/host.json` in the owner environment.
+3. On the computer with the USB-connected Quest, run `python tools/quest-livekit/relay.py operator --session /private/path/operator.json` in the relay environment. Follow [Connect the Quest](#connect-the-quest) with its local `adb reverse` commands. The relay listens on `127.0.0.1:17890`, and both peers connect outbound to LiveKit. If both relays and the sim use the same computer, add `--port 17894` to the operator command and use port `17894` in the ADB commands and Quest URL.
+4. Verify stereo video and current feedback before Enable. After a broken link, reload to get a disarmed session. Stop both relays and remove the ADB reverse after use. The remote relay forwards the original browser traffic through a room-scoped LiveKit data channel, including video, clock, ordinary control and Stop. Those lanes share the network. Owner-side deadlines still apply and can block motion when the connection degrades.
+
+A self-hosted LiveKit server reached by trusted WSS can carry this relay over a private network using the same commands. Use your machine's own server URL and key pair when issuing the invite. Cloudflare Workers and Cloud Run are unnecessary for the relay.
+
+## MacBook with the Quest connected over USB
+
+Clone or update branch `codex/feather-unified` on the MacBook. Install Android platform-tools, plug in the Quest, and accept USB debugging. Use an authorized SSH connection to the Linux sim computer, with the same source revision checked out on both computers. On a prepared dcf-lab host, a single SSH command starts the sim and carries its loopback browser connection to the MacBook:
+
+```bash
+ssh -t -o ExitOnForwardFailure=yes -L 127.0.0.1:17890:127.0.0.1:17890 user@dcf-lab \
+  'cd ~/feather-quest && ./run-sim.sh --network-rejoin --headset-ipd 0.05796 --seconds 1800'
+```
+
+Use your authorized login and the headset's measured eye separation. `0.05796` is the measurement used for Alessandro's Quest 3S on the 5080. Keep SSH open and run only the local ADB steps under [Connect the Quest](#connect-the-quest). Verify advancing video and fresh control feedback from the visible Quest tab with control Disabled. The Mac runs the USB and SSH connection. MuJoCo and the private model inputs stay on the Linux host.
 
 ## Use the lab replay from a Mac
 
@@ -19,12 +60,11 @@ Use your usual dcf-lab SSH login. Once the preview reports that it starts disabl
 
 ## Prepare the Linux owner
 
-Install Python 3.12, `uv`, Node.js, a C/C++ compiler, FFmpeg and `livekit-server`. Put `livekit-server` on the PATH used to launch the preview. Clone this private repository and switch to `codex/feather-4310-quest`.
+Install Python 3.12, `uv`, Node.js, a C/C++ compiler, FFmpeg and `livekit-server`. Put `livekit-server` on the PATH used to launch the preview. Clone the source and switch to `codex/feather-unified`.
 
-Place the model-input archive in the checkout. To copy it from dcf-lab, substitute your usual SSH login for `<lab-ssh>`:
+Place your authorized model-input archive in the checkout. Verify its SHA-256 against the digest below before extracting it.
 
 ```bash
-scp '<lab-ssh>:~/.local/state/feather-quest/feather-4310-model-inputs-20261202.tar.gz' .
 tar -xzf feather-4310-model-inputs-20261202.tar.gz
 
 UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project neck-follow/candidate --frozen --python 3.12 --extra test --extra avc
@@ -69,6 +109,8 @@ adb reverse --no-rebind tcp:17890 tcp:17890
 adb shell am start -a android.intent.action.VIEW -d http://localhost:17890/ -p com.oculus.browser
 ```
 
-Select **Enter VR**, then press **Y** when prompted. The side grips engage the wrists. The index triggers control the jaw opening. After the session ends, remove its USB forwarding with `adb reverse --remove tcp:17890`.
+For a calibrated 2:1 simulation-to-controller scale, pass the headset's measured eye separation in metres to the preview, for example `./run-sim.sh --network-rejoin --headset-ipd 0.058`. The stereo baseline is twice that measurement.
+
+Select **Enter VR**, then press **Y** when prompted. The side grips engage the wrists. The index triggers control the jaw opening. In a network preview, a new or resumed browser tab waits for its control connection and rejoins disarmed. Press Y again after a rejoin. After the session ends, remove its USB forwarding with `adb reverse --remove tcp:17890`.
 
 The browser checks run without a headset or model with `bash run-current-tests.sh --browser-core`. The live Quest verification for this build was performed on dcf-lab with the headset attached directly.

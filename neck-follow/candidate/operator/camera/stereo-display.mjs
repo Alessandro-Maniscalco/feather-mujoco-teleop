@@ -2,7 +2,7 @@ import {latencyProfile} from './latency-profile.mjs';
 import {validResetHint} from './control-wire.mjs';
 import * as THREE from 'three';
 import {FrameSelection,ViewOrigin,rigid,drawingBufferReady} from './rgb-view.mjs';
-import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose} from './controller-mapping.mjs';
+import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose,ControllerClearance} from './controller-mapping.mjs';
 
 const LABELS=['Ready','Active','Holding','Stopping','Stopped','Resuming','Disconnected','Fault','Disabled','Parking','Parked'];
 const matrix=rows=>new THREE.Matrix4().set(...rows);
@@ -37,7 +37,8 @@ export class StereoDisplay {
     this.placementPolicy='capture-calibrated-v1';
     this.eyes={};this.atlasTexture=atlasTexture(false);this.proof=null;this.label='Disconnected';this.localHead=new THREE.Matrix4();
     this.sampleTarget=null;this.sampleScene=null;this.sampleMaterial=null;this.closed=false;
-    this.interaction={input:null,eligible:{},engaged:{},attachment:[0,0,0]};this.interactionReceipt=null;this.gripMarkers={};
+    this.interaction={input:null,eligible:{},engaged:{},goals:{},attachment:[0,0,0]};this.interactionReceipt=null;this.gripMarkers={};
+    this.controllerClearance=new ControllerClearance();
     for(const side of ['left','right']){
       const marker=new THREE.Mesh(new THREE.SphereGeometry(.008,12,8),new THREE.MeshBasicMaterial({color:0x8fd8ff,depthTest:false,toneMapped:false}));
       marker.visible=false;marker.renderOrder=3;this.rig.add(marker);this.gripMarkers[side]=marker;
@@ -210,11 +211,11 @@ export class StereoDisplay {
     const frame=this.selection.current(nowNs,this.proof,this.#latencyProfile.video);this.images.visible=frame!==null;
     this.#updateInteraction(nowNs,frame);return frame;
   }
-  setInteraction(input,{eligible={},engaged={},attachment=[0,0,0]}={}){
-    this.interaction=structuredClone({input,eligible,engaged,attachment});
+  setInteraction(input,{eligible={},engaged={},goals={},attachment=[0,0,0],controllerMarkers=false}={}){
+    this.interaction=structuredClone({input,eligible,engaged,goals,attachment,controllerMarkers});
   }
   #updateInteraction(nowNs,frame){
-    const {input,eligible,engaged,attachment}=this.interaction,now=BigInt(nowNs);
+    const {input,eligible,engaged,goals,attachment,controllerMarkers}=this.interaction,now=BigInt(nowNs);
     const fresh=input&&input.focus===true&&typeof input.source_ns==='bigint'&&
       input.source_ns<=now&&now-input.source_ns<this.#latencyProfile.input;
     const hovered=new Set(),receipt={mode:'direct_proximity_v1',reference:frame?.reference??null,source_ns:fresh?String(input.source_ns):null,grips:{},measured:{}};
@@ -222,15 +223,23 @@ export class StereoDisplay {
     this.scene.updateMatrixWorld(true);
     for(const side of ['left','right']){
       const hand=input?.controllers?.[side];
-      this.gripMarkers[side].visible=false;
-      if(fresh&&hand?.tracked===true&&hand.pose&&frame){
-        const grabbed=engaged[side]===true;
+      const marker=this.gripMarkers[side],grabbed=engaged[side]===true;
+      const target=!controllerMarkers&&grabbed&&fresh&&hand?.tracked===true?goals[side]:null;
+      marker.visible=false;
+      if(target&&capture?.base_world){
+        const point=new THREE.Vector3(...target).applyMatrix4(matrix(capture.base_world));
+        marker.position.copy(point).applyMatrix4(this.images.matrixWorld);
+        this.rig.worldToLocal(marker.position);
+        marker.visible=true;marker.material.color.setHex(0x59b8ff);
+        receipt.grips[side]={point_world:point.toArray(),near:false,green:false,visible:true,engaged:grabbed};
+      }
+      if((!grabbed||controllerMarkers)&&fresh&&hand?.tracked===true&&hand.pose&&frame){
         const point=this.sourceGrip(hand.pose,attachment);
         const visible=['left','right'].every(eye=>frame.projectMeasuredWrist(eye,side)!==null);
         const near=!grabbed&&visible&&directWristProximity(capture,side,point);
         if(eligible[side]===true&&near)hovered.add(side);
-        // One local, stereoscopic point at the tracked grip in both states.
-        const marker=this.gripMarkers[side];marker.position.set(...gripPoint(hand.pose,attachment));marker.visible=true;
+        if(marker.visible)continue;
+        marker.position.set(...gripPoint(hand.pose,attachment));marker.visible=true;
         marker.material.color.setHex(grabbed?0x59b8ff:hovered.has(side)?0x47ed88:0x8fd8ff);
         receipt.grips[side]={point_world:point,near,green:hovered.has(side),visible:true,engaged:grabbed};
       }
@@ -323,15 +332,28 @@ export class StereoDisplay {
     return new THREE.Vector3(...gripPoint(controller,attachment)).applyMatrix4(this.rig.matrixWorld)
       .applyMatrix4(this.images.matrixWorld.clone().invert()).toArray();
   }
-  controlRotation(){
+  captureGripTransform(){
     if(!this.frame?.capture().base_world)throw Error('Measured capture base transform required');
     this.scene.updateMatrixWorld(true);
     const sourceFromXr=this.images.matrixWorld.clone().invert().multiply(this.rig.matrixWorld);
-    const baseFromXr=matrix(this.frame.capture().base_world).invert().multiply(sourceFromXr);
-    const e=new THREE.Matrix4().extractRotation(baseFromXr).elements;
+    return matrix(this.frame.capture().base_world).invert().multiply(sourceFromXr);
+  }
+  registeredGrips(input,attachment,baseFromXr,engaged){
+    const points={};
+    for(const side of ['left','right']){
+      const hand=input.controllers[side];
+      if(hand.tracked&&hand.grip)points[side]=gripPoint(hand.pose,attachment);
+    }
+    const adjusted=this.controllerClearance.apply(points,engaged,input.source_ns);
+    return Object.fromEntries(Object.entries(adjusted).map(([side,point])=>
+      [side,new THREE.Vector3(...point).applyMatrix4(baseFromXr).toArray()]));
+  }
+  controlRotation(){
+    const e=new THREE.Matrix4().extractRotation(this.captureGripTransform()).elements;
     return [[e[0],e[4],e[8]],[e[1],e[5],e[9]],[e[2],e[6],e[10]]];
   }
-  disconnect(){this.selection.disconnect();this.images.visible=false;this.interaction={input:null,eligible:{},engaged:{},attachment:[0,0,0]};this.interactionReceipt=null;
+  disconnect(){this.selection.disconnect();this.images.visible=false;this.interaction={input:null,eligible:{},engaged:{},goals:{},attachment:[0,0,0]};this.interactionReceipt=null;
+    this.controllerClearance=new ControllerClearance();
     for(const marker of Object.values(this.gripMarkers))marker.visible=false;
     this.enableHint=null;this.setLabel('Disconnected');}
   close() {

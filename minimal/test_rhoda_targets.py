@@ -27,6 +27,17 @@ def test_current_measured_pose_not_previous_target_bounds_jump():
  assert v.check(row,measured(-.2),row.source.original)=='target_pose_jump'
  assert v.history['left'][1]==1_000_000_000
 
+def test_continuous_lag_can_recover_without_allowing_a_jump_or_a_new_grab_to_skip_checks():
+ v=validator();start=1_000_000_000
+ for i in range(9):
+  t=start+50_000_000*i
+  assert v.check(intent(.04*i,t=t,sequence=i+1),measured(),t,track_position_lag=True) is None
+ t+=50_000_000
+ assert v.check(intent(.32,t=t,sequence=10),measured(),t,track_position_lag=True) is None
+ t+=50_000_000
+ assert v.check(intent(.58,t=t,sequence=11),measured(),t,track_position_lag=True)=='target_pose_jump'
+ assert v.check(intent(.32,t=t,sequence=1,generation=2),measured(),t,track_position_lag=True)=='target_pose_jump'
+
 def test_inclusive_position_and_shortest_orientation_limits():
  v=validator();assert v.check_current(intent(.2,yaw=1.5),measured(),1_000_000_000) is None
  assert v.check_current(intent(.200001),measured(),1_000_000_000)=='target_pose_jump'

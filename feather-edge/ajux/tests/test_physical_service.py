@@ -52,6 +52,21 @@ def connection():return ServiceConnection('wss://fixture.invalid','private-fixtu
     connect_timeout_s=.1,cleanup_timeout_s=.1,health_interval_s=.01)
 
 
+def test_load_private_direct_robot_invite(tmp_path):
+    invite=tmp_path/'robot.json'
+    invite.write_text(json.dumps({'url':'wss://fixture.invalid','token':'private-fixture-token'}))
+    invite.chmod(0o644)
+    with pytest.raises(ValueError, match='private robot invite'):
+        ServiceConnection.from_invite(invite)
+    invite.chmod(0o600)
+    connection=ServiceConnection.from_invite(invite)
+    assert connection.room_name==ROOM
+    assert connection.token=='private-fixture-token' and connection.token not in repr(connection)
+    invite.write_text(json.dumps({'url':'wss://fixture.invalid','token':'token','room_name':'preview'}))
+    with pytest.raises(ValueError, match='locally issued robot invite'):
+        ServiceConnection.from_invite(invite)
+
+
 @pytest.mark.parametrize('kwargs',[
     {'url':'ws://plaintext'}, {'token':''}, {'room_name':'feather-carm-physical-preview'},
     {'connect_timeout_s':16}, {'cleanup_timeout_s':float('nan')}, {'health_interval_s':0},

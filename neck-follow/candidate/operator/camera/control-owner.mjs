@@ -27,7 +27,7 @@ export function compatibleSession(next,previous){
     throw Error('Fresh disarmed route required');
   if(!next.viewOnly){
     const a=next.bootstrap,b=previous.bootstrap;
-    if(a.gripper_control!==b.gripper_control||a.translation_gain!==b.translation_gain)throw Error('Fresh disarmed route required');
+    if(a.gripper_control!==b.gripper_control||a.translation_gain!==b.translation_gain||a.wrist_position_policy!==b.wrist_position_policy)throw Error('Fresh disarmed route required');
     if(a.latency_profile!==b.latency_profile||a.pending_body_bytes!==b.pending_body_bytes||a.intent_wire_policy!==b.intent_wire_policy||a.ack_return_policy!==b.ack_return_policy||a.ordinary_transport_policy!==b.ordinary_transport_policy||a.stream_startup_timeout_ms!==b.stream_startup_timeout_ms||a.frame_transport_policy!==b.frame_transport_policy||a.collision_recovery_policy!==b.collision_recovery_policy)throw Error('Fresh disarmed route required');
     if((a.feedback_schema??'operator-feedback-v1')!==(b.feedback_schema??'operator-feedback-v1')||
         ['robot_id','participant_id','executor_participant_id','robot_clock_epoch'].some(k=>a[k]!==b[k])||

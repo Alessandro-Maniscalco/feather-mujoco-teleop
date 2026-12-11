@@ -91,6 +91,28 @@ def test_rejoin_fence_stays_unhealthy_but_feedback_is_holding_until_ready():
     assert s.healthy and not s.operator_enabled and not s.calibrated
     assert s._rejoin_health_fence is None and g.phase=='ready'
 
+
+def test_disarmed_standby_waits_and_replaces_an_incomplete_browser():
+    r,f,t=make();g,now=start(r,f,t);s=r.supervisor
+    route,view=ready_inputs(r)
+    g.deadline_ns=now+1_000_000_000
+    g.wait_for_operator(now,route,view)
+    assert g.deadline_ns==now+30_000_000_000
+    assert not g.admit_ready(route,view,now) and not s.healthy
+
+    first_session,first_clock=s.session_epoch,s.source_clock_epoch
+    next_browser=BrowserRejoin(first_session,1,now+1,'b'*32,'c'*32,now-600_000_000,now-100_000_000)
+    assert g.replace_disarmed_operator(next_browser)
+    assert not s.connected and not s.healthy and not s.operator_enabled
+    assert s.rejoin_health_fence_matches(g)
+    for n in range(7):
+        sample=now+2+n*40_000_000
+        r.last_observation=NS(sample_ns=sample,revision=n+10,simulation_time_s=.24+n*.04)
+        rested=g.advance_rest(sample)
+    assert rested and g.begin_fresh_session(sample)
+    assert s.session_epoch!=first_session and s.source_clock_epoch!=first_clock
+    assert s.connected and not s.operator_enabled and not s.clock_valid and not s.healthy
+
 @pytest.mark.parametrize('restore',[False,True])
 @pytest.mark.parametrize('via_setter',[False,True])
 def test_independent_health_loss_during_fence_cannot_be_hidden_or_cleared(restore,via_setter):

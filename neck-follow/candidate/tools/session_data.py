@@ -49,7 +49,7 @@ class OwnedDataWatch:
 
 
 class SessionData:
-    """One owner thread; bounded three rebuild attempts inside the ten-second gate."""
+    """One owner thread; at most three rebuild attempts within the recovery gate."""
     def __init__(self,runtime,route,actions,view,output,assets,*,recovery_factory=None,disconnect_on_block=False):
         if(type(route)is not NativeRoute or type(actions)is not BrowserActions
                 or type(view)is not OperatorView or route.runtime is not runtime
@@ -57,6 +57,7 @@ class SessionData:
             raise ValueError('owned_live_session_parts_required')
         client_identity(assets)
         self.runtime,self.route,self.actions,self.view=runtime,route,actions,view
+        self.lan=getattr(view,'lan',None)
         self.recovery_factory=(recovery_factory if recovery_factory is not None else
             BodySessionRecovery if isinstance(runtime,BodyRuntime) else SessionRecovery)
         if not callable(self.recovery_factory):raise ValueError('callable_recovery_factory_required')
@@ -74,7 +75,7 @@ class SessionData:
         self.phase='active';self.closed=False;self.attempts=0;self.next_attempt_ns=0
         try:
             self.rows=FrozenHistory(max_records=4096,max_record_bytes=16384,max_total_bytes=16_777_216,name='data-session-events')
-            self.recoveries=0
+            self.recoveries=0;self.rebuild_generation=0
             self.document_epoch=None;self._next_pose_poll_ns=0
             self.data_executor=DataExecutor()
         except BaseException as error:
@@ -103,7 +104,11 @@ class SessionData:
         r=self.runtime
         if type(death)is BrowserRejoin:
             self.document_epoch=death.new_document
-            self.gate=self.recovery_factory(r,death)
+            if self.phase=='starting' and self._network_resume():
+                if not self.gate.replace_disarmed_operator(death):
+                    self._block('browser_rejoin_during_construction');return
+            else:
+                self.gate=self.recovery_factory(r,death)
             self._record('browser_rejoin',**asdict(death),old_session=self.gate.failure.session)
         else:
             self.gate=self.recovery_factory(r,DataFailure(death['role'],r.supervisor.session_epoch,
@@ -122,7 +127,10 @@ class SessionData:
                                 self.route.rows,metadata,self.actions.rows)
         self.watch.close();self.watch=None
         self.route=self.actions=self.view=None
-        self.phase='waiting_rest';self.attempts=0
+        self.phase='waiting_rest';self.attempts=0;self.rebuild_generation+=1
+
+    def _network_resume(self):
+        return bool(getattr(self.runtime,'network_browser_resume',False))
 
     def poll(self,now_ns,*,controls_only=False):
         self._owner()
@@ -241,8 +249,10 @@ class SessionData:
                 packets,_=(self.route.poll(now_ns,controls_only=True)if controls_only else self.route.poll(now_ns))
                 self.actions.pump(packets)
                 return
+        if self.phase=='starting' and self._network_resume():
+            self.gate.wait_for_operator(time.monotonic_ns(),self.route,self.view)
         if self.gate.phase=='blocked' or time.monotonic_ns()>=self.gate.deadline_ns:
-            self._block('policy_or_ten_second_deadline');return
+            self._block('policy_or_rejoin_deadline');return
         if self.phase in('waiting_rest','backoff')and self.retired is not None:
             self.retired.transport.collect_close_events()
         if self.phase=='waiting_rest':
@@ -255,7 +265,7 @@ class SessionData:
         if self.phase=='backoff':
             if now_ns<self.next_attempt_ns:return
             self.attempts+=1
-            self.builder=DataRebuild(self.output/('recovery-'+str(self.recoveries+1)+'-attempt-'+str(self.attempts)),
+            self.builder=DataRebuild(self.output/('recovery-'+str(self.rebuild_generation)+'-attempt-'+str(self.attempts)),
                 xml=self.runtime.model.xml,model_hash=self.runtime.model.identity,
                 camera_mount=self.camera_mount,render_profile=self.render_profile,
                 owner_ipc_policy=self.runtime.profile.raw.get('owner_ipc_policy'),
@@ -284,10 +294,12 @@ class SessionData:
             try:
                 self.route=NativeRoute.from_prepared(self.runtime,result)
                 self.actions=BrowserActions(self.runtime,self.route)
+                if self._network_resume():self.document_epoch=None
                 self.view_start=ViewStart(self.route.transport.claim_decoded_rgb_receiver(),self.assets,
                     dict(model=self.runtime.model.identity,mount=self.route.camera_mount,profile=self.route.render.profile.identity),
                     dict(bootstrap=self.actions.bootstrap,endpoint=self.route.transport.claim_operator_endpoint()),
                     native_ready=self.route.transport.ready,deadline_ns=self.gate.deadline_ns,expected_document=self.document_epoch,executor=self.data_executor,
+                    **(dict(lan=self.lan) if getattr(self,'lan',None) is not None else {}),
                     **(dict(image_detail_directory=self.route.transport.output/"image-detail"/"operator")if "operator_image_detail"in self.runtime.profile.raw else{}))
             except (ValueError,RuntimeError,OSError)as error:
                 # Ownership remains with the coordinator for terminal cleanup.
@@ -302,8 +314,11 @@ class SessionData:
                 self.phase='starting';self._record('view_bound',native_ready_observed_ns=self.view_start.native_ready_observed_ns,
                                                  view_pid=self.view.process.pid,encoder_pid=self.view.encoder.process.pid)
         if self.phase in('starting_view','starting'):
-            if self.view is not None and self._document_notice(now_ns)is not None:
-                self._block('browser_rejoin_during_construction');return
+            rejoin=None if self.view is None else self._document_notice(now_ns)
+            if rejoin is not None:
+                if self._network_resume():self._begin(rejoin)
+                else:self._block('browser_rejoin_during_construction')
+                return
             if self.watch is not None and self.watch.death()is not None:
                 self._block('new_data_child_exited');return
             packets,_=self.route.poll(now_ns);self.actions.pump(packets)

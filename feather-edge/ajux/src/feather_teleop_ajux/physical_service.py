@@ -10,8 +10,10 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 import inspect
+import json
 import os
 from pathlib import Path
+import stat
 from typing import Callable
 
 from .physical_transport import PhysicalRoomBinding, ROOM
@@ -26,6 +28,18 @@ class ServiceConnection:
     connect_timeout_s: float = 10.
     cleanup_timeout_s: float = 2.
     health_interval_s: float = .05
+
+    @classmethod
+    def from_invite(cls, path):
+        """Load one operator-issued robot token inside the approved owner."""
+        with Path(path).open() as invite:
+            mode = os.fstat(invite.fileno()).st_mode
+            if not stat.S_ISREG(mode) or mode & 0o077:
+                raise ValueError('Use a private robot invite (chmod 600)')
+            settings = json.load(invite)
+        if not isinstance(settings, dict) or set(settings) != {'url', 'token'}:
+            raise ValueError('Use the locally issued robot invite')
+        return cls(**settings)
 
     def __post_init__(self):
         if not isinstance(self.url, str) or not self.url.startswith("wss://"):

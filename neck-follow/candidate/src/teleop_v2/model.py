@@ -592,7 +592,7 @@ class ArmIK:
         self.position_tolerance = model.profile.raw.get("ik_position_tolerance_m", .001)
         self.rotation_tolerance = model.profile.raw.get("ik_rotation_tolerance_rad", math.radians(.5))
 
-    def solve(self, qpos, goals, active_sides=SIDES, deadline_ns=None):
+    def solve(self, qpos, goals, active_sides=SIDES, deadline_ns=None, *, position_only=False):
         """Prefer the SDK elbow branch and optionally check modeled endpoints.
 
         Seeds are worker-private guesses, never reference or plant writes.
@@ -604,14 +604,16 @@ class ArmIK:
         started = time.monotonic_ns()
         def finish(result):
             if self.position_validator is not None and result.converged:
-                result = self._clear_endpoint(qpos, goals, active, result, deadline_ns)
+                result = self._clear_endpoint(qpos, goals, active, result, deadline_ns,
+                                              **({'position_only': True} if position_only else {}))
             finished = time.monotonic_ns()
             if result.converged and deadline_ns is not None and finished >= deadline_ns:
                 return IKResult(False, None, result.iterations, result.errors,
                                 "deadline", finished - started)
             return replace(result, elapsed_ns=finished - started)
         active = tuple(active_sides)
-        current = self._solve(qpos, goals, active, deadline_ns)
+        options = {'position_only': True} if position_only else {}
+        current = self._solve(qpos, goals, active, deadline_ns, **options)
         if (current.reason not in ("converged", "unreachable_or_iteration_limit") or
                 current.converged and current.iterations == 0):
             return finish(current)
@@ -628,7 +630,7 @@ class ArmIK:
                 continue
             residual = pin.log6(initial[side].actInv(goals[side])).vector
             if (np.linalg.norm(initial[side].translation - goals[side].translation) < self.position_tolerance and
-                    np.linalg.norm(residual[3:]) < self.rotation_tolerance):
+                    (position_only or np.linalg.norm(residual[3:]) < self.rotation_tolerance)):
                 continue  # A reached member of a bilateral job is never reseeded.
             joint = "EpL" if side == "left" else "EpR"
             seed[int(self.model.mj.joint(joint).qposadr[0])] = np.clip(
@@ -638,12 +640,12 @@ class ArmIK:
                 seed[self.model.qpos_ids[index - 1]] = 0.
         if np.array_equal(seed, qpos):
             return finish(current)
-        alternative = self._solve(seed, goals, active, deadline_ns)
+        alternative = self._solve(seed, goals, active, deadline_ns, **options)
         selected = (alternative if alternative.converged and
                     (not current.converged or score(alternative) > score(current)) else current)
         return finish(selected)
 
-    def _clear_endpoint(self, qpos, goals, active, current, deadline_ns):
+    def _clear_endpoint(self, qpos, goals, active, current, deadline_ns, *, position_only=False):
         """Bounded endpoint selection; measured collision coverage remains separate."""
         def valid(result):
             if deadline_ns is not None and time.monotonic_ns() >= deadline_ns:
@@ -663,7 +665,7 @@ class ArmIK:
             for side in active:
                 residual = pin.log6(initial[side].actInv(goals[side])).vector
                 if (np.linalg.norm(initial[side].translation - goals[side].translation) >= self.position_tolerance or
-                        np.linalg.norm(residual[3:]) >= self.rotation_tolerance):
+                        (not position_only and np.linalg.norm(residual[3:]) >= self.rotation_tolerance)):
                     movable.append(side)
             candidates = []
             for direction in (1, -1):
@@ -676,7 +678,8 @@ class ArmIK:
                                         self.model.profile.lower[index], self.model.profile.upper[index])
                 if np.array_equal(seed, qpos):
                     continue
-                alternative = self._solve(seed, goals, active, deadline_ns)
+                alternative = self._solve(seed, goals, active, deadline_ns,
+                                          **({'position_only': True} if position_only else {}))
                 if alternative.reason == "deadline":
                     raise TimeoutError
                 if alternative.converged and valid(alternative):
@@ -692,7 +695,7 @@ class ArmIK:
             return IKResult(False, None, current.iterations, current.errors,
                             "modeled_collision_checker_invalid:" + type(error).__name__, 0)
 
-    def _solve(self, qpos, goals, active_sides=SIDES, deadline_ns=None):
+    def _solve(self, qpos, goals, active_sides=SIDES, deadline_ns=None, *, position_only=False):
         started = time.monotonic_ns()
         model = self.model
         active = tuple(active_sides)
@@ -720,15 +723,19 @@ class ArmIK:
                 relative = current.actInv(goals[side])
                 error = pin.log6(relative).vector.copy()
                 errors[side] = (float(np.linalg.norm(goals[side].translation - current.translation)), float(np.linalg.norm(error[3:])))
-                done = errors[side][0] < self.position_tolerance and errors[side][1] < self.rotation_tolerance
+                done = errors[side][0] < self.position_tolerance and (position_only or errors[side][1] < self.rotation_tolerance)
                 reached.append(done)
                 if done:
                     continue  # F10: never evaluate Jlog6 for a reached arm.
-                jacobian = -pin.Jlog6(relative.inverse()) @ pin.getFrameJacobian(model.pin, self.data, model.frames[side], pin.LOCAL)[:, model.pin_vids[ids]]
+                if position_only:
+                    error = goals[side].translation - current.translation
+                    jacobian = -pin.getFrameJacobian(model.pin, self.data, model.frames[side], pin.LOCAL_WORLD_ALIGNED)[:3, model.pin_vids[ids]]
+                else:
+                    jacobian = -pin.Jlog6(relative.inverse()) @ pin.getFrameJacobian(model.pin, self.data, model.frames[side], pin.LOCAL)[:, model.pin_vids[ids]]
+                    error[3:] *= .3
+                    jacobian[3:] *= .3
                 if not np.isfinite(error).all() or not np.isfinite(jacobian).all():
                     return IKResult(False, None, iteration, errors, "nonfinite_derivative", time.monotonic_ns() - started)
-                error[3:] *= .3
-                jacobian[3:] *= .3
                 try:
                     posture_weight = (float(np.clip((goals[side].translation[0] - .25) / .15, 0., 1.) *
                         np.clip((goals[side].translation[2] - .2) / .3, 0., 1.)) if self.posture_preference else 0.)
@@ -743,7 +750,7 @@ class ArmIK:
                     else:
                         singular = float(np.linalg.svd(jacobian, compute_uv=False)[-1])
                     damping = max(.006, .03 * (1 - min(1., singular / .025)))
-                    delta = -jacobian.T @ np.linalg.solve(jacobian @ jacobian.T + damping ** 2 * np.eye(6), error)
+                    delta = -jacobian.T @ np.linalg.solve(jacobian @ jacobian.T + damping ** 2 * np.eye(len(error)), error)
                     if posture_weight:
                         # Prefer mirrored forward-shoulder/swivel posture at the same rigid goal.
                         # Scaling the whole update preserves its nullspace direction.

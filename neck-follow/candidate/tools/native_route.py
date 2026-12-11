@@ -23,11 +23,19 @@ def action_handoff_for(runtime):
     return NATIVE_ACTION_FRAME_POLICY if is_body_runtime(runtime) else None
 
 
+def stereo_for_runtime(runtime):
+    profile=stereo_for_profile(runtime.profile)
+    ipd=getattr(runtime,'operator_headset_ipd',None)
+    if ipd is None:return profile
+    from dataclasses import replace
+    return replace(profile,baseline_m=2*ipd)
+
+
 class NativeRoute:
     def __init__(self, runtime, output, *, decoded_rgb=False, browser_clock_epoch=None):
         self._initialize(runtime)
         try:
-            self.render = RenderWorker(runtime.model.xml, runtime.model.identity,stereo_for_profile(runtime.profile),camera_mount=self.camera_mount)
+            self.render = RenderWorker(runtime.model.xml, runtime.model.identity,stereo_for_runtime(runtime),camera_mount=self.camera_mount)
             options={'decoded_rgb':decoded_rgb,'video_max_bitrate':video_bitrate_for_profile(runtime.profile)}
             if self.image_detail is not None:options['image_detail']=self.image_detail
             if runtime.profile.raw.get('operator_control_lane_policy')is not None:options['control_lane_policy']=runtime.profile.raw['operator_control_lane_policy']
@@ -94,7 +102,7 @@ class NativeRoute:
             raise ValueError('prepared_data_owners_required')
         render,transport=prepared.renderer,prepared.transport
         if(render.closed or transport.closed or render.model_hash!=runtime.model.identity
-                or render.camera_mount!=mount_for_profile(runtime.profile) or render.profile.identity!=stereo_for_profile(runtime.profile).identity or prepared.executor_period_ns!=runtime.period_ns
+                or render.camera_mount!=mount_for_profile(runtime.profile) or render.profile.identity!=stereo_for_runtime(runtime).identity or prepared.executor_period_ns!=runtime.period_ns
                 or transport.executor_period_ns!=runtime.period_ns
                 or prepared.browser_clock_epoch!=runtime.supervisor.source_clock_epoch
                 or getattr(transport,'latency_profile_name','local-v1')!=getattr(getattr(runtime,'latency_profile',None),'name','local-v1')

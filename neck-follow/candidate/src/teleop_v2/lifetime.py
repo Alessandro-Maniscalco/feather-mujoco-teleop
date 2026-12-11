@@ -206,9 +206,10 @@ def cleanup_scope(token,output):
     return receipt
 
 
-def service_command(command,output,*,max_runtime_s=120,token=None):
+def service_command(command,output,*,max_runtime_s=120,token=None,network_preview=False):
     """Return one concrete transient-service command; never writes a unit file."""
-    if type(max_runtime_s) is not int or not 1<=max_runtime_s<=180:raise ValueError('finite service lifetime 1..180s')
+    maximum=1830 if network_preview else 180
+    if type(max_runtime_s) is not int or not 1<=max_runtime_s<=maximum:raise ValueError(f'finite service lifetime 1..{maximum}s')
     return _service_command(command,output,max_runtime_s=max_runtime_s,token=token)
 
 

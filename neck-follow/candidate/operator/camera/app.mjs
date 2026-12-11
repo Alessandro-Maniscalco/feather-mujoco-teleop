@@ -19,15 +19,26 @@ async function fetchSession(){
   return response.json();
 }
 
+async function claimOperator(session){
+  const response=await fetch('/operator-ready',{cache:'no-store',signal:AbortSignal.timeout(1000),
+    headers:controlHeaders(session.bootstrap.stamp.session_epoch)});
+  return response.status===204;
+}
+
 async function connectInitialSession(status){
+  let waitingForOperator=false;
   for(let attempt=1;;attempt++){
     try{
       const next=await fetchSession();
       sessionIdentity(next);
+      if(next.bootstrap?.browser_resume===true){
+        waitingForOperator=true;
+        if(document.visibilityState==='hidden'||!await claimOperator(next))throw Error('Operator connection pending');
+      }
       status.hidden=true;
       return next;
     }catch(error){
-      if(attempt===5){
+      if(attempt===5&&!waitingForOperator){
         status.textContent='Feather is unavailable. Reload to try again.';
         throw error;
       }
@@ -38,15 +49,18 @@ async function connectInitialSession(status){
 
 let session=await connectInitialSession(document.querySelector('#connection-status'));
 const view=new StereoDisplay(document.querySelector('#view'));
-const history=[],errors=[],clockHistory=new BoundedOriginalHistory(512,'clock-exchanges');let frames=0,etag=null,closed=false,immersive=null,initialXr=true,frameHistoryDropped=0,frameHistoryDrained=0;
+const history=[],errors=[],clockHistory=new BoundedOriginalHistory(512,'clock-exchanges');let frames=0,etag=null,closed=false,immersive=null,enteringXR=false,initialXr=true,frameHistoryDropped=0,frameHistoryDrained=0;
 let control=null,http=null,controlOwner=null,controlGeneration=0,sessionTransition=false,transitionStop=false;
-let shown=null,shownFrame=null,lastInput=null,lastX=false,pendingCalibration=null;
+let shown=null,shownFrame=null,shownGripTransform=null,lastInput=null,lastX=false,pendingCalibration=null;
 const retiredControls=[],retiredEpochs=new Set(),sessionEvents=new BoundedOriginalHistory(128,'session-events');let retiredEvidenceDropped=0;
 const sessionEvent=(kind,details={})=>sessionEvents.push({kind,observed_ns:nsNow(),generation:controlGeneration,...details});
 const selections=new Map(),mediaEvents=[];
 let mediaRecovery=null,mediaAttempts=0,mediaReopens=0,mediaFaulted=false,mediaEventsDropped=0;
 let displayFaulted=false;
 let retireFrameTransport=()=>{};
+let operatorPaused=false;
+const operatorVisible=()=>document.visibilityState!=='hidden'||enteringXR||immersive?.visibilityState==='visible';
+const operatorInactive=()=>session.bootstrap?.browser_resume===true&&(operatorPaused||!operatorVisible());
 const mediaEvent=(kind,details={})=>{const row={kind,source_ns:nsNow(),...details};if(mediaEvents.length<128)mediaEvents.push(row);else mediaEventsDropped++;};
 function disarm(reason='unspecified'){sessionEvent('disarm',{reason:String(reason).slice(0,256),callsite:String(new Error().stack).split('\n').slice(1,4).join('\n').slice(0,768)});control?.disconnect();shown=null;shownFrame=null;selections.clear();}
 function displayUnavailable(reason){
@@ -67,7 +81,9 @@ function installControl(inheritStop=false){
   controlOwner=created;control=created?.client??null;http=created?.http??null;
   created?.start();
 }
-installControl();
+const inheritedResumeStop=session.bootstrap?.browser_resume===true&&sessionStorage.getItem('feather-resume-stop')==='1';
+if(inheritedResumeStop)sessionStorage.removeItem('feather-resume-stop');
+installControl(inheritedResumeStop);
 const detailCapture=session.bootstrap?.image_detail?new ImageDetailCapture(session.bootstrap.image_detail,
   {session_epoch:session.bootstrap.stamp.session_epoch,clock_epoch:session.bootstrap.clock_epoch,document_epoch:clientHeaders['X-Teleop-Document-Epoch'],client_bundle:clientHeaders['X-Teleop-Client-Bundle'],generation:controlGeneration},
   {now:()=>BigInt(nsNow()),fresh:(frame,now)=>frame.usable(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video),validUntil:(frame,now)=>frame.validUntilNs(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video)}):null;
@@ -140,8 +156,28 @@ async function sessions(){
   while(!closed){
     const generation=controlGeneration;
     try{
+      if(session.bootstrap?.browser_resume===true&&!operatorVisible()){
+        if(!operatorPaused){
+          operatorPaused=true;
+          if(control?.snapshot().stopped)sessionStorage.setItem('feather-resume-stop','1');
+          retireFrameTransport();view.disconnect();view.proof=null;disarm('operator_hidden');controlOwner?.close();
+        }
+        await new Promise(r=>setTimeout(r,200));continue;
+      }
       const next=await fetchSession();
-      if(generation===controlGeneration&&!sessionTransition)await adoptSession(next);
+      if(generation===controlGeneration&&!sessionTransition){
+        if(session.bootstrap?.browser_resume===true&&(operatorPaused||next.client_bundle!==session.client_bundle)){
+          if(control?.snapshot().stopped)sessionStorage.setItem('feather-resume-stop','1');
+          location.reload();return;
+        }
+        const changed=compatibleSession(next,session)!==sessionIdentity(session);
+        if(session.bootstrap?.browser_resume===true&&!changed&&http?.snapshot().ordinaryTransport?.failed){
+          if(control?.snapshot().stopped)sessionStorage.setItem('feather-resume-stop','1');
+          // A new document forces the owner to retire the old control context.
+          location.reload();return;
+        }
+        if(changed&&(next.bootstrap?.browser_resume!==true||await claimOperator(next)))await adoptSession(next);
+      }
     }catch(error){
       if(generation===controlGeneration&&!sessionTransition){disarm();view.disconnect();sessionEvent('unavailable',{error:String(error)});}
     }
@@ -156,13 +192,23 @@ function presentation(draw){
   displayFaulted=false;
   shown={reference:frame.capture().reference,presented_ns:now,valid_until_ns:frame.validUntilNs(String(now),view.proof,latencyProfile(session.bootstrap?.latency_profile).video)};
   shownFrame=frame;
+  shownGripTransform=null;
+  if(session.bootstrap.wrist_position_policy==='registered-stereo-v1'){
+    try{shownGripTransform=view.captureGripTransform();}catch{}
+  }
   control.setPresentation(shown,frame,now,view.proof);
 }
 function acceptSample(input){
   if(sessionTransition){if(input.b)transitionStop=true;lastInput=structuredClone(input);lastX=input.x===true;return null;}
   if(!control)throw Error('View-only session');
   controlOwner?.checkAvailability(input.source_ns);
-  control.sample(input);
+  let registered={};
+  if(shown&&shownGripTransform&&session.bootstrap.wrist_position_policy==='registered-stereo-v1'){
+    const granted=control.snapshot().granted;
+    try{registered=view.registeredGrips(input,session.bootstrap.attachment,shownGripTransform,
+      {left:granted.includes('left'),right:granted.includes('right')});}catch{}
+  }
+  control.sample(input,registered);
   const source=input.source_ns;
   const freshX=input.x&&!lastX;
   if(freshX&&input.head&&input.focus){
@@ -206,7 +252,7 @@ function acceptSample(input){
 async function clock() {
   while(!closed) {
     const generation=controlGeneration,active=session;
-    if(!sessionTransition)try {
+    if(!sessionTransition&&!operatorInactive())try {
       const sent=nsNow(),response=await fetch('/clock?sent='+sent,{headers:active.viewOnly?clientHeaders:controlHeaders(active.bootstrap.stamp.session_epoch),cache:'no-store',signal:AbortSignal.timeout(1000)});
       if(!response.ok)throw Error('Clock exchange refused');
       const exchange=await response.json(),received=nsNow();
@@ -228,7 +274,7 @@ function recordFrameRequest(row){if(frameRequestHistory.length<4096)frameRequest
 async function pushPixels(){
   let serial=0,streamSerial=0;
   while(!closed){
-    if(sessionTransition||decoder.closed){
+    if(sessionTransition||decoder.closed||operatorInactive()){
       if(decoder.closed&&!sessionTransition)await recoverMedia('decoder_closed');
       await new Promise(r=>setTimeout(r,16));continue;
     }
@@ -262,7 +308,7 @@ async function pixels() {
   let requestSerial=0;
   while(!closed) {
     const generation=controlGeneration;let distinctPacketOffered=false;
-    if(sessionTransition){await new Promise(r=>setTimeout(r,16));continue;}
+    if(sessionTransition||operatorInactive()){await new Promise(r=>setTimeout(r,100));continue;}
     if(decoder.closed){await recoverMedia('decoder_closed');await new Promise(r=>setTimeout(r,16));continue;}
     const cycleIdle=session.bootstrap?.frame_poll_policy==='distinct_frame_long_poll40_idle_cycle16_v1';
     const request={request_id:++requestSerial,generation,started_ns:nsNow(),request_etag:etag,
@@ -355,7 +401,7 @@ async function lookaheadPixels(){
   }
   try{
     while(!closed){
-      if(sessionTransition||decoder.closed){
+      if(sessionTransition||decoder.closed||operatorInactive()){
         await discard(pending);pending=null;
         if(decoder.closed&&!sessionTransition)await recoverMedia('decoder_closed');
         await new Promise(r=>setTimeout(r,16));continue;
@@ -465,17 +511,19 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
   if(!statusFailed)presentation(draw);
 });
 function updateInteraction(){
-  const now=BigInt(nsNow()),eligible={},engaged={};
+  const now=BigInt(nsNow()),eligible={},engaged={},goals={};
+  const controllerMarkers=session.bootstrap?.wrist_position_policy==='registered-stereo-v1';
   const granted=new Set(control?.snapshot().granted);
   if(control)for(const side of ['left','right']){
     eligible[side]=(['Ready','Active'].includes(control.status(now,view.proof))||control.recoverySelectionReady(now))&&control.selectionReady(side,now);
     engaged[side]=granted.has(side);
+    if(engaged[side]&&!controllerMarkers)goals[side]=control.goal(side,now)?.position??null;
   }
-  view.setInteraction(lastInput,{eligible,engaged,attachment:session.bootstrap?.attachment??[0,0,0]});
+  view.setInteraction(lastInput,{eligible,engaged,goals,controllerMarkers,
+    attachment:session.bootstrap?.attachment??[0,0,0]});
 }
 const button=document.querySelector('#vr');
 if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr'))button.hidden=false;
-let enteringXR=false;
 button.addEventListener('click',async()=>{
   if(closed||enteringXR||immersive)return;
   enteringXR=true;button.disabled=true;

@@ -1,7 +1,23 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {GrabMapping,quaternionMatrix,imageSelectionRay,calibrationRotation,measuredWristHit} from '../controller-mapping.mjs';
+import {GrabMapping,quaternionMatrix,imageSelectionRay,calibrationRotation,measuredWristHit,ControllerClearance} from '../controller-mapping.mjs';
 const identity=[[1,0,0],[0,1,0],[0,0,1]],origin={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<=1e-12,`${a} != ${b}`));
+
+test('contact correction gently reduces the shell gap and eases out on release',()=>{
+ const clearance=new ControllerClearance(),engaged={left:true,right:true};
+ const touch={left:[-.06,0,0],right:[.06,0,0]};
+ assert.deepEqual(clearance.apply(touch,engaged,0n),touch);
+ for(let i=1;i<=35;i++)clearance.apply(touch,engaged,BigInt(i)*10_000_000n);
+ const together=clearance.apply(touch,engaged,360_000_000n);
+ near(together.left,[-.04,0,0]);near(together.right,[.04,0,0]);
+ const leftOnly={left:touch.left};
+ const first=clearance.apply(leftOnly,{left:true},370_000_000n);
+ near(first.left,[-.041,0,0]);
+ for(let i=38;i<=72;i++)clearance.apply(leftOnly,{left:true},BigInt(i)*10_000_000n);
+ near(clearance.apply(leftOnly,{left:true},730_000_000n).left,touch.left);
+ const crossed={left:[.07,.1,0],right:[-.07,-.1,0]};
+ assert.deepEqual(clearance.apply(crossed,engaged,740_000_000n),crossed);
+});
 test('hover chooses nearest measured wrist along the exact capture ray and never substitutes a goal',()=>{
  const c={wrists_world:[['left',[0,0,1],[]],['right',[0,0,.7],[]]],goal:[0,0,.2]},r={ray_origin:[0,0,0],ray_direction:[0,0,1]};
  assert.equal(measuredWristHit(c,r),'right');c.wrists_world[1][1]=[.03,0,.7];assert.equal(measuredWristHit(c,r),'left');

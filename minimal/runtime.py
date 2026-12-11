@@ -140,6 +140,7 @@ class MinimalRuntime:
         self.last_applied_interval=None
         self.faults=[]; self.closed=False; self.serial=0; self.rest_start=None
         self.stats=dict(substeps=0, targets=0, ik_refusals=0, replacements=0)
+        self.last_ik={}
         self.last_owner_start_ns=None
         self.supervisor.auxiliary_rest_check=self.at_rest
         self.supervisor.auxiliary_motion_mode=self._motion_mode
@@ -167,7 +168,7 @@ class MinimalRuntime:
             prepare_native_execution()  # Reject changes across startup capture.
             if workers:
                 for side in ("left","right"):
-                    self.workers[side]=LatestWorker(ik_target_factory,cfg,side,name="minimal-ik-"+side)
+                    self.workers[side]=LatestWorker(ik_target_factory,cfg,side,bool(self.gripper_control),name="minimal-ik-"+side)
                 from arm_worker_recovery import ArmWorkerRecovery
                 self.arm_recovery=ArmWorkerRecovery(self)
                 self.collision_monitor=CollisionMonitor(cfg,self.model.identity,self.model.mj.nq)
@@ -796,6 +797,7 @@ class MinimalRuntime:
     def _reject_target(self,side,intent,reason,now):
         self.pending.pop(side,None);self.body.brake(side)
         self.submitted[side]=intent.sequence
+        self.last_ik[side]=dict(sequence=intent.sequence,observed_ns=now,accepted=False,reason=reason)
         self.events.append(dict(kind='target_rejection',side=side,reason=reason,now_ns=now,
             physics_revision=self.last_observation.revision,sample_ns=self.last_observation.sample_ns,
             source=intent.source,stamp=intent.stamp,detail=self.target_validator.last_detail))
@@ -807,7 +809,8 @@ class MinimalRuntime:
             latest=s.channels[side].latest
             checked=self.checked_targets.get(side)
             if latest is not None and (checked is None or checked[0]is not latest):
-                reason=self.target_validator.check(latest,self.last_observation.wrist_in_base(side),now)
+                reason=self.target_validator.check(latest,self.last_observation.wrist_in_base(side),now,
+                    track_position_lag=bool(self.gripper_control and not self.collision_recovery))
                 self.checked_targets[side]=(latest,reason)
                 if reason:self._reject_target(side,latest,reason,now)
             try:
@@ -840,20 +843,34 @@ class MinimalRuntime:
                     self.body.brake(side)
                     self.stats["ik_refusals"]+=1
                     self.events.append(dict(kind="ik_refusal",side=side,now=now,deadline=deadline,submitted=submitted,finished=result.finished_ns,error=result.error,payload=result.payload))
+                self.last_ik[side]=dict(sequence=intent.sequence,observed_ns=now,source_ns=intent.source.earliest_ns,
+                    submitted_ns=submitted,started_ns=result.started_ns,finished_ns=result.finished_ns,
+                    accepted=valid,reason=(result.payload or {}).get('reason') if isinstance(result.payload,dict) else result.error)
             if pending is not None and now>=pending[3]:self.pending.pop(side,None)
             intent=s.channels[side].latest
             if (side not in self.pending and intent is not None and self.checked_targets.get(side)==(intent,None) and s._intent_reason(intent,now) is None and
                     intent.sequence!=self.submitted.get(side)):
                 deadline=min(now+40_000_000,intent.source.earliest_ns+self.latency_profile.input_ns)
                 self.serial+=1; identity=self.arm_recovery.identity(side,self.serial) if self.arm_recovery is not None else f"minimal-{side}-{self.serial}"
-                if worker.submit(Job(identity,deadline,dict(intent=intent,qpos=self.last_observation.qpos,
+                job_intent=intent
+                if self.gripper_control and not self.collision_recovery:
+                    position,_=self.last_observation.wrist_in_base(side)
+                    delta=np.asarray(intent.goal.position)-position
+                    distance=np.linalg.norm(delta)
+                    limit=self.target_validator.limits.position_jump_m
+                    if distance>limit:
+                        waypoint=position+delta*(.75*limit/distance)
+                        job_intent=replace(intent,goal=replace(intent.goal,position=tuple(waypoint)))
+                if worker.submit(Job(identity,deadline,dict(intent=job_intent,qpos=self.last_observation.qpos,
                         configuration=self.configuration.identity,deadline_ns=deadline,collision_recovery=self.collision_recovery))):
-                    self.pending[side]=(identity,intent,now,deadline); self.submitted[side]=intent.sequence
+                    self.pending[side]=(identity,job_intent,now,deadline); self.submitted[side]=intent.sequence
 
     def _commands(self,now):
         if self.head.latest is not None and self.head.available(self.head.latest,now):
             h=self.head.latest
-            if self.sources["head"] is not h.source:self._replace("head",h.target,h.source,now)
+            if self.sources["head"] is not h.source:
+                camera_speed=np.minimum(self.body_profile.reference_velocity[14:16],.5) if self.gripper_control else None
+                self._replace("head",h.target,h.source,now,max_velocity=camera_speed)
         intent=self._fresh_body(now)
         if intent.source is None:return
         if intent.base_active:
@@ -1135,7 +1152,8 @@ class MinimalRuntime:
             prior=measured.original
         if entries:
             self._observe(entries[-1][0].original,processed_now=time.monotonic_ns());self.guard._remember(entries[-1][0])
-        if row['fault']&64:self.external_fault('native_reference_point_rejected',time.monotonic_ns(),dict(retained_rows=len(entries)))
+        if row['fault']&64:self.external_fault('native_reference_point_rejected',time.monotonic_ns(),
+            dict(retained_rows=len(entries),reference=self.native.driver.rejected_reference()))
         self._poll_collision(submit=True)
         ingress();now=time.monotonic_ns();self._fence(now)
         if self._global_common(now):self._arms(now)

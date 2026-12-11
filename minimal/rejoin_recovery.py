@@ -14,15 +14,17 @@ def _release_clock():
 
 
 class MinimalRejoinRecovery:
-    def __init__(self, runtime, failure):
+    def __init__(self, runtime, failure, *, timeout_s=10):
         if type(failure) not in (BrowserRejoin, DataFailure):
             raise ValueError('typed_data_failure_required')
+        if timeout_s not in (10, 30):
+            raise ValueError('explicit_rejoin_timeout_required')
         s = runtime.supervisor
         if failure.session != s.session_epoch or not s.connected:
             raise ValueError('retired_session_callback')
         self.runtime, self.failure = runtime, failure
         self.thread_id = threading.get_ident()
-        self.deadline_ns = failure.discovered_ns + 10_000_000_000
+        self.deadline_ns = failure.discovered_ns + timeout_s * 1_000_000_000
         self.owner, self.old_clock = s.owner, s.source_clock_epoch
         self.new_session = self.new_clock = None
         self._health_release_authorized = False
@@ -56,6 +58,29 @@ class MinimalRejoinRecovery:
     def _owner(self):
         if threading.get_ident() != self.thread_id:
             raise RuntimeError('recovery_executor_owner_only')
+
+    def wait_for_operator(self, now_ns, route, view):
+        """A healthy, resting preview can wait for a headset within its owner lifetime."""
+        self._owner()
+        if (self.deadline_ns-2_000_000_000 <= now_ns < self.deadline_ns
+                and route.ready and route.health_fault is None and route.counts['decoded']>=2
+                and view.ready.is_set() and self._health_status_valid() and self._rest(now_ns)):
+            self.deadline_ns=now_ns+30_000_000_000
+
+    def replace_disarmed_operator(self, failure):
+        """Retire an unfinished join without releasing its original health fence."""
+        self._owner()
+        s=self.runtime.supervisor
+        if failure.session!=s.session_epoch or not self._health_status_valid():
+            return False
+        self.stop_latched,self.stop_generation=s.stop_latched,s.stop_generation
+        self.failure,self.old_clock=failure,s.source_clock_epoch
+        self.new_session=self.new_clock=None
+        self.quiet_since=self.quiet_simulation=self.last_sample=self.last_revision=self.rest_confirmed=None
+        self.deadline_ns=max(self.deadline_ns,failure.discovered_ns+30_000_000_000)
+        s.disconnect(failure.session,failure.discovered_ns)
+        self.phase='waiting_rest'
+        return True
 
     def _identities(self):
         r = self.runtime; s = r.supervisor

@@ -17,7 +17,7 @@ typedef struct {
  int64_t deadline;
  uint64_t generation;
 } Gripper;
-typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base,gripper_count;Gripper grippers[2];} Driver;
+typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base,gripper_count,rejected_axis,rejected_mode;double rejected_reference[3];Gripper grippers[2];} Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
  mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||(m->nu!=23&&m->nu!=27)||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
  Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;c->input_lifetime=input_lifetime;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
@@ -52,7 +52,7 @@ void driver_gripper_target(Driver*c,int side,double target,int64_t deadline){
  g->generation=atomic_load(&c->fences[side]);
 }
 static void gripper_controls(Driver*c,int64_t fence){
- const double stroke=.0475, step=.12*.002;
+ const double stroke=.0475, step=stroke*.002;  // One second for a full no-load command stroke.
  for(int side=0;side<c->gripper_count;side++){
   Gripper*g=&c->grippers[side];
   int live=!atomic_load(&c->stop)&&!c->fault&&fence+2000000<g->deadline&&
@@ -96,6 +96,11 @@ int driver_rollback_rearm(Driver*c,double*state){
 void driver_commit_rearm(Driver*c){if(c)c->saved_active=0;}
 void driver_health(Driver*c,const int64_t*health,int64_t video){for(int j=0;j<N;j++)c->ax[j].feedback=health[group(j)];c->video=video;}
 int driver_fault(Driver*c){return c->fault;}
+int driver_rejected_reference(Driver*c,double*reference,int*mode){
+ if(!(c->fault&64))return -1;
+ memcpy(reference,c->rejected_reference,sizeof(c->rejected_reference));*mode=c->rejected_mode;
+ return c->rejected_axis;
+}
 void driver_destroy(Driver*c){free(c);}
 void driver_signal(Driver*c,unsigned mask,int stop){for(int g=0;g<6;g++)if(mask&(1u<<g))atomic_fetch_add(&c->fences[g],1);if(stop)atomic_store(&c->stop,1);}
 uint64_t driver_generation(Driver*c,int g){return atomic_load(&c->fences[g]);}
@@ -129,6 +134,14 @@ static void sample(Axis*a,double dt){
  int n=(int)a->p[0];for(int k=0;k<n;k++){const double*p=a->p+5+k*5;if(t<p[0]){a->q=p[1]+t*(p[2]+t*(p[3]/2+t*p[4]/6));a->v=p[2]+t*(p[3]+t*p[4]/2);a->a=p[3]+t*p[4];return;}t-=p[0];}
  a->q=a->p[2]+a->p[3]*t+a->p[4]*t*t/2;a->v=a->p[3]+a->p[4]*t;a->a=a->p[4];if(!a->p[61]&&a->age>=a->p[1])a->mode=0;
 }
+static void clamp_stop_roundoff(Axis*a,double lower,double upper){
+ if(!isfinite(a->q)||fabs(a->v)>1e-9||fabs(a->a)>1e-9||!isfinite(a->v)||!isfinite(a->a))return;
+ double bound=a->q<lower?lower:upper;
+ // A completed polynomial can give a few ulps past its exact endpoint.
+ if((a->q<lower||a->q>upper)&&fabs(a->q-bound)<=1e-12){
+  a->q=bound;a->v=0.;a->a=0.;
+ }
+}
 static void controls(Driver*c){
  mjModel*m=c->m;mjData*d=c->d;double v[128]={0},a[128]={0},eff[128];for(int j=0;j<N;j++){v[c->ids[23+j]]=c->ax[j].v;a[c->ids[23+j]]=c->ax[j].a;}
  mj_fullM(m,d,c->mass);for(int r=0;r<m->nv;r++){double e=0;for(int k=0;k<m->nv;k++)e+=c->mass[r*m->nv+k]*a[k];eff[r]=e+d->qfrc_bias[r]-d->qfrc_gravcomp[r]+m->dof_damping[r]*v[r];}
@@ -145,8 +158,14 @@ int driver_run(Driver*c,int steps,double*out,int64_t*stamps,int inject_step,unsi
   if(row==inject_step)driver_signal(c,inject_mask,inject_stop);if(delay_us>0){struct timespec t={0,delay_us*1000};nanosleep(&t,NULL);}
   Axis prior[N];memcpy(prior,c->ax,sizeof(prior));int64_t fence=now_ns();if(fence+2000000>=c->coverage)c->fault|=128;unsigned expired=0;int premode[N];
   for(int j=0;j<N;j++){Axis*a=&c->ax[j];int g=group(j);if(a->mode==1&&(atomic_load(&c->stop)||c->fault||atomic_load(&c->fences[g])!=a->generation||fence+2000000>=a->deadline||(!a->park&&a->budget<2000000)||fence+2000000>=a->feedback||fence+2000000>=c->video)){braking(a,c->caps[j*9+3]*(j<20?1:fabs(c->ax[j].p[60])),c->caps[j*9+4]*(j<20?1:fabs(c->ax[j].p[60])));expired|=1u<<g;}premode[j]=a->mode;sample(a,.002);if(premode[j]==1&&!a->park)a->budget-=2000000;}
-  unsigned flags=0;for(int j=0;j<N;j++){Axis*a=&c->ax[j];if(!isfinite(a->q)||!isfinite(a->v)||!isfinite(a->a)||a->q<c->caps[j*9]||a->q>c->caps[j*9+1]||fabs(a->v)>c->caps[j*9+2]+1e-9)flags|=1;}
-  if(flags){memcpy(c->ax,prior,sizeof(prior));c->fault=64;atomic_store(&c->stop,1);return row;}
+  unsigned flags=0;for(int j=0;j<N;j++){
+   Axis*a=&c->ax[j];
+   if(j<20)clamp_stop_roundoff(a,c->caps[j*9],c->caps[j*9+1]);
+   if(!isfinite(a->q)||!isfinite(a->v)||!isfinite(a->a)||a->q<c->caps[j*9]||a->q>c->caps[j*9+1]||fabs(a->v)>c->caps[j*9+2]+1e-9){
+    if(!(c->fault&64)){c->rejected_axis=j;c->rejected_mode=premode[j];c->rejected_reference[0]=a->q;c->rejected_reference[1]=a->v;c->rejected_reference[2]=a->a;}
+    memcpy(c->ax,prior,sizeof(prior));c->fault|=64;atomic_store(&c->stop,1);return row;
+   }
+  }
   // Body START control is the prior observed END. The auxiliary grippers
   // honor their own original input deadline before each actual interval.
   gripper_controls(c,fence);

@@ -73,6 +73,8 @@ export class ControlClient {
         (!['l3-r3-robot-relative-v1','direct-stick-r3-robot-relative-v1','direct-stick-robot-relative-v1'].includes(bootstrap.body_controls)||!this.#requiresEnable))throw Error('Explicit approved body controls require Enable');
     if(bootstrap.gripper_control!==undefined&&(bootstrap.gripper_control!=='i2rt-linear-4310-trigger-v1'||!bootstrap.body_controls))
       throw Error('Explicit Linear 4310 control requires body control authority');
+    if(bootstrap.wrist_position_policy!==undefined&&(bootstrap.wrist_position_policy!=='registered-stereo-v1'||!bootstrap.gripper_control))
+      throw Error('Registered stereo tracking requires Linear 4310 control');
     this.calibrated=false;this.lastResetSerial=null;this.resuming=false;
   }
   inheritStop(){
@@ -160,14 +162,16 @@ export class ControlClient {
       return ack?.accepted===true&&ack.reason==='enable_acknowledged'?(this.#latencyProfile.name!=='local-v1'?1_000_000_000n:500_000_000n):this.#latencyProfile.input;
     return this.#pendingLifetime(action);
   }
-  sample(input) {
+  sample(input,registeredPositions={}) {
     const source=nano(input.source_ns);if(source<=this.#sample)throw Error('Controller acquisition must advance');
     if(this.#closed)return;
     const acquired={};
     for(const side of ['left','right']){
       const hand=input.controllers?.[side];
       if(!hand||typeof hand.tracked!=='boolean'||typeof hand.grip!=='boolean')throw Error('Both controller states required');
-      acquired[side]=hand.tracked?{pose:pose(hand.pose),source}:null;
+      const point=registeredPositions[side];
+      const registered=Array.isArray(point)&&point.length===3&&point.every(Number.isFinite)?point.slice():null;
+      acquired[side]=hand.tracked?{pose:pose(hand.pose),source,registered}:null;
     }
     if(['focus','neutral','b',...(this.#requiresEnable?['y']:[])].some(name=>typeof input[name]!=='boolean'))throw Error('Acquired boolean input required');
     if(this.bootstrap.body_controls){
@@ -246,7 +250,8 @@ export class ControlClient {
     for(const side of ['left','right']){
       const authority=this.authority(side,source);
       const grant=authority??(this.#recordNumericalSample?this.#numericalBasis(side,source):null);if(!grant)continue;
-      const goal=grant.mapping.goal(this.#poses[side].pose),sequence=(this.#seq.get('intent:'+side)??0)+1;integer(sequence);this.#seq.set('intent:'+side,sequence);
+      const goal=this.#goalFromGrant(side,grant);if(!goal)continue;
+      const sequence=(this.#seq.get('intent:'+side)??0)+1;integer(sequence);this.#seq.set('intent:'+side,sequence);
       const bytes=encodeIntent({...this.channelStamp(side),robot_id:this.bootstrap.robot_id,participant_id:this.bootstrap.participant_id,
         channel:side,sequence,source_time_ns:source,clock_epoch:this.bootstrap.clock_epoch,goal,presented_frame:shown,
         ...(this.bootstrap.state_witness_policy?{state_binding:[this.#states.get('tracking:'+side).edge_generation,
@@ -298,7 +303,12 @@ export class ControlClient {
   }
   goal(side,now) {
     const grant=this.authority(side,now);
-    return grant?grant.mapping.goal(this.#poses[side].pose):null;
+    return grant?this.#goalFromGrant(side,grant):null;
+  }
+  #goalFromGrant(side,grant){
+    const current=this.#poses[side],relative=grant.mapping.goal(current.pose);
+    if(this.bootstrap.wrist_position_policy!=='registered-stereo-v1')return relative;
+    return current.registered?pose({position:current.registered,orientation:relative.orientation}):null;
   }
   recoverySelectionReady(now){
     nano(now);const owner=this.ownerState(now,this.#frameProof);

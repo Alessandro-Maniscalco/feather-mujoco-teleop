@@ -8,7 +8,17 @@
 - `schemas/` contains the matching older operator and robot protobuf definitions.
 - `server/` contains the Cloud Run session API and Cloudflare Worker broker. Their configuration and secrets are supplied separately.
 
-The simulator launcher runs independently from these components. Hardware handoff requires a site-specific model, calibration and ownership profile plus integration and attended validation against the actual Feather. The earlier LiveKit Cloud check validated stereo camera preview. The earlier arm speed experiments apply to MuJoCo and provide no physical speed qualification. The [current simulator and tuning](../docs/HOW_IT_WORKS.md) use the branch's native owner and motion profiles.
+Hardware handoff requires a site-specific model, calibration and ownership profile plus integration and attended validation against the actual Feather. The earlier LiveKit Cloud check validated stereo camera preview. The [current simulator and tuning](../docs/HOW_IT_WORKS.md) apply to MuJoCo.
+
+## Direct Feather with local token issuance
+
+After the site has the approved owner, use its existing authorized SSH access and attended commissioning procedure. Run the signer on the operator's computer with the private LiveKit environment from the [Quest setup guide](../docs/QUEST_4310_SETUP.md#livekit-cloud):
+
+```bash
+python tools/quest-livekit/relay.py issue --target feather --output /private/path/new-invites
+```
+
+Use the `wss://` endpoint of the site's dedicated LiveKit project or its LAN LiveKit server. Put `robot.json` on the robot as a private file and pass `ServiceConnection.from_invite(path)` to the existing attended `start_teleop` handoff. Put `connection.json` in the matching Unity Quest app's private files. It joins the physical room directly. Both files contain short-lived tokens. The approved robot owner and camera registration remain prerequisites, and the physical SDK owner retains motion authority. This connection option requires building the updated Unity app with its separate assets and validating it on the commissioned hardware.
 
 ## Local checks
 

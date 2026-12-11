@@ -8,17 +8,20 @@ const source=app.slice(app.indexOf('async function fetchSession(){'),app.indexOf
 const valid={id:'original-owner'};
 const unavailable={ok:false,status:503,json(){throw Error('Must not parse a 503 body');}};
 
-function connect(responses){
+function connect(responses,{expected=valid,visibilityState='visible',expectedEpoch}={}){
   const status={hidden:false,textContent:'Connecting to Feather…'};
   const calls=[];
   const context=vm.createContext({
     status,
+    document:{visibilityState},
+    controlHeaders(epoch){assert.equal(epoch,expectedEpoch);return {epoch};},
     AbortSignal:{timeout(ms){
       assert.equal(ms,1000);
       return new AbortController().signal;
     }},
-    async fetch(url,{signal,cache}){
-      assert.equal(url,'/session');
+    async fetch(url,{signal,cache,headers}){
+      assert.ok(url==='/session'||url==='/operator-ready');
+      if(url==='/operator-ready')assert.equal(headers.epoch,expectedEpoch);
       assert.equal(cache,'no-store');
       assert.ok(signal instanceof AbortSignal);
       const reply=responses[calls.length];
@@ -26,7 +29,7 @@ function connect(responses){
       return reply;
     },
     sessionIdentity(session){
-      if(session!==valid)throw Error('Session build/schema mismatch');
+      if(session!==expected)throw Error('Session build/schema mismatch');
     },
     setTimeout(callback,ms){
       assert.equal(ms,200);
@@ -55,4 +58,14 @@ test('initial bootstrap stops retrying and shows an actionable error when unavai
   assert.equal(calls.length,5);
   assert.equal(status.hidden,false);
   assert.match(status.textContent,/Reload to try again/);
+});
+
+test('network preview waits for its document lease before connecting',async()=>{
+  const expected={bootstrap:{browser_resume:true,stamp:{session_epoch:'rebuilt'}}};
+  const session={ok:true,json:async()=>expected};
+  const responses=Array.from({length:6},()=>[session,{status:409}]).flat();
+  const {result,calls,status}=connect([...responses,session,{status:204}],{expected,expectedEpoch:'rebuilt'});
+  assert.equal(await result,expected);
+  assert.equal(calls.filter(url=>url==='/operator-ready').length,7);
+  assert.equal(status.hidden,true);
 });

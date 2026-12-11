@@ -31,7 +31,7 @@ class ArmWorkerRecovery:
   from teleop_v2.workers import LatestWorker
   scope=lifetime._current
   if scope is not None and (scope.closed or len(scope.children)>=lifetime.MAX_CHILDREN):raise RuntimeError('finite_lifetime_registration_capacity')
-  return LatestWorker(ik_target_factory,self.runtime.configuration,side,name='minimal-ik-'+side)
+  return LatestWorker(ik_target_factory,self.runtime.configuration,side,bool(self.runtime.gripper_control),name='minimal-ik-'+side)
  @staticmethod
  def available(worker):
   # Only preopened/shared liveness: no filesystem path lookup, close or join.

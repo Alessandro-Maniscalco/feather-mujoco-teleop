@@ -35,11 +35,11 @@ const rows=m=>Array.from(m.elements).map((_,i)=>m.elements[(i%4)*4+Math.floor(i/
 const close=(a,b,tol=1e-11)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<tol,a+' != '+b));
 const expected={model:'declared-model',mount:'measured-camera',profile:'declared-profile'};
 const optical=new THREE.Matrix4().set(0,0,1,0,-1,0,0,0,0,-1,0,0,0,0,0,1);
-function captured({id=1,position=[0,0,0],yaw=0,lift=0,pitch=0,wrists=[]}={}){
+function captured({id=1,position=[0,0,0],yaw=0,lift=0,pitch=0,wrists=[],baseline=.12}={}){
  const base=new THREE.Matrix4().makeRotationZ(yaw).setPosition(...position);
  const centre=base.clone().multiply(new THREE.Matrix4().makeTranslation(.05,-.03,1.4+lift))
   .multiply(new THREE.Matrix4().makeRotationY(pitch)).multiply(optical);
- const eyes=Object.fromEntries(['left','right'].map((s,i)=>[s,rows(centre.clone().multiply(new THREE.Matrix4().makeTranslation((i?1:-1)*.06,0,0)))]));
+ const eyes=Object.fromEntries(['left','right'].map((s,i)=>[s,rows(centre.clone().multiply(new THREE.Matrix4().makeTranslation((i?1:-1)*baseline/2,0,0)))]));
  const time=String(1000000000n+BigInt(id)*40000000n),reference={epoch:'capture',frame_id:id,profile_hash:expected.profile};
  const capture={reference,source:{clock_epoch:'robot',original_ns:time},model_hash:expected.model,mount_hash:expected.mount,
   left:{width:8,height:6,fx:7,fy:7,cx:4,cy:3},right:{width:8,height:6,fx:7,fy:7,cx:4,cy:3},
@@ -176,18 +176,29 @@ test('XR renders retain their viewport and query errors only after each render',
  assert.equal(r.sizes.length,0);assert.equal(r.renders,3);assert.equal(r.errors,3);view.close();
 });
 
-test('engaged wrist shows one point at the grip and hides only its own acquisition sphere',()=>{
+test('engaged wrist shows its mapped goal and hides only its own acquisition sphere',()=>{
  const {view,first}=display(),c=first.frame.capture();
  const wrist=new THREE.Vector3(0,0,.7).applyMatrix4(new THREE.Matrix4().set(...c.left_world));
  const R=[1,0,0,0,1,0,0,0,1];
- view.accept(captured({id:2,pitch:.45,wrists:[['left',wrist.toArray(),R],['right',wrist.clone().add(new THREE.Vector3(0,.1,0)).toArray(),R]]}));
+ view.accept(captured({id:2,position:[.08,-.04,0],yaw:.18,pitch:.45,wrists:[['left',wrist.toArray(),R],['right',wrist.clone().add(new THREE.Vector3(0,.1,0)).toArray(),R]]}));
  view.proof=new rgb.ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'2000000000',driftPpm:0});
  view.scene.updateMatrixWorld(true);
- const grip=wrist.clone().applyMatrix4(view.images.matrixWorld).applyMatrix4(view.rig.matrixWorld.clone().invert()).toArray();
+ const base=new THREE.Matrix4().set(...view.frame.capture().base_world);
+ const anchor=wrist.clone().applyMatrix4(base.clone().invert()).toArray();
+ const grip=wrist.clone().add(new THREE.Vector3(.025,0,0)).applyMatrix4(view.images.matrixWorld).applyMatrix4(view.rig.matrixWorld.clone().invert()).toArray();
  const input={source_ns:1200000000n,focus:true,controllers:{left:{tracked:true,pose:{position:grip,orientation:[0,0,0,1]}}}};
  view.setInteraction(input,{eligible:{left:true}});view.visible('1200000000');
  assert.equal(view.gripMarkers.left.visible,true);assert.equal(view.interactionReceipt.grips.left.green,true);
- view.setInteraction(input,{engaged:{left:true}});view.visible('1200000000');
+ const grab=new mapping.GrabMapping({position:anchor,orientation:[0,0,0,1]},input.controllers.left.pose,view.controlRotation(),{translationGain:1});
+ const showGoal=sample=>{
+  const goal=grab.goal(sample.controllers.left.pose).position;
+  view.setInteraction(sample,{engaged:{left:true},goals:{left:goal}});view.visible('1200000000');
+  const world=new THREE.Vector3(...goal).applyMatrix4(base);
+  close(view.interactionReceipt.grips.left.point_world,world.toArray());
+  close(view.gripMarkers.left.position.clone().applyMatrix4(view.rig.matrixWorld).toArray(),world.applyMatrix4(view.images.matrixWorld).toArray());
+ };
+ showGoal(input);
+ close(view.interactionReceipt.grips.left.point_world,wrist.toArray());
  assert.equal(view.gripMarkers.left.visible,true);
  assert.equal(view.interactionReceipt.grips.left.engaged,true);
  for(const eye of ['left','right']){
@@ -197,13 +208,56 @@ test('engaged wrist shows one point at the grip and hides only its own acquisiti
  }
  const movedGrip=grip.map((value,i)=>value+(i===0?.12:0));
  const moved={...input,controllers:{left:{tracked:true,pose:{position:movedGrip,orientation:[0,0,0,1]}}}};
+ showGoal(moved);
+ assert.ok(new THREE.Vector3(...movedGrip).distanceTo(view.gripMarkers.left.position)>.02);
+ view.recenter({position:[.5,1.2,-.1],orientation:[0,0,0,1]});showGoal(moved);
  view.setInteraction(moved,{engaged:{left:true}});view.visible('1200000000');
- close(view.gripMarkers.left.position.toArray(),movedGrip);
- view.recenter({position:[.5,1.2,-.1],orientation:[0,0,0,1]});view.visible('1200000000');
- close(view.gripMarkers.left.position.toArray(),movedGrip);
+ assert.equal(view.gripMarkers.left.visible,false);
+ assert.equal(view.eyes.left.rings.find(r=>r.wrist==='left').ring.visible,false);
  view.setInteraction(input,{eligible:{left:true}});view.visible('1200000000');assert.equal(view.gripMarkers.left.visible,true);
  assert.equal(view.eyes.left.rings.find(r=>r.wrist==='left').ring.visible,true);
  view.setInteraction(null);view.visible('1200000000');
  assert.equal(view.gripMarkers.left.visible,false);
+ view.close();
+});
+
+test('registered controller dots stay put on release, then follow the unheld controller',()=>{
+ const {view}=display();
+ view.accept(captured({id:2,position:[.13,-.04,0],yaw:.27,pitch:.4}));
+ view.proof=new rgb.ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'2000000000',driftPpm:0});
+ const hand={tracked:true,grip:true,pose:{position:[.1,1.2,-.4],orientation:[0,0,0,1]}};
+ const input={source_ns:1200000000n,focus:true,controllers:{left:hand}};
+ const goal=[.4,.3,.8];
+ view.setInteraction(input,{engaged:{left:true},goals:{left:goal},controllerMarkers:true});view.visible('1200000000');
+ close(view.gripMarkers.left.position.toArray(),hand.pose.position);
+ view.setInteraction({...input,controllers:{left:{...hand,grip:false}}},{controllerMarkers:true});view.visible('1200000000');
+ close(view.gripMarkers.left.position.toArray(),hand.pose.position);
+ const released={...hand,grip:false,pose:{...hand.pose,position:[.2,1.1,-.2]}};
+ view.setInteraction({...input,controllers:{left:released}},{controllerMarkers:true});view.visible('1200000000');
+ assert.equal(view.gripMarkers.left.visible,true);
+ assert.equal(view.interactionReceipt.grips.left.engaged,false);
+ close(view.gripMarkers.left.position.toArray(),released.pose.position);
+ view.close();
+});
+
+test('registered hands preserve their screen locations through reach and crossing',()=>{
+ const {view}=display();
+ view.accept(captured({id:2,position:[.08,-.12,0],yaw:.4,pitch:.2,baseline:.116}));
+ view.beginView(rows(new THREE.Matrix4().makeRotationY(.25).setPosition(.12,1.6,-.1)),.058);
+ view.proof=new rgb.ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'2000000000',driftPpm:0});
+ const frameTransform=view.captureGripTransform();
+ const input=positions=>({source_ns:1200000000n,focus:true,controllers:Object.fromEntries(Object.entries(positions).map(([side,position])=>
+   [side,{tracked:true,grip:true,pose:{position,orientation:[0,0,0,1]}}]))});
+ const draw=positions=>{
+   const sample=input(positions),goals=view.registeredGrips(sample,[0,0,0],frameTransform,{left:true,right:true});
+   view.setInteraction(sample,{engaged:{left:true,right:true},goals,controllerMarkers:true});view.visible('1200000000');
+   for(const side of ['left','right'])close(view.gripMarkers[side].position.toArray(),positions[side]);
+   return goals;
+ };
+ const start=draw({left:[-.16,1.2,-.44],right:[.16,1.07,-.44]});
+ const extended=draw({left:[-.16,1.2,-.54],right:[.16,1.07,-.44]});
+ close([new THREE.Vector3(...extended.left).distanceTo(new THREE.Vector3(...start.left))],[.2]);
+ const crossed=draw({left:[.07,1.2,-.54],right:[-.07,1.07,-.45]});
+ assert.ok(start.left[1]>start.right[1]&&crossed.left[1]<crossed.right[1]);
  view.close();
 });
