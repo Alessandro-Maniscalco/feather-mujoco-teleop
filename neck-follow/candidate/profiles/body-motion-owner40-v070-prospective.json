@@ -334,7 +334,7 @@
       "lower": -0.57015,
       "upper": -0.0302,
       "reserve": 0.005,
-      "velocity": 0.03,
+      "velocity": 0.18,
       "acceleration": 0.4,
       "jerk": 8.0,
       "effort": 100.0,

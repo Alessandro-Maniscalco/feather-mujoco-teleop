@@ -77,6 +77,20 @@ class MinimalConfiguration:
         release_startup_heap()
         return plant
 
+def _generated_body_profile_update(candidate, files):
+    """Migrate the known locally generated profile pin without rewriting assets."""
+    if len(files) != 3:
+        return files
+    path, digest = files[1]
+    selected = candidate / 'profiles/body-motion-owner40-v070-prospective.json'
+    previous = 'd1e6e37a7ecca2d86ae7ee80f3d2617efb39ff177686073062712756b9a8f7f1'
+    current = 'c017e0ae10333a179dda017ddd9618b1a18a6ab96fda17d33269f47ceddec594'
+    if (digest == previous and Path(path).resolve() == selected.resolve() and selected.is_file()
+            and hashlib.sha256(selected.read_bytes()).hexdigest() == current):
+        return files[:1] + ((path, current),) + files[2:]
+    return files
+
+
 def configuration(candidate,path=None,*,latency_profile_name="local-v1"):
     """Reuse the frozen selected numerical/model descriptors unchanged."""
     candidate=Path(candidate)
@@ -95,6 +109,8 @@ def configuration(candidate,path=None,*,latency_profile_name="local-v1"):
         manifest=(config_path.parent/name,sha)
     gain=j.pop('operator_translation_gain',2.0)
     j["files"]=tuple((str(Path(p)if Path(p).is_absolute()else candidate/"profiles"/Path(p).name),h) for p,h in j["files"])
+    if manifest is not None:
+        j["files"] = _generated_body_profile_update(candidate, j["files"])
     for key in ("initial_qpos","park_position","root_errors"): j[key]=tuple(j[key])
     j["controls"]=BodyInputPolicy(**j["controls"])
     from teleop_v2.latency_profile import latency_profile
@@ -196,9 +212,6 @@ class MinimalRuntime:
                 if self.collision is None:
                     raise RuntimeError('practice_collision_geometry_unavailable')
                 self.native.driver.configure_directional_collision(self.collision.first, self.collision.second)
-                mj = self.model.mj
-                self.native.driver.configure_practice_stand(mj.body('handoff_stand').id,
-                    int(mj.jnt_bodyid[mj.joint('root').id]))
             self.execution_artifact_sha256={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in execution_paths()}
             prepare_native_execution()  # Reject changes across startup capture.
             if workers:

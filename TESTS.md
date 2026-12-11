@@ -194,21 +194,19 @@ both grips, completed B Stop, and had zero sampled blackouts or stale views.
 Practice uses 480×300 for sharper frames than 320×200 with smaller gaps in
 this comparison.
 
-### Holder impact regression
+### Floor and holder contact regression
 
-A wearer run touched the practice holder and triggered the measured
-`body_velocity` fault at simulation time 1381.412 s. The directional
-self-collision filter had already excluded the stand. The fault came from
-the separate numerical joint-speed check after physics stepped.
+A wearer floor contact drove the `TwC` torso slide to 31.9 mm/s against its
+30 mm/s measured-speed limit. The shared native MuJoCo profile raises that cap to
+180 mm/s. The stand uses the original contact settings, and physics runs
+without the holder-specific rebound adjustment.
 
-The native fixture in `minimal/test_directional_self_collision.py` drives the
-same contact impulse against a configured stand and another collider. The
-stand run dissipates the new rebound to the original speed cap and retains
-motion authority. The other collider still exercises the overspeed fault.
-`minimal/test_handoff_practice.py` verifies that the practice baton still rests
-on the stand.
-
-In the desktop WebXR replay, the left gripper pushed against the holder
-three times and backed away on each pass without Y or regrip. The native
-counter recorded 109 holder-impact speed limits. No numerical fault latched,
-and B Stop reached measured rest.
+`minimal/test_handoff_practice.py` starts the torso near its lower end and
+the right jaw 75 mm above the floor. It drives the jaw toward a target
+38 mm below the floor, then retreats to 120 mm above it. The native replay
+faulted at 41.7 mm/s with the old cap. With the new cap, it reached 118.4 mm/s,
+retained physical floor contact during the press, and cleared the floor.
+A separate replay pushed the left jaw into the rigid holder three times and
+backed away after each contact. The lift peaked at 56.3 mm/s with no fault.
+The configuration test also verifies that the ordinary Wi-Fi preview and
+the base MuJoCo configuration both load the 180 mm/s cap.

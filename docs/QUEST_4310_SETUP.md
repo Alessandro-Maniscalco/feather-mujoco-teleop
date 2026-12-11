@@ -35,6 +35,10 @@ For USB, leave the preview in its terminal and follow [Connect the Quest](#conne
 with Android SDK Platform-Tools installed. The native preview also accepts the
 direct Wi-Fi configuration below.
 
+Across the native MuJoCo previews, the torso lift accepts measured speeds up
+to 180 mm/s. This gives floor-contact reactions more room than the former
+30 mm/s cap. The lift command is capped at 20 mm/s.
+
 ## Same Wi-Fi
 
 Put the Quest and the sim computer on the same network. Pick the sim computer's active private IPv4 address. Use a TLS certificate for the hostname or IP the Quest will open. Its certificate chain must be trusted by Quest Browser for immersive WebXR.
@@ -95,12 +99,9 @@ gravity. Environment contacts still affect the physics. Directional blocking
 checks robot self-collision, including the housings and forearms. It holds the
 affected motion at the boundary and accepts a clear or separating command
 while Enable and the grips stay active. Back away with the controller if you
-encounter this boundary. The padded practice holder absorbs contact. If a
-loaded holder contact briefly kicks a joint above its speed limit, the
-simulator dissipates that rebound so you can back away with the same grip.
-B Stop and tracking and transport expiry retain their
-existing behavior. For a light empty-jaw touch, approach with the jaw tips
-facing each other and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
+encounter this boundary. The holder uses its original MuJoCo contact settings.
+For a light empty-jaw touch, approach with the jaw tips facing each other
+and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
 
 ## LiveKit Cloud
 
