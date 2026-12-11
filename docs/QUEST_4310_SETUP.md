@@ -40,6 +40,25 @@ Create a private `0600` JSON file outside the checkout with `address` (private I
 
 Open `https://HOSTNAME:17890/pair#CODE` privately in Quest Browser. Pairing grants browser access to this run. The owner uses its local LiveKit server for capture and delivers the browser stream over HTTPS on the LAN. The headset can stay unplugged once paired. After a broken connection reload the page and wait for a fresh Disabled session before pressing Y. If the network isolates devices, use USB or the LiveKit relay.
 
+## Wi-Fi Android debugging
+
+After the Mac has an authorized wireless ADB connection to Quest, launch a
+preview with the lower-bandwidth profile for that route:
+
+```bash
+./run-sim.sh --adb-wifi --seconds 1800
+adb -s HEADSET_TRANSPORT reverse --no-rebind tcp:17890 tcp:17890
+adb -s HEADSET_TRANSPORT shell am start -a android.intent.action.VIEW \
+    -d http://127.0.0.1:17890/ -p com.oculus.browser
+```
+
+Replace `HEADSET_TRANSPORT` with the wireless device identifier from
+`adb devices -l`. Verify the reverse after unplugging or reconnecting.
+This preview polls the latest 320×200 frame per eye and uses HTTP for control.
+It selects the existing 400 ms WAN simulation input profile while retaining
+the original clock, freshness, collision and Stop checks. The owner starts
+Disabled and a new session requires a fresh Y press.
+
 ## LiveKit Cloud
 
 Use your LiveKit project's `wss://` URL, API key and secret in a private environment on the operator's signing computer. Keep the API secret there. The standard Linux owner environment already contains the relay dependencies. On a Mac used for the Quest relay, create a Python 3.12 environment from the checkout:

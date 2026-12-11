@@ -315,8 +315,14 @@ def main():
                     arms[side]=dict(mode=runtime.body.mode(side),reason=channel.reason,
                         error_m=None if intent is None else dist(intent.goal.position,runtime.last_observation.wrist_in_base(side)[0]),
                         ik=runtime.last_ik.get(side))
+                positions = runtime.last_observation.qpos
+                body = positions[runtime.plant.body_qids]
+                jaws = positions[runtime.plant.gripper_qids].reshape(-1, 2).sum(axis=1)
+                measured = dict(root_qpos=positions[:7].tolist(), neck_rad=body[14:16].tolist(),
+                                lift_m=float(body[16]), jaw_opening_m=jaws.tolist())
                 tracking_log.write(json.dumps(dict(cycle=cycles,now_ns=time.monotonic_ns(),label=runtime.status_label,
-                    arms=arms,work_ns=metrics['work_ns'],gap_ns=metrics['owner_start_gap_ns'],faults=runtime.faults[-1:]))+'\n')
+                    arms=arms,measured=measured,work_ns=metrics['work_ns'],gap_ns=metrics['owner_start_gap_ns'],
+                    faults=runtime.faults[-1:]))+'\n')
             edge=(runtime.status_label,tuple(s.channels[side].reason for side in ('left','right')),runtime.operations.phase)
             if edge!=last_critical:
                 if len(critical)<256:critical.append(dict(original_ns=start,label=edge[0],channel_reasons=edge[1],phase=edge[2]))
