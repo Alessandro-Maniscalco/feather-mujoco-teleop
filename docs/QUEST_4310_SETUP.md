@@ -64,6 +64,30 @@ the same 120 ms limit on collision evidence. After a longer clock outage, the
 headset requests a new disarmed session inside VR. A fresh Y press is required
 once the simulator has reached rest and the new session accepts input.
 
+## Practice picking up and passing a baton
+
+Launch a fresh practice scene with the orange foam baton on its stand.
+
+```bash
+./run-sim.sh --adb-wifi --handoff-practice --seconds 1800
+```
+
+Enter VR and press **Y** with the grips released. Move the blue dot onto the
+corresponding robot jaw center and squeeze the side grip. The orange block is
+the left grasp and the yellow block is the right grasp. Raise the torso
+slightly with the right stick for clearance. Use the left index trigger to
+pick up the orange block. Approach the yellow block with the right jaw open,
+close it, then release the left trigger and lift with the right jaw. Keep both
+controllers on their own sides. If you drop the baton out of reach, a fresh
+practice launch returns it to its stand.
+
+The practice scene engages a simulated anti-slip grasp after both pads touch
+the baton and the corresponding trigger is squeezed. Opening the donor transfers
+the hold if the receiver has a two-pad pinch. Otherwise the baton falls under
+gravity. It permits contact at the distal tips and with the baton while still
+checking the gripper housings, forearms and stand. For a light empty-jaw touch,
+approach with the jaw tips facing each other and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
+
 ## LiveKit Cloud
 
 Use your LiveKit project's `wss://` URL, API key and secret in a private environment on the operator's signing computer. Keep the API secret there. The standard Linux owner environment already contains the relay dependencies. On a Mac used for the Quest relay, create a Python 3.12 environment from the checkout:

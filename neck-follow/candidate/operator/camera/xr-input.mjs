@@ -42,8 +42,10 @@ export function acquireXR(frame,session,space,sourceNs){
     result.neutral&&=Math.abs(axes[2])<=.15&&Math.abs(axes[3])<=.15;
     const trigger=pad.buttons?.[0]?.value;
     if(trigger!==undefined&&(!Number.isFinite(trigger)||trigger<0||trigger>1)){result.neutral=false;continue;}
+    const touchPlus=source.profiles?.includes('meta-quest-touch-plus')||
+      source.profiles?.includes('meta-quest-touch-plus-v2');
     result.controllers[side]={tracked,grip:button(pad,1),stick:[axes[2],axes[3]],stick_pressed:button(pad,3),...(trigger===undefined?{}:{trigger}),...(tracked?{pose:grip}:{}),
-      ...(aim?{aim}:{})};
+      ...(aim?{aim}:{}),...(touchPlus?{touchPlus:true}:{})};
   }
   return result;
 }

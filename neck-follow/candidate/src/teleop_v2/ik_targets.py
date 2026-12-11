@@ -6,7 +6,7 @@ from .model import ArmIK, finite_vector
 from .planner import CollisionValidator
 from .mapping import quaternion_matrix
 from .body_groups import INDICES
-from .contact_policy import hand_floor_enabled, retained_collision_pairs
+from .contact_policy import hand_floor_enabled, retained_collision_pairs, retained_practice_pairs
 
 class ArmTargetCollision:
     """Current modeled endpoint pairs only; no path or motion certificate."""
@@ -22,6 +22,7 @@ class ArmTargetCollision:
         self.thresholds = np.ascontiguousarray(np.r_[geometry.clearances, neck.clearances])
         keep = retained_collision_pairs(model.mj, self.first, self.second,
             allow_hand_floor_contact=allow_hand_floor_contact)
+        keep &= retained_practice_pairs(model.mj, self.first, self.second)
         self.first, self.second, self.thresholds = (np.ascontiguousarray(x[keep])
             for x in (self.first, self.second, self.thresholds))
         self.data = mujoco.MjData(model.mj)

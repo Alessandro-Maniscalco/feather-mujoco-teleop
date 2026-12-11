@@ -36,3 +36,21 @@ def retained_collision_pairs(model, first, second, *, allow_hand_floor_contact):
         hands.extend(tools)
     return ~(((first == floor) & np.isin(model.geom_bodyid[second], hands)) |
              ((second == floor) & np.isin(model.geom_bodyid[first], hands)))
+
+
+def retained_practice_pairs(model, first, second):
+    """Keep MuJoCo contacts and omit only intended practice contact from holds."""
+    prop = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_GEOM, 'handoff_baton_contact')
+    if prop < 0:
+        return np.ones(first.shape, dtype=bool)
+    support = [model.geom(name).id for name in ('floor', 'handoff_pedestal', 'handoff_stand_base')]
+    tips = [[model.body(f'tool_{side}_tip_{jaw}').id for jaw in ('left', 'right')]
+            for side in ('left', 'right')]
+    left_body, right_body = model.geom_bodyid[first], model.geom_bodyid[second]
+    prop_body = model.geom_bodyid[prop]
+    left_contacts = np.isin(left_body, tips[0] + tips[1]) | np.isin(first, support)
+    right_contacts = np.isin(right_body, tips[0] + tips[1]) | np.isin(second, support)
+    fingertip_contact = ((np.isin(left_body, tips[0]) & np.isin(right_body, tips[1])) |
+                         (np.isin(left_body, tips[1]) & np.isin(right_body, tips[0])))
+    return ~(((left_body == prop_body) & right_contacts) |
+             ((right_body == prop_body) & left_contacts) | fingertip_contact)

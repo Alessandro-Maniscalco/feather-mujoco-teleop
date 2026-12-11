@@ -3,7 +3,8 @@ set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 if [[ ${1:-} == --help ]]; then
-    printf '%s\n' 'Use --adb-wifi as the first argument for Wi-Fi Android debugging.'
+    printf '%s\n' 'Use --adb-wifi as the first argument for Wi-Fi Android debugging.' \
+      'Add --handoff-practice after --adb-wifi for the pickup and handoff scene.'
     exec .venv/bin/python -B minimal/preview.py --help
 fi
 
@@ -28,7 +29,12 @@ run_directory=$(mktemp -d "$PWD/output/feather-sim.XXXXXXXX")
 printf 'Session output: %s\n' "$run_directory/session"
 if [[ ${1:-} == --adb-wifi ]]; then
     shift
-    .venv/bin/python -B minimal/adb_wifi_preview.py "$PWD/local-model/configuration.json" "$run_directory"
+    if [[ ${1:-} == --handoff-practice ]]; then
+        shift
+        .venv/bin/python -B minimal/adb_wifi_preview.py "$PWD/local-model/configuration.json" "$run_directory" --handoff-practice
+    else
+        .venv/bin/python -B minimal/adb_wifi_preview.py "$PWD/local-model/configuration.json" "$run_directory"
+    fi
     set -- --network-rejoin --latency-profile wan-mujoco-v1 \
         --configuration "$run_directory/adb-wifi-configuration.json" "$@"
 fi

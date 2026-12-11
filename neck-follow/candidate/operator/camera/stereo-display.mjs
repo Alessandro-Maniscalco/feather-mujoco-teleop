@@ -2,7 +2,7 @@ import {latencyProfile} from './latency-profile.mjs';
 import {validResetHint} from './control-wire.mjs';
 import * as THREE from 'three';
 import {FrameSelection,ViewOrigin,rigid,drawingBufferReady} from './rgb-view.mjs';
-import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose,ControllerClearance} from './controller-mapping.mjs';
+import {gripPoint,tipAttachment,opposedControllerNoses,directWristProximity,DIRECT_RADIUS_M,pose,ControllerClearance} from './controller-mapping.mjs';
 
 const LABELS=['Ready','Active','Holding','Stopping','Stopped','Resuming','Disconnected','Fault','Disabled','Parking','Parked'];
 const matrix=rows=>new THREE.Matrix4().set(...rows);
@@ -266,12 +266,13 @@ export class StereoDisplay {
         receipt.grips[side]={point_world:point.toArray(),near:false,green:false,visible:true,engaged:grabbed};
       }
       if((!grabbed||controllerMarkers)&&fresh&&hand?.tracked===true&&hand.pose&&frame){
-        const point=this.sourceGrip(hand.pose,attachment);
+        const offset=controllerMarkers?tipAttachment(hand,side,attachment):attachment;
+        const point=this.sourceGrip(hand.pose,offset);
         const visible=['left','right'].every(eye=>frame.projectMeasuredWrist(eye,side)!==null);
         const near=!grabbed&&visible&&directWristProximity(capture,side,point);
         if(eligible[side]===true&&near)hovered.add(side);
         if(marker.visible)continue;
-        marker.position.set(...gripPoint(hand.pose,attachment));marker.visible=true;
+        marker.position.set(...gripPoint(hand.pose,offset));marker.visible=true;
         marker.material.color.setHex(grabbed?0x59b8ff:hovered.has(side)?0x47ed88:0x8fd8ff);
         receipt.grips[side]={point_world:point,near,green:hovered.has(side),visible:true,engaged:grabbed};
       }
@@ -374,9 +375,11 @@ export class StereoDisplay {
     const points={};
     for(const side of ['left','right']){
       const hand=input.controllers[side];
-      if(hand.tracked&&hand.grip)points[side]=gripPoint(hand.pose,attachment);
+      if(hand.tracked&&hand.grip)points[side]=gripPoint(hand.pose,tipAttachment(hand,side,attachment));
     }
-    const adjusted=this.controllerClearance.apply(points,engaged,input.source_ns,input.head);
+    const {left,right}=input.controllers;
+    const adjusted=this.controllerClearance.apply(points,engaged,input.source_ns,input.head,
+      !opposedControllerNoses(left,right));
     return Object.fromEntries(Object.entries(adjusted).map(([side,point])=>
       [side,new THREE.Vector3(...point).applyMatrix4(baseFromXr).toArray()]));
   }

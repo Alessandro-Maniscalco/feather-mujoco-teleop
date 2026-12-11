@@ -265,6 +265,9 @@ def main():
         if a.tracking_diagnostics:
             from math import dist
             tracking_log=(a.output/'tracking.jsonl').open('x',buffering=1)
+            from handoff_practice import observe_prop
+            import mujoco
+            practice_prop = mujoco.mj_name2id(runtime.model.mj, mujoco.mjtObj.mjOBJ_GEOM, 'handoff_baton_contact')
         def health(_):
             if feedback_hook is not None:feedback_hook.poll()
             now=time.monotonic_ns()
@@ -320,6 +323,8 @@ def main():
                 jaws = positions[runtime.plant.gripper_qids].reshape(-1, 2).sum(axis=1)
                 measured = dict(root_qpos=positions[:7].tolist(), neck_rad=body[14:16].tolist(),
                                 lift_m=float(body[16]), jaw_opening_m=jaws.tolist())
+                if practice_prop >= 0:
+                    measured['practice_prop'] = observe_prop(runtime.plant, practice_prop)
                 tracking_log.write(json.dumps(dict(cycle=cycles,now_ns=time.monotonic_ns(),label=runtime.status_label,
                     arms=arms,measured=measured,work_ns=metrics['work_ns'],gap_ns=metrics['owner_start_gap_ns'],
                     faults=runtime.faults[-1:]))+'\n')

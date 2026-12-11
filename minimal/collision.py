@@ -10,7 +10,7 @@ import time
 import mujoco
 import numpy as np
 from teleop_v2.planner import CollisionValidator
-from teleop_v2.contact_policy import retained_collision_pairs
+from teleop_v2.contact_policy import retained_collision_pairs, retained_practice_pairs
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,7 @@ class ModeledCollision:
             allow_hand_floor_contact=allow_hand_floor_contact)
         self.park_hand_floor_pairs=tuple(np.ascontiguousarray(x[~keep])
             for x in (self.first,self.second,self.thresholds))
+        keep &= retained_practice_pairs(self.model, self.first, self.second)
         self.first,self.second,self.thresholds=(np.ascontiguousarray(x[keep])
             for x in (self.first,self.second,self.thresholds))
         self.data=mujoco.MjData(self.model)

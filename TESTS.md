@@ -140,3 +140,33 @@ room the operator created for the gripper bodies. These runs measured jaw
 positioning with an empty workspace.
 
 The earlier detailed guide is retained verbatim in Git at `41a7d96:TESTS.md` and in the private qualification archive. Its commands and results describe their original inputs; this checkout uses the supported selection above.
+
+## Touch Plus endpoints and baton practice
+
+To verify the mapping, rotate two Touch Plus grip poses to face each other and
+place their shell nose estimates at the same point. The deterministic
+`controller-mapping.test.mjs` case checks that the registered tip targets meet
+while the grip origins remain 98 mm apart and on their own sides.
+
+Run the [baton practice preview](docs/QUEST_4310_SETUP.md#practice-picking-up-and-passing-a-baton)
+with `--tracking-diagnostics` to record the baton height, handle positions,
+actual contacts and which jaw holds the anti-slip constraint. With fresh
+Enable and both arms acquired, raise the torso about 40 mm, approach the
+orange handle from above, and close with the left index trigger. Lift the
+baton off the stand. Approach the yellow handle with the right jaw open and
+close it. Open the donor once the receiver has a two-pad pinch. Verify that
+the baton is above the pedestal with two receiving-pad contacts and no donor
+contact. Compare the measured result with both input grip origins to verify
+that each controller stayed on its own side.
+
+The December 11 desktop WebXR replay transferred the baton left to right at
+639 mm above the floor. After the left jaw opened, the right jaw carried it
+145 mm sideways and retained both pad contacts. The controller origins were
+218 mm apart sideways at transfer and at least 126 mm apart throughout the
+course. B Stop reached measured rest. A higher transfer held the baton in
+the right jaw, but the follow-on carry reached an arm joint reserve. Use the
+lower transfer posture for this course.
+
+The practice anti-slip constraint is applied only after contact with both
+pads and a fresh closing command. The initial pedestal contact and the
+inactive grasp constraints are covered by `minimal/test_handoff_practice.py`.

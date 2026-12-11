@@ -36,6 +36,26 @@ export function gripPoint(controller,attachment=[0,0,0]){
   return p.position.map((x,i)=>x+offset[i]);
 }
 
+// Nose of the registry's Touch Plus shell, in the left/right gripSpace.
+// Unknown profiles retain the configured grip point.
+export function tipAttachment(hand,side,attachment=[0,0,0]){
+  if(!hand.touchPlus)return attachment;
+  const nose=[side==='left'?.006:-.006,-.019,-.049];
+  return attachment.map((x,i)=>x+nose[i]);
+}
+
+export function opposedControllerNoses(left,right){
+  if(!left?.touchPlus||!right?.touchPlus||!left.pose||!right.pose)return false;
+  const delta=right.pose.position.map((x,i)=>x-left.pose.position[i]);
+  const distance=Math.hypot(...delta);
+  if(distance<1e-6)return false;
+  const facing=(hand,sign)=>{
+    const r=quaternionMatrix(hand.pose.orientation);
+    return -(r[2]*delta[0]+r[5]*delta[1]+r[8]*delta[2])*sign>.7*distance;
+  };
+  return facing(left,1)&&facing(right,-1);
+}
+
 const HANDOFF_MIN_LATERAL_M=.0525;
 const HANDOFF_MAX_OFFSET_M=.0475;
 const HANDOFF_SPEED_M_S=.10;
@@ -56,7 +76,7 @@ function horizontalRight(head){
 // Compress lateral spacing near a handoff and preserve height and depth.
 export class ControllerClearance {
   #offsets={};#previous=null;#right=null;
-  apply(points,engaged,sourceNs,head){
+  apply(points,engaged,sourceNs,head,compress=true){
     const elapsed=this.#previous===null?0:Math.min(.04,Math.max(0,Number(sourceNs-this.#previous)/1e9));
     this.#previous=sourceNs;
     const pair=points.left&&points.right;
@@ -69,7 +89,7 @@ export class ControllerClearance {
     const gap=Math.abs(separation);
     const depth=right?Math.abs(delta[2]*right[0]-delta[0]*right[2]):0;
     const limit=Math.max(0,(gap-HANDOFF_MIN_LATERAL_M)/2);
-    const desired=right
+    const desired=right&&compress
       ?Math.min(HANDOFF_MAX_OFFSET_M,limit)*taper(gap,.14,.23)*
         taper(Math.abs(delta[1]),.04,.085)*taper(depth,.065,.13):0;
     const inward=right?right.map(x=>x*Math.sign(separation)):[0,0,0];

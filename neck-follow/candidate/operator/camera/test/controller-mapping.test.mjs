@@ -1,7 +1,24 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {GrabMapping,quaternionMatrix,imageSelectionRay,calibrationRotation,measuredWristHit,ControllerClearance} from '../controller-mapping.mjs';
+import {GrabMapping,quaternionMatrix,imageSelectionRay,calibrationRotation,measuredWristHit,ControllerClearance,gripPoint,tipAttachment,opposedControllerNoses} from '../controller-mapping.mjs';
 const identity=[[1,0,0],[0,1,0],[0,0,1]],origin={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<=1e-12,`${a} != ${b}`));
+
+test('touching Touch Plus noses map to the same point with uncrossed grip origins',()=>{
+ const a=Math.SQRT1_2;
+ const left={touchPlus:true,pose:{position:[-.049,0,0],orientation:[0,-a,0,a]}};
+ const right={touchPlus:true,pose:{position:[.049,0,0],orientation:[0,a,0,a]}};
+ assert(opposedControllerNoses(left,right));
+ const l=gripPoint(left.pose,tipAttachment(left,'left'));
+ const r=gripPoint(right.pose,tipAttachment(right,'right'));
+ near(l,r);
+ near(l,[0,-.019,.006]);
+ assert.deepEqual(tipAttachment({pose:left.pose},'left',[.01,0,0]),[.01,0,0]);
+ assert(!opposedControllerNoses({...left,pose:{...left.pose,orientation:[0,0,0,1]}},right));
+ const c=new ControllerClearance();
+ const staggered={left:[-.06,0,0],right:[.06,0,0]},engaged={left:true,right:true};
+ c.apply(staggered,engaged,0n,origin,false);
+ assert.deepEqual(c.apply(staggered,engaged,40000000n,origin,false),staggered);
+});
 
 test('close side-by-side grips keep a 52.5 mm lateral gap and ease out on release',()=>{
  const clearance=new ControllerClearance(),engaged={left:true,right:true};

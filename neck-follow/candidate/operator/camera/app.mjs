@@ -9,7 +9,7 @@ import {StereoDisplay} from './stereo-display.mjs';
 import {confirmClock,clientHeaders,controlHeaders,consumeFrameStream,readOperatorResponse,TemporaryOperatorReadError,renewPreviewDocument} from './control-http.mjs';
 import {sessionIdentity,compatibleSession,createControlOwner,controlTransportStatus} from './control-owner.mjs';
 import {acquireXR} from './xr-input.mjs';
-import {directWristProximity,calibrationRotation} from './controller-mapping.mjs';
+import {directWristProximity,calibrationRotation,tipAttachment} from './controller-mapping.mjs';
 import {BoundedOriginalHistory} from './bounded-history.mjs';
 
 const nsNow=()=>String(BigInt(Math.floor(performance.now()*1e6)));
@@ -267,7 +267,9 @@ function acceptSample(input){
     if(hand.grip&&!lastInput?.controllers[side].grip)selections.set(side,source+500_000_000n);
     if(!hand.grip||!hand.tracked||!input.focus){selections.delete(side);continue;}
     if(!shown||shownFrame!==view.frame||!hand.pose||source>=(selections.get(side)??0n)||control.grabPending(side)||control.authority(side,source))continue;
-    const point=view.sourceGrip(hand.pose,session.bootstrap.attachment);
+    const attachment=session.bootstrap.wrist_position_policy==='registered-stereo-v1'
+      ?tipAttachment(hand,side,session.bootstrap.attachment):session.bootstrap.attachment;
+    const point=view.sourceGrip(hand.pose,attachment);
     if(directWristProximity(view.frame.capture(),side,point)){
       const options=view.frame.capture().base_world?{rotationBx:view.controlRotation()}:{};
       control.requestDirectGrab(side,shown,point,source,options);

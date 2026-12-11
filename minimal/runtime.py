@@ -7,6 +7,7 @@ import json,hashlib,sys
 from native_execution import NativeExecution,IX as IX_NATIVE,execution_paths
 from native_driver.sdk import prepare as prepare_native_execution
 import time
+import mujoco
 import numpy as np
 from teleop_v2.actions import ActionDispatcher,DirectSelectionWitness
 from teleop_v2.body_configuration import BodyConfiguration
@@ -126,6 +127,11 @@ class MinimalRuntime:
         self._pending_transaction=None
         self.plant=cfg.plant(); self.model=self.plant.model
         self.gripper_control=GRIPPER_POLICY if len(self.plant.gripper_actuators) else None
+        self.practice_grasp = None
+        prop_body = mujoco.mj_name2id(self.model.mj, mujoco.mjtObj.mjOBJ_BODY, 'handoff_baton')
+        if prop_body >= 0:
+            from handoff_practice import PracticeGrasp
+            self.practice_grasp = PracticeGrasp(self.plant, prop_body)
         self.gripper_inputs=(None,None)
         self._enable_saved_ctrl=np.empty_like(self.plant.data.ctrl)
         self.registry=CaptureRegistry(); self.events=deque(maxlen=256)
@@ -779,6 +785,7 @@ class MinimalRuntime:
         usable=self._global_common(now) and not self.operations.parking and not self.collision_recovery
         context=self._body_context()
         focus,left,right=self._continuity()
+        fresh_targets=[]
         for index,side in enumerate(('left','right')):
             intent=self.gripper_inputs[index]
             target,deadline=0.0,0
@@ -800,6 +807,9 @@ class MinimalRuntime:
                         *(min(t.proof_expires_ns,t.earliest_ns+250_000_000) for t in observation.field_times))
                     target=HALF_STROKE_M*(1.0-closure)
             self.native.driver.set_gripper_target(index,target,deadline)
+            fresh_targets.append(target if now < deadline else None)
+        if self.practice_grasp is not None:
+            self.practice_grasp.update(fresh_targets)
 
     def _global_common(self,now):
         s=self.supervisor
