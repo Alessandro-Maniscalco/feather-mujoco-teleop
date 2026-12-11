@@ -45,9 +45,11 @@ def test_midcycle_checkpoints_keep_one_exact_twenty_interval_row_and_refresh_onl
     initial_simulation=plant.data.time
     checkpoints=[]
     try:
-        # Without a midpoint update this deadline expires during the20ms of
-        # bounded test delays. Updates retain each exact C sample's original age.
-        driver.set_collision_coverage(time.monotonic_ns()+16_000_000)
+        # With at least 20 ms of injected waits, the original deadline
+        # cannot last through the row. Check early enough that scheduler
+        # oversleep on macOS is unlikely to consume the initial window.
+        original_deadline = time.monotonic_ns()+16_000_000
+        driver.set_collision_coverage(original_deadline)
         def checkpoint(sample):
             assert sample['revision']==initial_revision+sample['step_count']
             assert sample['sample_ns']<=time.monotonic_ns()
@@ -55,12 +57,13 @@ def test_midcycle_checkpoints_keep_one_exact_twenty_interval_row_and_refresh_onl
             checkpoints.append(dict(step_count=sample['step_count'],revision=sample['revision'],
                 sample_ns=sample['sample_ns'],simulation_s=sample['simulation_s'],qpos=sample['qpos'].copy()))
             driver.set_collision_coverage(sample['sample_ns']+80_000_000)
-        row=driver.run(steps=20,delay_us=1_000,checkpoint=checkpoint,checkpoint_steps=(10,))
+        row=driver.run(steps=20,delay_us=1_000,checkpoint=checkpoint,checkpoint_steps=(4,))
         assert row['steps']==20 and row['simulation_s']==.04 and row['fault']==0
-        assert len(checkpoints)==1 and [x['step_count'] for x in checkpoints]==[10]
+        assert len(checkpoints)==1 and [x['step_count'] for x in checkpoints]==[4]
+        assert checkpoints[0]['sample_ns'] < original_deadline <= row['stamps'][-1,0]
         assert row['raw'].shape[0]==20 and row['stamps'].shape==(20,166)
         assert [int(x) for x in row['raw'][:,2]]==list(range(initial_revision+1,initial_revision+21))
-        for index,checkpoint_row in zip((9,),checkpoints):
+        for index,checkpoint_row in zip((3,),checkpoints):
             assert checkpoint_row['revision']==int(row['raw'][index,2])
             assert checkpoint_row['sample_ns']==int(row['stamps'][index,1])
             assert np.array_equal(checkpoint_row['qpos'],row['raw'][index,73:73+plant.model.mj.nq])

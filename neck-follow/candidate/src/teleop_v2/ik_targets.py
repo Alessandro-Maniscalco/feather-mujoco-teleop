@@ -6,7 +6,9 @@ from .model import ArmIK, finite_vector
 from .planner import CollisionValidator
 from .mapping import quaternion_matrix
 from .body_groups import INDICES
-from .contact_policy import hand_floor_enabled, retained_collision_pairs, retained_practice_pairs
+from .contact_policy import (
+    directional_practice_enabled, hand_floor_enabled, retained_collision_pairs, retained_practice_pairs, robot_self_pairs,
+)
 
 class ArmTargetCollision:
     """Current modeled endpoint pairs only; no path or motion certificate."""
@@ -23,6 +25,8 @@ class ArmTargetCollision:
         keep = retained_collision_pairs(model.mj, self.first, self.second,
             allow_hand_floor_contact=allow_hand_floor_contact)
         keep &= retained_practice_pairs(model.mj, self.first, self.second)
+        if directional_practice_enabled(model):
+            keep &= robot_self_pairs(model.mj, self.first, self.second)
         self.first, self.second, self.thresholds = (np.ascontiguousarray(x[keep])
             for x in (self.first, self.second, self.thresholds))
         self.data = mujoco.MjData(model.mj)
@@ -49,6 +53,7 @@ class ArmTargetCollision:
 def ik_target_factory(configuration,channel,position_fallback=False):
     if channel not in("left","right"):raise ValueError("independent_ik_arm_required")
     plant=configuration.plant();model=plant.model
+    directional = directional_practice_enabled(model)
     ik=ArmIK(model, position_validator=ArmTargetCollision(model,
         allow_hand_floor_contact=hand_floor_enabled(configuration)), posture_preference=True)
     recovery_ik=ArmIK(model)
@@ -62,6 +67,11 @@ def ik_target_factory(configuration,channel,position_fallback=False):
         solver=recovery_ik if recovery else ik
         solved=solver.solve(payload["qpos"],{channel:transform},active_sides=(channel,),deadline_ns=payload["deadline_ns"])
         used_fallback=False
+        if directional and not recovery and solved.reason == 'modeled_collision_target':
+            # The native practice guard checks each next reference. A distant
+            # blocked endpoint can still have a useful, clear prefix.
+            solver = recovery_ik
+            solved=solver.solve(payload["qpos"],{channel:transform},active_sides=(channel,),deadline_ns=payload["deadline_ns"])
         if position_fallback and not recovery and solved.reason=='unreachable_or_iteration_limit':
             # A constrained wrist orientation can fail even when the wrist point is reachable.
             # Use the same deadline and endpoint collision check for the position solve.

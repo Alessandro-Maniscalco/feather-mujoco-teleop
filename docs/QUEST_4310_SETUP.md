@@ -24,6 +24,13 @@ generator, move `local-model` and `neck-follow/candidate/profiles/model-manifest
 to a private backup directory before rerunning setup. The newer generator keeps
 the base manifest and writes a separate one under `local-model`.
 
+After updating an already configured checkout, rebuild the native driver
+when its source changed.
+
+```bash
+.venv/bin/python -c 'import sys; sys.path.insert(0, "minimal"); from native_driver.sdk import build; build()'
+```
+
 For USB, leave the preview in its terminal and follow [Connect the Quest](#connect-the-quest)
 with Android SDK Platform-Tools installed. The native preview also accepts the
 direct Wi-Fi configuration below.
@@ -81,12 +88,16 @@ close it, then release the left trigger and lift with the right jaw. Keep both
 controllers on their own sides. If you drop the baton out of reach, a fresh
 practice launch returns it to its stand.
 
-The practice scene engages a simulated anti-slip grasp after both pads touch
+The practice scene streams 480×300 per eye. It engages a simulated anti-slip grasp after both pads touch
 the baton and the corresponding trigger is squeezed. Opening the donor transfers
 the hold if the receiver has a two-pad pinch. Otherwise the baton falls under
-gravity. It permits contact at the distal tips and with the baton while still
-checking the gripper housings, forearms and stand. For a light empty-jaw touch,
-approach with the jaw tips facing each other and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
+gravity. Environment contacts still affect the physics. Directional blocking
+checks robot self-collision, including the housings and forearms. It holds the
+affected motion at the boundary and accepts a clear or separating command
+while Enable and the grips stay active. Back away with the controller if you
+encounter this boundary. B Stop and tracking and transport expiry retain their
+existing behavior. For a light empty-jaw touch, approach with the jaw tips
+facing each other and the bodies clear. [Touch Plus tracking](FEATHER_LINEAR_4310.md#bringing-the-jaws-together)
 
 ## LiveKit Cloud
 

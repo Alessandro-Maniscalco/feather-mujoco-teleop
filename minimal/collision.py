@@ -10,7 +10,9 @@ import time
 import mujoco
 import numpy as np
 from teleop_v2.planner import CollisionValidator
-from teleop_v2.contact_policy import retained_collision_pairs, retained_practice_pairs
+from teleop_v2.contact_policy import (
+    directional_practice_enabled, retained_collision_pairs, retained_practice_pairs, robot_self_pairs,
+)
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,8 @@ class ModeledCollision:
         self.park_hand_floor_pairs=tuple(np.ascontiguousarray(x[~keep])
             for x in (self.first,self.second,self.thresholds))
         keep &= retained_practice_pairs(self.model, self.first, self.second)
+        if directional_practice_enabled(model):
+            keep &= robot_self_pairs(self.model, self.first, self.second)
         self.first,self.second,self.thresholds=(np.ascontiguousarray(x[keep])
             for x in (self.first,self.second,self.thresholds))
         self.data=mujoco.MjData(self.model)

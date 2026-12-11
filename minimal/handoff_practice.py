@@ -78,6 +78,7 @@ def prepare_scene(manifest_path, run_directory, config, arm):
     # ordinary measured collision checks in this explicit practice scene.
     arm.pop('scene_root_policy', None)
     arm.pop('scene_root_policy_approval_sha256', None)
+    arm['practice_directional_collision'] = 'self_only_v1'
     config['initial_qpos'].extend((*position, 1., 0., 0., 0.))
 
     scene = run_directory / 'scene.xml'

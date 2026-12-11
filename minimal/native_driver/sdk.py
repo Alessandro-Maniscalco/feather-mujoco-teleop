@@ -98,6 +98,16 @@ class Driver:
 
  def set_collision_coverage(self,original_deadline_ns):
   self.lib.driver_coverage.argtypes=[ct.c_void_p,ct.c_int64];self.lib.driver_coverage(self.ctx,original_deadline_ns)
+ def configure_directional_collision(self,first,second):
+  pairs=np.ascontiguousarray(np.column_stack((first,second)),dtype=np.int32)
+  self.lib.driver_configure_directional_collision.argtypes=[ct.c_void_p,ct.c_void_p,ct.c_int]
+  self.lib.driver_configure_directional_collision.restype=ct.c_int
+  if not self.lib.driver_configure_directional_collision(self.ctx,pairs.ctypes.data,len(pairs)):
+   raise RuntimeError('unsupported_directional_collision_model')
+ def directional_blocks(self):
+  self.lib.driver_directional_blocks.argtypes=[ct.c_void_p]
+  self.lib.driver_directional_blocks.restype=ct.c_uint64
+  return self.lib.driver_directional_blocks(self.ctx)
  def recover_collision(self,original_y_deadline_ns):
   self.lib.driver_recover_collision.argtypes=[ct.c_void_p,ct.c_int64]
   return bool(self.lib.driver_recover_collision(self.ctx,original_y_deadline_ns))

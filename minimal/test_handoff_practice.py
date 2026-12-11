@@ -8,6 +8,7 @@ from adb_wifi_preview import prepare
 from collision import ModeledCollision
 from handoff_practice import observe_prop
 from runtime import configuration
+from teleop_v2.contact_policy import robot_self_pairs
 
 
 def test_practice_baton_is_supported_and_pad_contacts_are_declared(tmp_path):
@@ -36,4 +37,5 @@ def test_practice_baton_is_supported_and_pad_contacts_are_declared(tmp_path):
     assert .52 < state['position_m'][2] < .54
     check = ModeledCollision(plant.model, plant.body_qids, allow_hand_floor_contact=True)
     assert check.check(data.qpos).accepted
-    assert any(prop in pair for pair in zip(check.first, check.second))
+    assert len(check.first) and robot_self_pairs(model, check.first, check.second).all()
+    assert prop not in check.first and prop not in check.second

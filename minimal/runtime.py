@@ -28,7 +28,7 @@ from teleop_v2.target_rejection import TargetValidator, TargetLimits
 from teleop_v2.workers import LatestWorker, Job, Result
 from collision import ModeledCollision, CollisionResult
 from collision_monitor import CollisionMonitor, geometry_check
-from teleop_v2.contact_policy import HAND_FLOOR_POLICY, hand_floor_enabled
+from teleop_v2.contact_policy import HAND_FLOOR_POLICY, directional_practice_enabled, hand_floor_enabled
 from teleop_v2.linear_grippers import HALF_STROKE_M, POLICY as GRIPPER_POLICY
 
 
@@ -126,6 +126,9 @@ class MinimalRuntime:
         self.native=None
         self._pending_transaction=None
         self.plant=cfg.plant(); self.model=self.plant.model
+        self.directional_collision = directional_practice_enabled(self.model)
+        if self.directional_collision:
+            self.collision_recovery_policy = None
         self.gripper_control=GRIPPER_POLICY if len(self.plant.gripper_actuators) else None
         self.practice_grasp = None
         prop_body = mujoco.mj_name2id(self.model.mj, mujoco.mjtObj.mjOBJ_BODY, 'handoff_baton')
@@ -189,6 +192,10 @@ class MinimalRuntime:
         # Allocate once while disabled and before any control ingress exists.
         self.native=NativeExecution(self,initial_positions=np.r_[self.plant.data.qpos[self.plant.body_qids],self.plant.data.qpos[self.plant.wheel_qids]])
         try:
+            if self.directional_collision:
+                if self.collision is None:
+                    raise RuntimeError('practice_collision_geometry_unavailable')
+                self.native.driver.configure_directional_collision(self.collision.first, self.collision.second)
             self.execution_artifact_sha256={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in execution_paths()}
             prepare_native_execution()  # Reject changes across startup capture.
             if workers:
@@ -198,9 +205,10 @@ class MinimalRuntime:
                 self.arm_recovery=ArmWorkerRecovery(self)
                 inline_check = None
                 if self.profile.raw.get('owner_collision_sampling') == 'inline_simulation_v1' and self.collision is not None:
-                    inline_check = geometry_check(self.collision, self.model.identity, cfg.identity)
+                    inline_check = geometry_check(self.collision, self.model.identity, cfg.identity,
+                        directional=self.directional_collision)
                 self.collision_monitor = CollisionMonitor(cfg, self.model.identity, self.model.mj.nq,
-                    inline_check=inline_check)
+                    inline_check=inline_check, directional=self.directional_collision)
         except BaseException as error:
             try:self.close()
             except BaseException as cleanup:
@@ -371,6 +379,8 @@ class MinimalRuntime:
         return (*self._recovery_context(),s._reset_serial,s.input_loss_revision-s._input_grip_rises)
 
     def _observe_recovery_y(self,action,source,now_ns):
+        if self.directional_collision:
+            return False
         authority=self._recovery_y_authority()
         if not action.pressed:self._recovery_y_release_seen=(authority,action.edge_generation)
         elif self._recovery_y_release_seen==(authority,action.edge_generation-1):
@@ -401,6 +411,8 @@ class MinimalRuntime:
         def acquire():
             return s.begin_grab(action.channel,action_id,action.participant_id,action.stamp,
                 evidence.anchor,evidence.observation_sequence,now_ns,geometry_qualified=True)
+        if self.directional_collision:
+            return acquire(),False
         if self.collision_recovery:
             return (acquire(),True) if self._recovery_valid(now_ns) else (None,False)
         y=self.actions._leases.get('y:global')
@@ -1120,7 +1132,9 @@ class MinimalRuntime:
         if self.operations.parking:
             contact=self.collision.check_park_hand_floor(self.last_observation.qpos)
             if not contact.accepted:self._collision_hold(contact,time.monotonic_ns())
-        if self.collision_monitor is None and not self.collision_result.accepted and not self.collision_recovery:self._collision_hold(self.collision_result,time.monotonic_ns())
+        if (self.collision_monitor is None and not self.collision_result.accepted and not self.collision_recovery
+                and not (self.directional_collision and self.collision_result.reason=='collision_threshold')):
+            self._collision_hold(self.collision_result,time.monotonic_ns())
         ingress();now=time.monotonic_ns();self._fence(now,now+2_000_000);self.native.flush()
         self._bind_interval(time.monotonic_ns());snapshot=self.last_applied_interval
         now=time.monotonic_ns();self._fence(now,now+2_000_000);self.native.flush()

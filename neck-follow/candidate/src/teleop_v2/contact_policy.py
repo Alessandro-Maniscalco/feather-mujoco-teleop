@@ -54,3 +54,22 @@ def retained_practice_pairs(model, first, second):
                          (np.isin(left_body, tips[1]) & np.isin(right_body, tips[0])))
     return ~(((left_body == prop_body) & right_contacts) |
              ((right_body == prop_body) & left_contacts) | fingertip_contact)
+
+
+def directional_practice_enabled(model):
+    policy = model.profile.raw.get('practice_directional_collision')
+    if policy is None:
+        return False
+    if policy != 'self_only_v1' or mujoco.mj_name2id(
+            model.mj, mujoco.mjtObj.mjOBJ_GEOM, 'handoff_baton_contact') < 0:
+        raise ValueError('explicit_directional_practice_scene_required')
+    return True
+
+
+def robot_self_pairs(model, first, second):
+    """World, stand and prop contacts still belong to the physics solver."""
+    robot = int(model.jnt_bodyid[model.joint('root').id])
+    onboard = np.zeros(model.nbody, dtype=bool)
+    for body in range(1, model.nbody):
+        onboard[body] = body == robot or onboard[model.body_parentid[body]]
+    return onboard[model.geom_bodyid[first]] & onboard[model.geom_bodyid[second]]

@@ -29,12 +29,90 @@ typedef struct {
  int64_t deadline;
  uint64_t generation;
 } Gripper;
-typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base,gripper_count,rejected_axis,rejected_mode;double rejected_reference[3];Gripper grippers[2];} Driver;
+typedef struct {mjModel*m;mjData*d;int ids[69];double caps[23*9],mass[128*128];Axis ax[N],saved_ax[N];_Atomic uint64_t fences[6];_Atomic int stop;int64_t revision,video,last_sample,coverage,saved_revision,saved_video,saved_coverage,input_lifetime;double last_simulation,saved_simulation;int fault,saved_fault,saved_stop,saved_active;uint64_t saved_fences[6];int sites[2],base,gripper_count,rejected_axis,rejected_mode;double rejected_reference[3];Gripper grippers[2];
+ mjData*directional_probe;
+ uint8_t*directional_pairs;
+ uint64_t directional_blocks;
+} Driver;
 void* driver_create(void*model,void*data,const int*ids,const double*caps,int64_t input_lifetime){
  mjModel*m=model;mjData*d=data;if((input_lifetime!=200000000 && input_lifetime!=400000000 && input_lifetime!=500000000)||m->nv>128||(m->nu!=23&&m->nu!=27)||m->opt.integrator!=mjINT_IMPLICITFAST||m->opt.timestep!=.002)return NULL;
  Driver*c=calloc(1,sizeof(Driver));if(!c)return NULL;c->m=m;c->d=d;c->coverage=INT64_MAX;c->input_lifetime=input_lifetime;memcpy(c->ids,ids,69*sizeof(int));memcpy(c->caps,caps,sizeof(c->caps));
  for(int a=0;a<N;a++){if(ids[a]<0||ids[a]>=m->nq||ids[23+a]<0||ids[23+a]>=m->nv||ids[46+a]<0||ids[46+a]>=m->nu){free(c);return NULL;}c->ax[a].q=d->qpos[ids[a]];c->ax[a].sequence=-1;}
  c->last_sample=now_ns();c->last_simulation=d->time;return c;
+}
+int driver_configure_directional_collision(Driver*c,const int*pairs,int count){
+ if(!c||!pairs||count<1||c->directional_probe||c->m->ngeom>4096||c->m->nflex)return 0;
+ const int n=c->m->ngeom;
+ for(int i=0;i<count;i++){
+  int a=pairs[2*i],b=pairs[2*i+1];
+  if(a<0||b<0||a>=n||b>=n||a==b)return 0;
+ }
+ uint8_t*mask=calloc((size_t)n*n,1);
+ if(!mask)return 0;
+ mjData*probe=mj_makeData(c->m);
+ if(!probe){free(mask);return 0;}
+ for(int i=0;i<count;i++){
+  const int a=pairs[2*i],b=pairs[2*i+1];
+  mask[a*n+b]=mask[b*n+a]=1;
+ }
+ c->directional_probe=probe;c->directional_pairs=mask;return 1;
+}
+uint64_t driver_directional_blocks(const Driver*c){return c->directional_blocks;}
+
+// The practice preview shares MuJoCo's contact geometry. Compare candidate
+// contacts with the measured pose pair by pair, allowing existing contact to
+// separate without requiring the entire robot to be clear first.
+static int practice_contact_allowed(Driver*c,const double*q,unsigned groups,double fraction){
+ mjModel*m=c->m;mjData*d=c->d,*probe=c->directional_probe;
+ memcpy(probe->qpos,d->qpos,m->nq*sizeof(mjtNum));
+ for(int j=0;j<20;j++)if(groups&(1u<<group(j))){
+  const int index=c->ids[j];
+  probe->qpos[index]+=fraction*(q[j]-d->qpos[index]);
+ }
+ mj_kinematics(m,probe);mj_comPos(m,probe);mj_collision(m,probe);
+ for(int i=0;i<probe->ncon;i++){
+  const mjContact*contact=&probe->contact[i];
+  int a=contact->geom[0],b=contact->geom[1];
+  if(a<0||b<0||!c->directional_pairs[a*m->ngeom+b])continue;
+  if(!isfinite(contact->dist))return 0;
+  if(contact->dist>=0)continue;
+  double measured=0;
+  for(int j=0;j<d->ncon;j++){
+   const mjContact*old=&d->contact[j];
+   int x=old->geom[0],y=old->geom[1];
+   if((a==x&&b==y)||(a==y&&b==x))measured=fmin(measured,old->dist);
+  }
+  if(contact->dist<measured-1e-7)return 0;
+ }
+ return 1;
+}
+static int practice_reference_allowed(Driver*c,const double*q,unsigned groups){
+ return practice_contact_allowed(c,q,groups,.5)&&practice_contact_allowed(c,q,groups,1.);
+}
+static unsigned block_practice_reference(Driver*c,const int*pursuit){
+ if(!c->directional_probe)return 0;
+ double q[20];unsigned moving=0;
+ for(int j=0;j<20;j++){
+  q[j]=c->ax[j].q;
+  if(pursuit[j]&&fabs(q[j]-c->d->qpos[c->ids[j]])>1e-8)
+   moving|=1u<<group(j);
+ }
+ if(!moving||practice_reference_allowed(c,q,moving))return 0;
+ // Keep independently admissible motion even when two simultaneous targets
+ // meet. The next fresh programme may immediately move a blocked group away.
+ unsigned allowed=0;
+ for(int g=0;g<5;g++){
+  unsigned bit=1u<<g;
+  if((moving&bit)&&practice_reference_allowed(c,q,allowed|bit))allowed|=bit;
+ }
+ unsigned blocked=moving&~allowed;
+ for(int j=0;j<20;j++)if(blocked&(1u<<group(j))){
+  Axis*a=&c->ax[j];
+  a->q=fmax(c->caps[j*9],fmin(c->caps[j*9+1],c->d->qpos[c->ids[j]]));
+  a->v=a->a=0.;a->mode=0;
+ }
+ if(blocked)c->directional_blocks++;
+ return blocked;
 }
 void driver_coverage(Driver*c,int64_t deadline){c->coverage=deadline;}
 // Only an explicit qualified recovery may clear collision Hold. Stop and all
@@ -113,7 +191,7 @@ int driver_rejected_reference(Driver*c,double*reference,int*mode){
  memcpy(reference,c->rejected_reference,sizeof(c->rejected_reference));*mode=c->rejected_mode;
  return c->rejected_axis;
 }
-void driver_destroy(Driver*c){free(c);}
+void driver_destroy(Driver*c){if(c->directional_probe)mj_deleteData(c->directional_probe);free(c->directional_pairs);free(c);}
 void driver_signal(Driver*c,unsigned mask,int stop){for(int g=0;g<6;g++)if(mask&(1u<<g))atomic_fetch_add(&c->fences[g],1);if(stop)atomic_store(&c->stop,1);}
 uint64_t driver_generation(Driver*c,int g){return atomic_load(&c->fences[g]);}
 static void braking(Axis*a,double A,double J){
@@ -180,6 +258,17 @@ int driver_run(Driver*c,int steps,double*out,int64_t*stamps,int inject_step,unsi
   }
   // Body START control is the prior observed END. The auxiliary grippers
   // honor their own original input deadline before each actual interval.
+  unsigned blocked=block_practice_reference(c,premode);
+  if(blocked){
+   double previous[N];
+   for(int j=0;j<N;j++)previous[j]=d->ctrl[c->ids[46+j]];
+   controls(c);
+   for(int j=0;j<N;j++){
+    if(blocked&(1u<<group(j)))premode[j]=0;
+    else d->ctrl[c->ids[46+j]]=previous[j];
+   }
+   expired|=blocked;
+  }
   gripper_controls(c,fence);
   mj_checkPos(m,d);mj_checkVel(m,d);mj_step2(m,d);mj_forward(m,d);controls(c);mj_forwardSkip(m,d,mjSTAGE_VEL,0);c->revision++;
   int64_t acquired=now_ns();if(acquired<=c->last_sample||fabs(d->time-c->last_simulation-.002)>1e-10)flags|=32;c->last_sample=acquired;c->last_simulation=d->time;double norm=0;for(int k=3;k<7;k++)norm+=d->qpos[k]*d->qpos[k];if(fabs(norm-1)>1e-8)flags|=16;double*r=out+row*stride;r[0]=(double)acquired;r[1]=d->time;r[2]=(double)c->revision;r[3]=expired;

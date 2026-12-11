@@ -46,7 +46,7 @@ def geometry_factory(configuration, model_identity):
     return geometry_check(checker, model_identity, configuration.identity)
 
 
-def geometry_check(checker, model_identity, configuration_identity):
+def geometry_check(checker, model_identity, configuration_identity, *, directional=False):
     def check(payload):
         if (payload['model_identity'] != model_identity or
                 payload['configuration_identity'] != configuration_identity):
@@ -59,10 +59,10 @@ def geometry_check(checker, model_identity, configuration_identity):
             result['margin_m'] = None
         return dict(snapshot=payload['snapshot'], model_identity=model_identity,
                     configuration_identity=configuration_identity, result=result)
-    return sticky_checker(check)
+    return sticky_checker(check, directional=directional)
 
 
-def sticky_checker(compute):
+def sticky_checker(compute, *, directional=False):
     """Keep first negative even when the existing outgoing latest slot replaces."""
     epoch, failure = None, None
     def check(payload):
@@ -75,7 +75,8 @@ def sticky_checker(compute):
             value = dict(snapshot=payload["snapshot"], model_identity=payload["model_identity"],
                 configuration_identity=payload["configuration_identity"], result=asdict(
                 CollisionResult(False,"collision_checker_invalid:"+type(error).__name__,"measured")))
-        if value["result"]["accepted"] is not True and failure is None:
+        routine = directional and value["result"]["reason"] == "collision_threshold"
+        if value["result"]["accepted"] is not True and not routine and failure is None:
             failure = dict(identity=payload["identity"], snapshot=dict(payload["snapshot"]),
                 monitor_epoch=epoch, checked_ns=time.monotonic_ns(), result=value["result"])
         return dict(value, first_failure=failure)
@@ -94,7 +95,7 @@ class CollisionMonitor:
     hold rules.
     """
     def __init__(self, configuration, model_identity, nq, *, max_age_ns=MAX_AGE_NS,
-                 worker=None, inline_check=None):
+                 worker=None, inline_check=None, directional=False):
         if (type(max_age_ns) is not int or not 0 < max_age_ns <= MAX_AGE_NS or
                 type(nq) is not int or not 7 <= nq <= 4096 or
                 type(model_identity) is not str or not 0 < len(model_identity) <= 128 or
@@ -105,6 +106,9 @@ class CollisionMonitor:
         self.epoch = uuid.uuid4().hex
         if inline_check is not None and (not callable(inline_check) or worker is not None):
             raise ValueError('explicit_collision_execution_mode_required')
+        if type(directional) is not bool or directional and inline_check is None:
+            raise ValueError('directional_collision_requires_inline_measurement')
+        self.directional = directional
         self._inline_check = inline_check
         self.inline_result = None
         self.worker = worker
@@ -308,7 +312,7 @@ class CollisionMonitor:
         self.last = dict(identity=value.identity, snapshot=snapshot, result=result, started_ns=value.started_ns,
                          finished_ns=value.finished_ns, received_ns=now_ns, deadline_ns=deadline)
         self.accepted += 1
-        if not result.accepted:
+        if not result.accepted and not (self.directional and result.reason == 'collision_threshold'):
             return self._hold(result.reason)
         if now_ns >= deadline:
             return self._hold('collision_coverage_stale')
@@ -364,9 +368,10 @@ class CollisionMonitor:
     def coverage(self):
         last = self.last
         snap = {} if last is None else last['snapshot']
+        reason = ('collision_new_epoch_pending' if self.awaiting_epoch_clear else
+                  'collision_coverage_unavailable' if last is None else last['result'].reason)
         return Coverage(self.hold_reason is not None or last is None,
-            self.hold_reason or ('collision_new_epoch_pending' if self.awaiting_epoch_clear else
-                'collision_coverage_unavailable' if last is None else 'clear'),
+            self.hold_reason or reason,
             snap.get('revision'), snap.get('sample_ns'), snap.get('simulation_s'),
             None if last is None else last['finished_ns'], 0 if last is None else last['deadline_ns'],
             None if last is None else last['result'], None if last is None else last['started_ns'],

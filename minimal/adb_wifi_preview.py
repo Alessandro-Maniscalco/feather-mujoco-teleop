@@ -31,7 +31,7 @@ def prepare(source, run_directory, *, handoff_practice=False):
         arm.pop(name, None)
     arm['operator_preview_read_recovery'] = 'original_deadlines_v1'
     arm['owner_collision_sampling'] = 'inline_simulation_v1'
-    arm['operator_media_quality'] = 'diagnostic_320_v1'
+    arm['operator_media_quality'] = 'detail_480_v1' if handoff_practice else 'diagnostic_320_v1'
     arm['operator_frame_poll_policy'] = 'distinct_frame_long_poll40_idle_cycle16_v1'
 
     name, recorded_hash = config['model_manifest']

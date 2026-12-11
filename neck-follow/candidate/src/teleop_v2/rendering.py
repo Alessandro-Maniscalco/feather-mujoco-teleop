@@ -92,7 +92,8 @@ def stereo_for_profile(profile):
         from .image_detail import selected_plan,SCENE_ID
         diagnostic=selected_plan(profile.raw)
     media=profile.raw.get('operator_media_quality','diagnostic_320_v1')
-    rasters={'diagnostic_320_v1':(320,200),'detail_640_v1':(640,400),'detail_960_v1':(960,600)}
+    rasters={'diagnostic_320_v1':(320,200),'detail_480_v1':(480,300),
+             'detail_640_v1':(640,400),'detail_960_v1':(960,600)}
     if media not in rasters:raise ValueError('explicit_bounded_media_quality_required')
     if mount_for_profile(profile)==ZED_X_NOMINAL_MOUNT:
         # Same rays/aspect as the old nominal 1920x1200, fx=fy=737
@@ -107,7 +108,8 @@ def stereo_for_profile(profile):
 
 def video_bitrate_for_profile(profile):
     policy=profile.raw.get('operator_media_quality','diagnostic_320_v1')
-    try:return {'diagnostic_320_v1':3_000_000,'detail_640_v1':8_000_000,'detail_960_v1':12_000_000}[policy]
+    try:return {'diagnostic_320_v1':3_000_000,'detail_480_v1':8_000_000,
+                'detail_640_v1':8_000_000,'detail_960_v1':12_000_000}[policy]
     except (KeyError,TypeError):raise ValueError('explicit_bounded_media_quality_required')from None
 
 

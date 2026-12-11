@@ -170,3 +170,26 @@ lower transfer posture for this course.
 The practice anti-slip constraint is applied only after contact with both
 pads and a fresh closing command. The initial pedestal contact and the
 inactive grasp constraints are covered by `minimal/test_handoff_practice.py`.
+
+## Directional self-collision in practice mode
+
+For a focused check, aim both simulated controllers inward from clear poses
+until the native guard blocks the reference. Keep both side grips squeezed
+and keep commanding inward briefly. Confirm the wrists stay on their own
+sides and both grants remain active. Move the controllers outward without
+Y and confirm both wrists follow. Press B and verify measured rest.
+
+The December 11 desktop WebXR replay blocked 34 self-collision references
+and completed that retreat without fault, disarm or regrip. The separate
+640×400 baton replay made contact with the prop, passed it between the jaws
+and completed the 145 mm carry at measured Stop. The native regression in
+`minimal/test_directional_self_collision.py` checks blocking before impact,
+retreat while already overlapping, and continued motion of the unaffected group.
+
+The actual Quest Browser ran two 45 s Wi-Fi movement courses with native
+WebXR and IWER-supplied wrist input. The 640×400 profile advanced 527 frames
+and the 480×300 profile advanced 561 frames. The largest observed interval
+between new frames was 290 ms at 640 and 175 ms at 480. Both profiles kept
+both grips, completed B Stop, and had zero sampled blackouts or stale views.
+Practice uses 480×300 for sharper frames than 320×200 with smaller gaps in
+this comparison.

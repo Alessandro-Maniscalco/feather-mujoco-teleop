@@ -41,6 +41,22 @@ def test_original_deadline_is_not_completion_or_poll_time_and_horizon_is_absolut
     assert m.poll(1_079_000_000,horizon_ns=1_080_000_000).reason=='collision_coverage_stale'
     assert m.poll(1_080_000_000).hold
 
+def test_directional_contact_remains_measured_without_clearing_expiry():
+    config = NS(identity='c')
+    class Checker:
+        def check(self, q):
+            return CollisionResult(False, 'collision_threshold', 'measured', (1, 2), -.001, queries=1)
+
+    with CollisionMonitor(config, 'm', 7, inline_check=geometry_check(
+            Checker(), 'm', 'c', directional=True), directional=True) as monitor:
+        acquired = time.monotonic_ns()
+        assert monitor.submit(qpos(), sample_ns=acquired, revision=1, simulation_s=0., now_ns=acquired)
+        current = monitor.poll()
+        assert not current.hold and current.reason == 'collision_threshold'
+        assert current.result.pair == (1, 2) and not current.result.accepted
+        assert monitor.first_failure is None
+        assert monitor.poll(acquired + MAX_AGE_NS).reason == 'collision_coverage_stale'
+
 def test_new_clear_does_not_rearm_missing_stale_or_faulted_authority():
     m,w=fake_monitor();assert m.poll(999_000_000).reason=='collision_coverage_unavailable'
     publish(m,w);assert m.poll(1_001_000_000).hold
