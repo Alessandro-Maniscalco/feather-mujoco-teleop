@@ -36,33 +36,56 @@ export function gripPoint(controller,attachment=[0,0,0]){
   return p.position.map((x,i)=>x+offset[i]);
 }
 
-// Grip origins stay separated by the controller shells. Near a two-handed
-// approach, bias the virtual fingertip points toward each other in XR metres.
+const HANDOFF_MIN_LATERAL_M=.0525;
+const HANDOFF_MAX_OFFSET_M=.0475;
+const HANDOFF_SPEED_M_S=.10;
+const taper=(value,full,end)=>{
+  const t=Math.max(0,Math.min(1,(end-value)/(end-full)));
+  return t*t*(3-2*t);
+};
+function horizontalRight(head){
+  if(!head)return null;
+  const r=quaternionMatrix(head.orientation);
+  const forwardLength=Math.hypot(r[2],r[8]);
+  if(forwardLength>=1e-6)return [r[8]/forwardLength,0,-r[2]/forwardLength];
+  const rightLength=Math.hypot(r[0],r[6]);
+  return [r[0]/rightLength,0,r[6]/rightLength];
+}
+
+// The controller shells leave space between grip origins even at contact.
+// Compress lateral spacing near a handoff and preserve height and depth.
 export class ControllerClearance {
-  #offsets={};#previous=null;
-  apply(points,engaged,sourceNs){
+  #offsets={};#previous=null;#right=null;
+  apply(points,engaged,sourceNs,head){
     const elapsed=this.#previous===null?0:Math.min(.04,Math.max(0,Number(sourceNs-this.#previous)/1e9));
     this.#previous=sourceNs;
     const pair=points.left&&points.right;
     const delta=pair?points.right.map((x,i)=>x-points.left[i]):[0,0,0];
-    const gap=Math.hypot(...delta);
-    // Match the close, level handoff posture on Touch Plus. Staggered hands
-    // retain their clearance for crossing above or below each other.
-    const proximity=Math.min(1,Math.max(0,(.19-gap)/.065));
-    const sameHeight=Math.min(1,Math.max(0,(.085-Math.abs(delta[1]))/.045));
-    const desired=pair&&engaged.left&&engaged.right
-      ?Math.min(.02,Math.max(0,(gap-.01)/2))*proximity*sameHeight:0;
+    // Head motion should not move stationary hands during the same two grabs.
+    if(pair&&engaged.left&&engaged.right)this.#right??=horizontalRight(head);
+    else this.#right=null;
+    const right=this.#right;
+    const separation=right?delta[0]*right[0]+delta[2]*right[2]:0;
+    const gap=Math.abs(separation);
+    const depth=right?Math.abs(delta[2]*right[0]-delta[0]*right[2]):0;
+    const limit=Math.max(0,(gap-HANDOFF_MIN_LATERAL_M)/2);
+    const desired=right
+      ?Math.min(HANDOFF_MAX_OFFSET_M,limit)*taper(gap,.14,.23)*
+        taper(Math.abs(delta[1]),.04,.085)*taper(depth,.065,.13):0;
+    const inward=right?right.map(x=>x*Math.sign(separation)):[0,0,0];
     const result={};
     for(const [side,sign] of [['left',1],['right',-1]]){
       if(!points[side]){delete this.#offsets[side];continue;}
-      const prior=this.#offsets[side]??[0,0,0];
-      const step=delta.map((x,i)=>(gap>0?sign*x*desired/gap:0)-prior[i]);
-      const fraction=Math.min(1,.10*elapsed/(Math.hypot(...step)||1));
+      const stored=this.#offsets[side]??[0,0,0];
+      const direction=inward.map(x=>sign*x);
+      const distance=Math.max(0,direction.reduce((sum,x,i)=>sum+x*stored[i],0));
+      const prior=right?direction.map(x=>x*distance):stored;
+      const step=direction.map((x,i)=>x*desired-prior[i]);
+      const fraction=Math.min(1,HANDOFF_SPEED_M_S*elapsed/(Math.hypot(...step)||1));
       let offset=prior.map((x,i)=>x+step[i]*fraction);
       const length=Math.hypot(...offset);
       // A sudden close approach must never drive the two points past each other.
-      const limit=Math.max(0,(gap-.01)/2);
-      if(pair&&length>limit)offset=offset.map(x=>x*limit/length);
+      if(pair&&right&&length>limit)offset=offset.map(x=>x*limit/length);
       this.#offsets[side]=offset;
       result[side]=points[side].map((x,i)=>x+offset[i]);
     }

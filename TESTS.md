@@ -42,4 +42,101 @@ Read the pytest and Node summaries, including skips. Some historical cases requi
 
 These checks are development evidence for the checked-out source and configured dependencies. They do not by themselves establish a live Quest session, geographic WAN behavior, optical latency, physical operation or qualification. The `wan-mujoco-v2` profile is a separate explicit simulation selection; local defaults and held-Y recovery limits remain distinct. See [REQUIREMENTS_and_SPECS.md](REQUIREMENTS_and_SPECS.md) for the selected behavior and [STRUCTURE.md](STRUCTURE.md) for the execution path.
 
+## Suggested Quest acceptance course
+
+Run this course after changing Quest tracking, transport or the simulation
+owner. Start a fresh Disabled preview using the [Quest setup](docs/QUEST_4310_SETUP.md#same-wi-fi).
+Confirm advancing stereo video, a current clock proof and owner feedback from
+the same session before entering VR.
+
+1. With the headset on, press **Enter VR**. Release both grips, center the sticks
+   and press **Y** once. Verify Enable and initial alignment. Move each
+   controller to its own displayed jaw-tip center and squeeze its side grip.
+   Move and rotate each wrist independently, then move both together. Release
+   and reacquire each side. The measured tips should follow, and a released
+   side should brake while its blue dot follows the controller.
+2. Squeeze each index trigger separately and together. Verify intermediate
+   widths and reopening. Look left, right, up and down. Use right-stick
+   vertical to lift the torso and the left stick to drive and turn.
+3. Bring the controller shells together without crossing your hands, with one
+   jaw slightly higher and forward. Compare the blue dots, jaw targets and
+   measured jaw tips. For an object-transfer trial, use a scene with a graspable
+   object. Verify that the receiving jaw closes on it, the donor opens, and
+   the receiver can lift it clear of the donor without dropping it. Record
+   the physical controller spacing, jaw-tip spacing and any IK or collision
+   refusal. Close together with empty jaws is a tracking check.
+4. Test tracking loss, release and **B Stop**. Check measured rest and verify
+   that a new grip or Y press alone cannot clear a latched Stop. Test recovery
+   from a network interruption with a fresh disarmed session and fresh Y.
+
+### December 11, 2026 MacBook and Quest verification
+
+On commit `d57ba59`, the MacBook ran MuJoCo and the Quest 3S ran its own browser,
+GPU and compositor. The automated driver used Meta IWER 2.9.2 native override.
+It installed the override before page load through the Quest's USB DevTools
+connection, kept the controller axes finite, and clicked the normal **Enter VR**
+button. The application traffic used encrypted Wireless debugging over Wi-Fi
+for the Wi-Fi trials. [Meta native override](https://meta-quest.github.io/immersive-web-emulation-runtime/api/native-webxr-override.html)
+
+- Pressed Y for 150 ms, waited for calibration, placed both synthetic grip
+  points on the measured jaw markers, and squeezed both side grips. Ran 150 s
+  with 20 mm sinusoidal XR lift and up to 0.05 rad of wrist yaw. Sampled video
+  visibility, frame advancement, Enable and both grants about every 55 ms.
+  Recorded 2,583 samples, 3,414 new frames and no sampled blackouts, unintended
+  disarms or lost grants. The longest observed new-frame gap was 279 ms.
+- Repeated for 30 s with three-axis translation (13, 21 and 13 mm amplitudes)
+  and three-axis rotation (0.07, 0.08 and 0.06 rad). Then withdrew left tracking
+  and checked that its grant was revoked. Restored tracking and released both
+  grips. Verified both grippers, yaw and pitch, lift, drive, turn, and B Stop
+  at measured rest using the simulator's recorded body positions.
+- On desktop IWER, added 55 ms of browser network latency and dropped 20
+  individual GETs across frame, clock, control and session reads during 65 s
+  of held wrist motion. All 3,909 draws stayed visible and both grabs and Enable
+  remained valid. A subsequent 3.2 s offline interval revoked both grips.
+  Video returned inside VR, and a fresh Y enabled and calibrated the new session.
+- Removed the override after testing. Alessandro then reported that the
+  wearer-driven teleop worked and identified a remaining handoff gap when the
+  controller shells met. The automated motion courses above used empty jaws.
+
+**Suggested troubleshooting.** Sometimes the right fix is to loosen a
+requirement that reflects a convenience assumption. For handoff, relax the
+one-to-one visual spacing locally while both jaws are grabbed, then measure
+the resulting jaw separation and check ordinary motion and release again.
+Keep tracking freshness, explicit Enable, Stop, joint limits and collision
+checks as pass criteria.
+
+The deterministic browser mapping and stereo registration checks use this command.
+
+```sh
+node --test neck-follow/candidate/operator/camera/test/controller-mapping.test.mjs \
+  neck-follow/candidate/operator/camera/test/gravity-view-placement.test.mjs
+```
+
+### Handoff mapping comparison
+
+Compared the original and revised browser bundles in separate fresh MacBook
+MuJoCo previews. Desktop IWER supplied the same input sequence. After Enable
+and bilateral acquisition, commanded the left jaw to a 30 mm opening and
+left the right jaw open. Staged the jaw tips 520 mm apart sideways in base
+coordinates. The left target was 545 mm forward and 505 mm high; the right
+target was 455 mm forward and 575 mm high, rotated −1.2 rad about its tool
+axis. Over 30 input updates spaced 65 ms apart, brought the raw lateral
+input from 520 to 240 mm in MuJoCo coordinates. The latter represents a
+120 mm controller-origin gap at the 2:1 stereo scale. Held that input for
+20 updates, read the measured jaw-tip positions, and sent B Stop.
+
+| Mapping | Lateral target | Measured lateral gap | Measured 3D gap |
+| --- | ---: | ---: | ---: |
+| Original | 176 mm | 176 mm | 195 mm |
+| Lateral handoff correction | 105 mm | 105 mm | 155 mm |
+
+Both runs kept the two grips and reached measured Stop. The revised mapping
+kept 70 mm of vertical and 90 mm of fore-aft target stagger. A third run
+raised the old all-axis correction cap from 20 to 47.5 mm. The calculated
+end target was 89 mm laterally with only 26 mm of height and 33 mm of
+fore-aft stagger. The collision monitor stopped that run at a measured
+131 mm lateral gap. The lateral correction was selected to keep the
+room the operator created for the gripper bodies. These runs measured jaw
+positioning with an empty workspace.
+
 The earlier detailed guide is retained verbatim in Git at `41a7d96:TESTS.md` and in the private qualification archive. Its commands and results describe their original inputs; this checkout uses the supported selection above.

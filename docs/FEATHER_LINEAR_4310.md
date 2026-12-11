@@ -6,7 +6,31 @@ A released index trigger commands 95 mm, a half press commands 47.5 mm, and a fu
 
 The sim commands a full jaw stroke in one second and caps head-follow pan and tilt at 0.5 rad/s. The gripper timing is a simulation setting. Feather and I2RT publish the stroke, and matching the hardware's travel time requires a measurement of the actual gripper.
 
-The blue dots follow the tracked controllers while held or released. Grips drive the centers between the distal jaw tips. During a close, level two-handed approach, the jaw targets ease toward each other by up to 20 mm per controller in headset space, with a minimum target gap of 10 mm. The owner checks reach and collisions. Outside the close approach, 10 cm of controller travel gives 20 cm in MuJoCo with the calibrated stereo baseline. Wrist rotation remains relative to the grab. Release brakes that arm while its blue dot continues to track the controller. The remaining arm's correction eases out. [Movement requirements](../REQUIREMENTS_and_SPECS.md#linear-4310-movement-baseline)
+The blue dots follow the tracked controllers while held or released. Grips drive the centers between the distal jaw tips. Outside a close two-handed approach, 10 cm of controller travel gives 20 cm in MuJoCo with the calibrated stereo baseline. Wrist rotation remains relative to the grab. Release brakes that arm while its blue dot continues to track the controller. [Movement requirements](../REQUIREMENTS_and_SPECS.md#linear-4310-movement-baseline)
+
+## Bringing the jaws together
+
+Quest tracks a grip origin inside each controller. The shells can touch while the
+tracked origins are still apart. On the previous mapping, 120 mm between level
+origins in the headset test fixture commanded 160 mm between the simulated jaw
+centers. The stereo mapping doubles distances in MuJoCo, and the previous
+correction removed only 20 mm per side before that conversion.
+
+Bring both grips toward the middle of the workspace. A close approach reduces
+sideways spacing toward 52.5 mm in headset space, or 105 mm in MuJoCo with the
+2:1 stereo baseline. The correction keeps each hand's height and front-to-back
+offset in the acquired heading, so you can stagger the grippers to clear their
+bodies. It tapers away as the hands separate or stagger substantially. The blue
+dots still show the tracked grip origins. IK and collision checks determine
+where the measured jaws can settle. [Suggested Quest test](../TESTS.md#suggested-quest-acceptance-course)
+
+Other options for smaller objects or different controllers include calibrating
+an orientation-dependent fingertip offset for each controller, adding a deliberate
+handoff control that holds the donor target while the receiver closes the gap,
+and using object pose and grasp feedback to guide both jaws. The offset needs
+a physical calibration. A handoff control gives the operator explicit control
+over the assist. Object-aware guidance needs a task scene with observable
+objects and verified grasp contact. [Bimanual assistance and self-handover research](https://graphics.cs.wisc.edu/Papers/2019/RMGH19/19_ScienceRobotics_preprint.pdf)
 
 The simulated body matches the main base, tower, shoulder, arm and head outlines in [Feather's reference drawings](https://feather.dev/technology). The CAD uses plain gray surfaces and simplified exterior details. The I2RT housings and triangular fingers use dark materials to match [Feather's store photo](https://order.feather.dev/products/standard-grippers-pair). The retained wrist mount and simulated actuation do not establish a physical fit or grip-force rating.
 

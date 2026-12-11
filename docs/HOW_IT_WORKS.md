@@ -20,7 +20,7 @@ flowchart LR
 
 ## Input and the view
 
-The app samples head pose, actual controller grip poses, sticks and buttons. Arm acquisition uses the controller's real grip point near the displayed measured robot wrist; the laser does not select an arm. A fresh grip starts relative tracking with translation gain 2 and rotation gain 1. During a grab, one marker represents the mapped controller/goal and another the measured wrist, exposing actual lag.
+The app samples head pose, controller grip poses, sticks and buttons. Arm acquisition uses the controller's grip point near the displayed measured robot wrist. The relative mapping uses a fresh grab anchor, translation gain 2 and rotation gain 1. The Linear 4310 preview instead maps position through the inverse of the displayed stereo transform to the jaw-tip center in robot-base coordinates. It keeps rotation relative to the grab. Its blue dots show the tracked controller grip origins, and the live stereo image shows where the measured jaws reached. Close two-handed approaches adjust lateral target spacing before conversion to the robot base. [Linear 4310 handoff](FEATHER_LINEAR_4310.md#bringing-the-jaws-together) · [WebXR grip space](https://www.w3.org/TR/webxr/#dom-xrinputsource-gripspace)
 
 Pitch is referenced to gravity, so looking down stays looking down. Fresh head input smoothly drives the simulated neck. X adjusts alignment repeatedly, including during an active grab, while preserving the grab basis and continuous neck motion. Image placement uses camera/head transforms independently of the working hand mapping. Captured images carry their original camera, base and wrist geometry rather than being relabelled as current on arrival.
 

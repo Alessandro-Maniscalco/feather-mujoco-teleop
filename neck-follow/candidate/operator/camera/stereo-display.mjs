@@ -376,7 +376,7 @@ export class StereoDisplay {
       const hand=input.controllers[side];
       if(hand.tracked&&hand.grip)points[side]=gripPoint(hand.pose,attachment);
     }
-    const adjusted=this.controllerClearance.apply(points,engaged,input.source_ns);
+    const adjusted=this.controllerClearance.apply(points,engaged,input.source_ns,input.head);
     return Object.fromEntries(Object.entries(adjusted).map(([side,point])=>
       [side,new THREE.Vector3(...point).applyMatrix4(baseFromXr).toArray()]));
   }

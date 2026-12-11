@@ -3,20 +3,43 @@ import {GrabMapping,quaternionMatrix,imageSelectionRay,calibrationRotation,measu
 const identity=[[1,0,0],[0,1,0],[0,0,1]],origin={position:[0,0,0],orientation:[0,0,0,1]};
 const near=(a,b)=>a.forEach((x,i)=>assert.ok(Math.abs(x-b[i])<=1e-12,`${a} != ${b}`));
 
-test('contact correction gently reduces the shell gap and eases out on release',()=>{
+test('close side-by-side grips keep a 52.5 mm lateral gap and ease out on release',()=>{
  const clearance=new ControllerClearance(),engaged={left:true,right:true};
- const touch={left:[-.06,0,0],right:[.06,0,0]};
- assert.deepEqual(clearance.apply(touch,engaged,0n),touch);
- for(let i=1;i<=35;i++)clearance.apply(touch,engaged,BigInt(i)*10_000_000n);
- const together=clearance.apply(touch,engaged,360_000_000n);
- near(together.left,[-.04,0,0]);near(together.right,[.04,0,0]);
+ const touch={left:[-.06,.018,-.023],right:[.06,-.018,.023]};
+ assert.deepEqual(clearance.apply(touch,engaged,0n,origin),touch);
+ const firstStep=clearance.apply(touch,engaged,10_000_000n,origin);
+ near(firstStep.left,[-.059,.018,-.023]);
+ for(let i=2;i<=35;i++)clearance.apply(touch,engaged,BigInt(i)*10_000_000n,origin);
+ const together=clearance.apply(touch,engaged,360_000_000n,origin);
+ near(together.left,[-.02625,.018,-.023]);near(together.right,[.02625,-.018,.023]);
  const leftOnly={left:touch.left};
- const first=clearance.apply(leftOnly,{left:true},370_000_000n);
- near(first.left,[-.041,0,0]);
- for(let i=38;i<=72;i++)clearance.apply(leftOnly,{left:true},BigInt(i)*10_000_000n);
- near(clearance.apply(leftOnly,{left:true},730_000_000n).left,touch.left);
+ const first=clearance.apply(leftOnly,{left:true},370_000_000n,origin);
+ near(first.left,[-.02725,.018,-.023]);
+ for(let i=38;i<=72;i++)clearance.apply(leftOnly,{left:true},BigInt(i)*10_000_000n,origin);
+ near(clearance.apply(leftOnly,{left:true},730_000_000n,origin).left,touch.left);
+});
+test('the pair keeps its acquired lateral axis and its left/right identities',()=>{
+ const clearance=new ControllerClearance(),engaged={left:true,right:true};
+ const sideOn={...origin,orientation:[0,Math.SQRT1_2,0,Math.SQRT1_2]};
+ const touch={left:[.022,0,.06],right:[-.022,0,-.06]};
+ clearance.apply(touch,engaged,0n,sideOn);
+ for(let i=1;i<=36;i++)clearance.apply(touch,engaged,BigInt(i)*10_000_000n,origin);
+ const together=clearance.apply(touch,engaged,370_000_000n,origin);
+ near(together.left,[.022,0,.02625]);near(together.right,[-.022,0,-.02625]);
+ const crossed={left:[.022,0,-.06],right:[-.022,0,.06]};
+ const reversed=clearance.apply(crossed,engaged,380_000_000n,origin);
+ near(reversed.left,[.022,0,-.059]);near(reversed.right,[-.022,0,.059]);
+});
+test('clearance leaves far, stacked, fore-aft, and already-close grips alone',()=>{
  const crossed={left:[.07,.1,0],right:[-.07,-.1,0]};
- assert.deepEqual(clearance.apply(crossed,engaged,740_000_000n),crossed);
+ const far={left:[-.13,0,0],right:[.13,0,0]};
+ const depth={left:[-.06,0,-.07],right:[.06,0,.07]};
+ const closer={left:[-.02,0,0],right:[.02,0,0]};
+ const engaged={left:true,right:true};
+ const clearance=new ControllerClearance();
+ clearance.apply(far,engaged,0n,origin);
+ for(const [index,sample] of [crossed,far,depth,closer].entries())
+   assert.deepEqual(clearance.apply(sample,engaged,BigInt(index+1)*20_000_000n,origin),sample);
 });
 test('hover chooses nearest measured wrist along the exact capture ray and never substitutes a goal',()=>{
  const c={wrists_world:[['left',[0,0,1],[]],['right',[0,0,.7],[]]],goal:[0,0,.2]},r={ray_origin:[0,0,0],ray_direction:[0,0,1]};

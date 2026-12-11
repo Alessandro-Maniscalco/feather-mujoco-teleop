@@ -262,6 +262,35 @@ test('registered hands preserve their screen locations through reach and crossin
  view.close();
 });
 
+test('registered handoff reduces jaw spacing without shifting the tracked dots or the stagger',()=>{
+ const {view}=display();
+ try{
+  view.accept(captured({id:2,baseline:.116}));
+  view.beginView(rows(new THREE.Matrix4().makeTranslation(0,1.6,0)),.058);
+  view.proof=new rgb.ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',localReceived:'0',lifetime:'2000000000',driftPpm:0});
+  const transform=view.captureGripTransform(),orientation=[0,0,0,1];
+  const controllers={
+   left:{tracked:true,grip:true,pose:{position:[-.06,1.218,-.423],orientation}},
+   right:{tracked:true,grip:true,pose:{position:[.06,1.182,-.377],orientation}},
+  };
+  const input={source_ns:1050000000n,focus:true,head:{position:[0,1.6,0],orientation},controllers};
+  const engaged={left:true,right:true};
+  let goals;
+  for(let i=0;i<=38;i++){
+   input.source_ns=1050000000n+BigInt(i)*10_000_000n;
+   goals=view.registeredGrips(input,[0,0,0],transform,engaged);
+  }
+  const tipXr=Object.fromEntries(Object.entries(goals).map(([side,goal])=>
+    [side,new THREE.Vector3(...goal).applyMatrix4(transform.clone().invert()).toArray()]));
+  close(tipXr.left,[-.02625,1.218,-.423]);close(tipXr.right,[.02625,1.182,-.377]);
+  const rawBase=new THREE.Vector3(...controllers.right.pose.position).applyMatrix4(transform);
+  close([rawBase.distanceTo(new THREE.Vector3(...goals.right))],[.0675]);
+  view.setInteraction(input,{engaged,controllerMarkers:true});
+  view.visible(String(input.source_ns));
+  for(const side of ['left','right'])close(view.gripMarkers[side].position.toArray(),controllers[side].pose.position);
+ }finally{view.close();}
+});
+
 test('Wi-Fi freezes an expired image only for display, then keeps a visible waiting state',()=>{
  const {view}=display();
  view.previewReadRecovery=true;
