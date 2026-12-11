@@ -42,6 +42,13 @@ class BrowserActions:
             attachment=list(runtime.profile.raw.get('operator_attachment_m',[0,0,0])),translation_gain=s.translation_gain,
             state_heartbeat_ns=str(runtime.profile.raw.get('operator_state_heartbeat_ns',50_000_000)),
             feedback_schema='operator-feedback-v3'if self._reset_blockers else 'operator-feedback-v2'if self._body_owner else'operator-feedback-v1')
+        read_recovery = runtime.profile.raw.get('operator_preview_read_recovery')
+        if read_recovery is not None:
+            if (read_recovery != 'original_deadlines_v1'
+                    or runtime.profile.raw.get('operator_ordinary_transport_policy') is not None
+                    or runtime.profile.raw.get('operator_frame_transport_policy') is not None):
+                raise ValueError('explicit_polled_preview_read_recovery_required')
+            self.bootstrap['preview_read_recovery'] = read_recovery
         if 'operator_stream_startup_timeout_ms' in runtime.profile.raw:
             value=runtime.profile.raw['operator_stream_startup_timeout_ms']
             if type(value)is not int or value not in(150,350):raise ValueError('explicit_startup_only_deadline')

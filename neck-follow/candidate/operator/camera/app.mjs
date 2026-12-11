@@ -6,7 +6,7 @@ import {WorkerRgbPacketDecoder} from './worker-rgb-decoder.mjs';
 import {AvcPacketDecoder} from './avc-packet.mjs';
 import {ImageDetailCapture} from './image-detail-capture.mjs';
 import {StereoDisplay} from './stereo-display.mjs';
-import {confirmClock,clientHeaders,controlHeaders,consumeFrameStream} from './control-http.mjs';
+import {confirmClock,clientHeaders,controlHeaders,consumeFrameStream,readOperatorResponse,TemporaryOperatorReadError,renewPreviewDocument} from './control-http.mjs';
 import {sessionIdentity,compatibleSession,createControlOwner,controlTransportStatus} from './control-owner.mjs';
 import {acquireXR} from './xr-input.mjs';
 import {directWristProximity,calibrationRotation} from './controller-mapping.mjs';
@@ -14,9 +14,9 @@ import {BoundedOriginalHistory} from './bounded-history.mjs';
 
 const nsNow=()=>String(BigInt(Math.floor(performance.now()*1e6)));
 async function fetchSession(){
-  const response=await fetch('/session',{cache:'no-store',signal:AbortSignal.timeout(1000)});
+  const response=await readOperatorResponse(()=>fetch('/session',{cache:'no-store',signal:AbortSignal.timeout(1000)}));
   if(!response.ok)throw Error('Session unavailable ('+response.status+')');
-  return response.json();
+  return readOperatorResponse(()=>response.json());
 }
 
 async function claimOperator(session){
@@ -59,8 +59,15 @@ let mediaRecovery=null,mediaAttempts=0,mediaReopens=0,mediaFaulted=false,mediaEv
 let displayFaulted=false;
 let retireFrameTransport=()=>{};
 let operatorPaused=false;
+let recoveringPreview=false,rejoinAfterClockLoss=false,clockReadLostAt=null;
+// Controls keep their existing deadlines. This delay only selects the
+// disarmed rejoin path instead of reloading the immersive page.
+const PREVIEW_REJOIN_AFTER_NS=1_000_000_000n;
 const operatorVisible=()=>document.visibilityState!=='hidden'||enteringXR||immersive?.visibilityState==='visible';
-const operatorInactive=()=>session.bootstrap?.browser_resume===true&&(operatorPaused||!operatorVisible());
+const previewReadRecovery=()=>session.bootstrap?.browser_resume===true&&
+  session.bootstrap.preview_read_recovery==='original_deadlines_v1';
+const missedPreviewRead=error=>previewReadRecovery()&&error instanceof TemporaryOperatorReadError;
+const operatorInactive=()=>session.bootstrap?.browser_resume===true&&(operatorPaused||recoveringPreview||!operatorVisible());
 const mediaEvent=(kind,details={})=>{const row={kind,source_ns:nsNow(),...details};if(mediaEvents.length<128)mediaEvents.push(row);else mediaEventsDropped++;};
 function disarm(reason='unspecified'){sessionEvent('disarm',{reason:String(reason).slice(0,256),callsite:String(new Error().stack).split('\n').slice(1,4).join('\n').slice(0,768)});control?.disconnect();shown=null;shownFrame=null;selections.clear();}
 function displayUnavailable(reason){
@@ -71,12 +78,13 @@ function displayUnavailable(reason){
 view.renderer.domElement.addEventListener('webglcontextlost',()=>displayUnavailable('context_lost'));
 function installControl(inheritStop=false){
   view.setLatencyProfile(session.bootstrap?.latency_profile);
+  view.previewReadRecovery=previewReadRecovery();
   view.setPlacementPolicy(session.bootstrap?.view_placement_policy??'capture-calibrated-v1');
   if(session.bootstrap?.frame_poll_policy!==undefined&&!['distinct_packet_no_idle_v1','distinct_frame_long_poll40_v1','distinct_frame_long_poll40_idle_cycle16_v1','distinct_frame_long_poll40_lookahead1_v1'].includes(session.bootstrap.frame_poll_policy))
     throw Error('Explicit frame poll policy required');
   if(session.bootstrap?.frame_transport_policy!==undefined&&session.bootstrap.frame_transport_policy!=='latest-packet-push-v1')throw Error('Explicit frame transport policy required');
   const generation=controlGeneration;let created;
-  created=createControlOwner(session,{isCurrent:()=>controlOwner===created&&controlGeneration===generation&&!sessionTransition,
+  created=createControlOwner(session,{isCurrent:()=>controlOwner===created&&controlGeneration===generation&&!sessionTransition&&!recoveringPreview,
     proof:()=>view.proof,onFailure:error=>disarm(String(error)),inheritStop});
   controlOwner=created;control=created?.client??null;http=created?.http??null;
   created?.start();
@@ -124,7 +132,7 @@ async function adoptSession(next){
   if(nextEpoch===oldEpoch)return false;
   if(!nextEpoch||retiredEpochs.has(nextEpoch)||retiredEpochs.size>=1024)throw Error('Retired or exhausted control session');
   const previous=controlOwner,previousSession=session,generation=controlGeneration;
-  transitionStop=previous?.client.snapshot().stopped===true||lastInput?.b===true||next.bootstrap.stop_latched===true;
+  transitionStop=transitionStop||previous?.client.snapshot().stopped===true||lastInput?.b===true||next.bootstrap.stop_latched===true;
   detailCapture?.retire();
   retireFrameTransport();sessionTransition=true;controlGeneration++;
   disarm();view.disconnect();view.proof=null;decoder.close();etag=null;pendingCalibration=null;
@@ -171,6 +179,24 @@ async function sessions(){
           location.reload();return;
         }
         const changed=compatibleSession(next,session)!==sessionIdentity(session);
+        if(rejoinAfterClockLoss&&!recoveringPreview){
+          recoveringPreview=true;
+          rejoinAfterClockLoss=false;
+          transitionStop=control?.snapshot().stopped===true;
+          retireFrameTransport();view.proof=null;disarm('preview link lost');controlOwner?.close();
+          renewPreviewDocument();
+          sessionEvent('preview_rejoin_requested');
+        }
+        if(recoveringPreview){
+          // The old owner sees an idle lease, brakes, and builds a disarmed
+          // session for this new document identifier. We never reuse a grant.
+          const claimed=await claimOperator(next);
+          if(changed&&claimed&&await adoptSession(next)){
+            clockReadLostAt=null;recoveringPreview=false;
+            sessionEvent('preview_rejoined_disarmed');
+          }
+          await new Promise(r=>setTimeout(r,200));continue;
+        }
         if(session.bootstrap?.browser_resume===true&&!changed&&http?.snapshot().ordinaryTransport?.failed){
           if(control?.snapshot().stopped)sessionStorage.setItem('feather-resume-stop','1');
           // A new document forces the owner to retire the old control context.
@@ -179,7 +205,9 @@ async function sessions(){
         if(changed&&(next.bootstrap?.browser_resume!==true||await claimOperator(next)))await adoptSession(next);
       }
     }catch(error){
-      if(generation===controlGeneration&&!sessionTransition){disarm();view.disconnect();sessionEvent('unavailable',{error:String(error)});}
+      if(generation===controlGeneration&&!sessionTransition&&!recoveringPreview&&!missedPreviewRead(error)){
+        disarm();view.disconnect();sessionEvent('unavailable',{error:String(error)});
+      }
     }
     await new Promise(r=>setTimeout(r,200));
   }
@@ -199,7 +227,7 @@ function presentation(draw){
   control.setPresentation(shown,frame,now,view.proof);
 }
 function acceptSample(input){
-  if(sessionTransition){if(input.b)transitionStop=true;lastInput=structuredClone(input);lastX=input.x===true;return null;}
+  if(sessionTransition||control?.snapshot().closed){if(input.b)transitionStop=true;lastInput=structuredClone(input);lastX=input.x===true;return null;}
   if(!control)throw Error('View-only session');
   controlOwner?.checkAvailability(input.source_ns);
   let registered={};
@@ -249,23 +277,40 @@ function acceptSample(input){
   return control.snapshot();
 }
 
+function missedPreviewReadRecoveryDue(now){
+  return previewReadRecovery()&&clockReadLostAt!==null&&now-clockReadLostAt>=PREVIEW_REJOIN_AFTER_NS;
+}
+
 async function clock() {
   while(!closed) {
     const generation=controlGeneration,active=session;
     if(!sessionTransition&&!operatorInactive())try {
-      const sent=nsNow(),response=await fetch('/clock?sent='+sent,{headers:active.viewOnly?clientHeaders:controlHeaders(active.bootstrap.stamp.session_epoch),cache:'no-store',signal:AbortSignal.timeout(1000)});
+      const sent=nsNow(),response=await readOperatorResponse(()=>fetch('/clock?sent='+sent,
+        {headers:active.viewOnly?clientHeaders:controlHeaders(active.bootstrap.stamp.session_epoch),cache:'no-store',signal:AbortSignal.timeout(1000)}));
       if(!response.ok)throw Error('Clock exchange refused');
-      const exchange=await response.json(),received=nsNow();
+      const exchange=await readOperatorResponse(()=>response.json()),received=nsNow();
       if(generation===controlGeneration&&!sessionTransition){
         if(exchange.localSent!==sent)throw Error('Clock exchange identity');
         const proof=new ClockProof({...exchange,localReceived:received}).refine(view.proof);
         if(control)await confirmClock(exchange,received,active.bootstrap.clock_epoch,nsNow,{sessionEpoch:active.bootstrap.stamp.session_epoch,latencyProfileName:active.bootstrap.latency_profile});
         if(generation===controlGeneration&&!sessionTransition){
+          if(missedPreviewReadRecoveryDue(BigInt(nsNow())))rejoinAfterClockLoss=true;
+          clockReadLostAt=null;
           view.proof=proof;
           clockHistory.push({...exchange,localReceived:received,generation});
         }
       }
-    }catch{if(generation===controlGeneration&&!sessionTransition){view.proof=null;disarm();}}
+    }catch(error){
+      const clockNow=BigInt(nsNow()),proof=view.proof;
+      if(generation===controlGeneration&&!sessionTransition&&!recoveringPreview&&missedPreviewRead(error)){
+        clockReadLostAt??=clockNow;
+        if(missedPreviewReadRecoveryDue(clockNow))rejoinAfterClockLoss=true;
+      }
+      const originalStillCurrent=proof&&clockNow>=proof.established&&clockNow<=proof.expires;
+      if(generation===controlGeneration&&!sessionTransition&&!(missedPreviewRead(error)&&originalStillCurrent)){
+        view.proof=null;disarm('clock unavailable');
+      }
+    }
     await new Promise(resolve=>setTimeout(resolve,latencyProfile(session.bootstrap?.latency_profile).clockIdleMs));
   }
 }
@@ -316,10 +361,10 @@ async function pixels() {
     try {
       const headers=etag?{'If-None-Match':etag}:{};
       if(request.wait_ms===40)headers['X-Teleop-Frame-Wait-Ms']='40';
-      const response=await fetch('/frame',{headers,cache:'no-store',signal:AbortSignal.timeout(1000)});
+      const response=await readOperatorResponse(()=>fetch('/frame',{headers,cache:'no-store',signal:AbortSignal.timeout(1000)}));
       request.response_ns=nsNow();request.status=response.status;request.response_etag=response.headers.get('ETag');
       if(response.status===200){
-        const body=new Uint8Array(await response.arrayBuffer());request.body_ns=nsNow();request.bytes=body.length;
+        const body=new Uint8Array(await readOperatorResponse(()=>response.arrayBuffer()));request.body_ns=nsNow();request.bytes=body.length;
         if(generation===controlGeneration&&!sessionTransition){
           const nextEtag=response.headers.get('ETag');
           // The owned gateway's ETag is the exact packet SHA, not freshness or
@@ -329,7 +374,12 @@ async function pixels() {
           distinctPacketOffered=['distinct_packet_no_idle_v1','distinct_frame_long_poll40_v1','distinct_frame_long_poll40_idle_cycle16_v1'].includes(session.bootstrap?.frame_poll_policy)&&distinct;
         }
       }else if(![204,304].includes(response.status))throw Error('Frame delivery failed');
-    }catch{request.failed=true;if(generation===controlGeneration&&!sessionTransition){view.disconnect();disarm();}}
+    }catch(error){
+      request.failed=true;
+      if(generation===controlGeneration&&!sessionTransition&&!missedPreviewRead(error)){
+        view.disconnect();disarm('frame unavailable');
+      }
+    }
     finally{request.finished_ns=nsNow();request.generation_current=generation===controlGeneration&&!sessionTransition;recordFrameRequest(request);}
     let retryDelay=16;
     // Only this explicit policy credits original local request time. A fast
@@ -491,11 +541,13 @@ view.renderer.setAnimationLoop((_time,xrFrame)=>{
     }
     // Pose queries for drawing must not run ahead of independently readable
     // B/buttons. Acquisition already reports bad tracking as original loss.
-    if(acquired?.head===null){view.disconnect();disarm();return;}
+    if(acquired?.head===null){view.disconnect();disarm('viewer pose unavailable');view.renderTrackingUnavailable?.();return;}
     let head=null;
     try{head=xrFrame.getViewerPose(view.renderer.xr.getReferenceSpace());}
-    catch{view.disconnect();disarm();return;}
-    if(!head||head.emulatedPosition||immersive.visibilityState!=='visible'){view.disconnect();disarm();return;}
+    catch{view.disconnect();disarm('viewer pose unavailable');view.renderTrackingUnavailable?.();return;}
+    if(!head||head.emulatedPosition||immersive.visibilityState!=='visible'){
+      view.disconnect();disarm('viewer tracking unavailable');view.renderTrackingUnavailable?.();return;
+    }
     if(initialXr&&head.views.length===2) {
       const [l,r]=head.views.map(v=>v.transform.position),ipd=Math.hypot(r.x-l.x,r.y-l.y,r.z-l.z);
       const m=Array.from(head.transform.matrix),rows=Array.from({length:16},(_,i)=>m[(i%4)*4+Math.floor(i/4)]);

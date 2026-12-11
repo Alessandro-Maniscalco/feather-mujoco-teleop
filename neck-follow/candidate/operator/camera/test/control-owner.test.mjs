@@ -110,8 +110,14 @@ test('collision recovery capability cannot change during a session replacement',
  old.bootstrap.collision_recovery_policy='held_y_simulation_v1';assert.equal(compatibleSession(next,old),'session');
 });
 
-test('WAN newer view proof cannot extend the proof attached to accepted feedback',()=>{
- const value=session();value.bootstrap.latency_profile='wan-mujoco-v1';value.bootstrap.ordinary_transport_policy='ordered-websocket-v1';value.bootstrap.stream_startup_timeout_ms=2000;
+for(const polled of [false,true])test('WAN newer view proof cannot extend accepted feedback proof, polled='+polled,()=>{
+ const value=session();value.bootstrap.latency_profile='wan-mujoco-v1';value.bootstrap.stream_startup_timeout_ms=2000;
+ if(polled){
+  value.bootstrap.browser_resume=true;
+  value.bootstrap.preview_read_recovery='original_deadlines_v1';
+ }else{
+  value.bootstrap.ordinary_transport_policy='ordered-websocket-v1';
+ }
  const p=new ClockProof({epoch:'robot-clock',localSent:'1900',sourceReceived:'1900',sourceSent:'1900',localReceived:'1900',lifetime:'1000000000',driftPpm:0});
  let failed=0,disarmed=0;
  const owner=createControlOwner(value,{isCurrent:()=>true,proof:()=>p,onFailure:()=>failed++});

@@ -55,9 +55,14 @@ adb -s HEADSET_TRANSPORT shell am start -a android.intent.action.VIEW \
 Replace `HEADSET_TRANSPORT` with the wireless device identifier from
 `adb devices -l`. Verify the reverse after unplugging or reconnecting.
 This preview polls the latest 320×200 frame per eye and uses HTTP for control.
-It selects the existing 400 ms WAN simulation input profile while retaining
-the original clock, freshness, collision and Stop checks. The owner starts
-Disabled and a new session requires a fresh Y press.
+A missed video or feedback read keeps the last received evidence only within
+its original deadline. If video runs late, the headset briefly dims the last
+image and shows a waiting message. Frozen video supplies no control evidence.
+The owner uses the existing 400 ms WAN simulation input profile with its
+original clock, freshness, collision and Stop checks. After a longer clock
+outage, the headset requests a new disarmed session inside VR. A fresh Y
+press is required once the simulator has reached rest and the new session
+accepts input.
 
 ## LiveKit Cloud
 

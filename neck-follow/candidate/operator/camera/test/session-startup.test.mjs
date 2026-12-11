@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import vm from 'node:vm';
+import {readOperatorResponse} from '../control-http.mjs';
 
 const app=await readFile(new URL('../app.mjs',import.meta.url),'utf8');
 const source=app.slice(app.indexOf('async function fetchSession(){'),app.indexOf('\nlet session=await connectInitialSession('));
@@ -12,7 +13,7 @@ function connect(responses,{expected=valid,visibilityState='visible',expectedEpo
   const status={hidden:false,textContent:'Connecting to Feather…'};
   const calls=[];
   const context=vm.createContext({
-    status,
+    status,readOperatorResponse,
     document:{visibilityState},
     controlHeaders(epoch){assert.equal(epoch,expectedEpoch);return {epoch};},
     AbortSignal:{timeout(ms){

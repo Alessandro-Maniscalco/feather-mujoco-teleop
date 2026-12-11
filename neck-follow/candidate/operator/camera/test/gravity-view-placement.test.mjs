@@ -261,3 +261,30 @@ test('registered hands preserve their screen locations through reach and crossin
  assert.ok(start.left[1]>start.right[1]&&crossed.left[1]<crossed.right[1]);
  view.close();
 });
+
+test('Wi-Fi freezes an expired image only for display, then keeps a visible waiting state',()=>{
+ const {view}=display();
+ view.previewReadRecovery=true;
+ view.proof=new rgb.ClockProof({epoch:'robot',localSent:'0',sourceReceived:'0',sourceSent:'0',
+   localReceived:'0',lifetime:'5000000000',driftPpm:0});
+ try{
+  assert.equal(view.renderXR('1100000000').displayed,true);
+  const paused=view.renderXR('1600000000');
+  assert.equal(paused.displayed,false);
+  assert.equal(paused.reference,null);
+  assert.equal(view.images.visible,true);
+  assert.equal(view.displayNotice,'Video paused · last frame');
+  const waiting=view.renderXR('2600000000');
+  assert.equal(view.images.visible,false);
+  assert.equal(waiting.displayed,false);
+  assert.equal(view.displayNotice,'Waiting for live video');
+  assert.notEqual(view.scene.background.getHex(),0);
+  view.accept(captured({id:41}));
+  assert.equal(view.renderXR('2670000000').displayed,true);
+  assert.equal(view.displayNotice,null);
+  view.disconnect();
+  view.renderTrackingUnavailable();
+  assert.equal(view.images.visible,false);
+  assert.equal(view.displayNotice,'Waiting for headset tracking');
+ }finally{view.close();}
+});

@@ -1001,13 +1001,20 @@ test('collision Hold gives persistent measured-overlap recovery guidance',async 
  assert.equal(h.client.recoveryHint(h.now+250_000_001n,h.proof,false),null,'expired owner evidence suppresses recovery wording');
 });
 
-for(const reason of ['collision_threshold','collision_coverage_stale','collision_coverage_unavailable','collision_recovery_ended','enable_transaction_rejected','park_horizon_or_health_lost','not_collision_threshold'])
+for(const reason of ['collision_threshold','collision_coverage_stale','collision_coverage_unavailable','collision_coverage_expired','collision_recovery_ended','enable_transaction_rejected','park_horizon_or_health_lost','not_collision_threshold'])
 test(`v2 recovery hint distinguishes supported Hold reason ${reason}`,async t=>{
  const h=await new Harness().start(t,null,null,true,false,false,false,false,true,false,true);await h.step();h.input.y=true;await h.step();
  const value=readJson(await nativeLifecycle(h));value.label='Holding';value.lifecycle={...value.lifecycle,support_enabled:true,operator_enabled:false,phase:'supported_hold',reason};
  assert.equal(h.client.receiveFeedback('simulator',writeJson(value),h.now,h.proof),true);
- const collision=reason.startsWith('collision_');assert.equal(h.client.recoveryHint(h.now,h.proof,true),collision?'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null);
- h.input.y=false;await h.step();assert.equal(h.client.recoveryHint(h.now,h.proof,false),collision?'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null);
+ const collision=reason.startsWith('collision_');
+ const delayed=reason.startsWith('collision_coverage_');
+ const held=delayed?'Collision check delayed\nRelease Y and grips, then press Y':
+   collision?'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null;
+ const released=delayed?'Collision check delayed\nRelease grips, then press Y':
+   collision?'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':null;
+ assert.equal(h.client.recoveryHint(h.now,h.proof,true),held);
+ h.input.y=false;await h.step();
+ assert.equal(h.client.recoveryHint(h.now,h.proof,false),released);
 });
 test('v2 active collision recovery retains the collision enforcement warning',async t=>{
  const h=await recoveryFixture(t);const id=h.client.requestDirectGrab('left',h.shown,[0,0,0],h.now);assert.ok(id);await h.dispatch();await h.step();

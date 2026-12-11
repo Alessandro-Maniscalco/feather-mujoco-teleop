@@ -265,3 +265,20 @@ test('maximum original windows and action burst fit the unchanged32KB request bo
  try{http.start();await until(()=>http.snapshot().delivered===34);assert.equal(http.snapshot().failures,0);}
  finally{http.close();await sleep(5);}
 });
+
+
+test('preview ignores a missed feedback read, but an HTTP refusal still fails closed',async()=>{
+ const failures=[];
+ let reads=0;
+ const http=new ControlHttp({recoverTransientPolls:true,onFailure:error=>failures.push(error.message),fetcher:async()=>{
+  if(++reads===1)throw new TypeError('Network request failed');
+  return {ok:false,status:409};
+ }});
+ try{
+  http.start();
+  await until(()=>failures.length>0);
+  assert.equal(failures[0],'Control poll refusal');
+  assert.deepEqual(http.history.filter(x=>x.kind==='poll-failure').slice(0,2).map(x=>x.disposition),
+    ['transient_preview_read','notify_control_failure']);
+ }finally{http.close();}
+});

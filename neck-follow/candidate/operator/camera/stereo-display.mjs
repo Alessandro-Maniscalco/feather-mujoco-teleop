@@ -6,6 +6,7 @@ import {gripPoint,directWristProximity,DIRECT_RADIUS_M,pose,ControllerClearance}
 
 const LABELS=['Ready','Active','Holding','Stopping','Stopped','Resuming','Disconnected','Fault','Disabled','Parking','Parked'];
 const matrix=rows=>new THREE.Matrix4().set(...rows);
+const MAX_FROZEN_VIDEO_NS=1_500_000_000n; // Display only.
 const opticalToXr=new THREE.Matrix4().makeScale(1,-1,-1);
 const cameraCenter=c=>{
   const result=matrix(c.left_world);
@@ -33,6 +34,7 @@ export class StereoDisplay {
     this.camera=new THREE.PerspectiveCamera();this.camera.matrixAutoUpdate=false;
     this.rig=new THREE.Group();this.rig.add(this.camera);this.rig.add(this.images);this.scene.add(this.rig);
     this.selection=new FrameSelection();this.origin=new ViewOrigin();this.ipd=ipd;
+    this.previewReadRecovery=false;this.lastLiveDrawNs=null;this.displayNotice=null;
     this.frame=null;this.initialCenter=null;this.initialBase=null;this.calibrationHead=new THREE.Matrix4();
     this.placementPolicy='capture-calibrated-v1';
     this.eyes={};this.atlasTexture=atlasTexture(false);this.proof=null;this.label='Disconnected';this.localHead=new THREE.Matrix4();
@@ -87,11 +89,13 @@ export class StereoDisplay {
   }
   setLabel(label) {
     if(!LABELS.includes(label))throw Error('Unknown status label');
-    this.label=label;const c=this.labelCanvas.getContext('2d');c.clearRect(0,0,512,96);
-    c.fillStyle='#10212be6';c.fillRect(0,0,512,96);c.fillStyle='#ffffff';c.font=(this.enableHint?'43':'54')+'px sans-serif';c.textAlign='center';c.textBaseline='middle';
-    c.fillText(label,256,this.enableHint?29:48);
-    if(this.enableHint){
-      const lines=this.enableHint.split('\n');
+    this.label=label;const hint=this.displayNotice??this.enableHint;
+    const c=this.labelCanvas.getContext('2d');c.clearRect(0,0,512,96);
+    c.fillStyle='#10212be6';c.fillRect(0,0,512,96);c.fillStyle='#ffffff';c.font=(hint?'43':'54')+'px sans-serif';c.textAlign='center';c.textBaseline='middle';
+    const headline=this.displayNotice&&!['Fault','Stopped','Stopping'].includes(label)?'Hold':label;
+    c.fillText(headline,256,hint?29:48);
+    if(hint){
+      const lines=hint.split('\n');
       if(lines.length===1){c.font='25px sans-serif';c.fillText(lines[0],256,75);}
       else{c.font='17px sans-serif';c.fillText(lines[0],256,64);c.fillText(lines[1],256,84);}
     }
@@ -106,6 +110,8 @@ export class StereoDisplay {
       'Recovery needs a fresh Y press\nRelease Y, release grips; center sticks',
       'Release Y; clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
       'Clear measured overlap, then fresh Y\nIf overlap persists: end MuJoCo preview; restart in Disabled',
+      'Collision check delayed\nRelease Y and grips, then press Y',
+      'Collision check delayed\nRelease grips, then press Y',
       'Collision Hold: release grips; center sticks\nPress and HOLD Y to recover',
       'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
       'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green',
@@ -207,9 +213,35 @@ export class StereoDisplay {
     const translated=this.origin.view([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]).matrix;
     this.rig.position.set(translated[3],translated[7],translated[11]);
   }
+  #setDisplayNotice(notice) {
+    if(this.displayNotice===notice)return;
+    this.displayNotice=notice;
+    this.scene.background.setHex(notice===null?0:0x12202b);
+    for(const eye of Object.values(this.eyes))eye.mesh.material.color.setHex(notice===null?0xffffff:0x666666);
+    this.setLabel(this.label);
+  }
+
   visible(nowNs) {
-    const frame=this.selection.current(nowNs,this.proof,this.#latencyProfile.video);this.images.visible=frame!==null;
-    this.#updateInteraction(nowNs,frame);return frame;
+    const frame=this.selection.current(nowNs,this.proof,this.#latencyProfile.video);
+    this.images.visible=frame!==null;
+    if(this.previewReadRecovery){
+      const now=BigInt(nowNs);
+      if(frame)this.lastLiveDrawNs=now;
+      else if(this.lastLiveDrawNs!==null&&now>=this.lastLiveDrawNs&&now-this.lastLiveDrawNs<MAX_FROZEN_VIDEO_NS)
+        this.images.visible=true;
+      this.#setDisplayNotice(frame?null:this.images.visible?'Video paused · last frame':'Waiting for live video');
+    }
+    // A dimmed frame is visual only. It never supplies wrist guides, presented
+    // frame receipts or motion authorization.
+    this.#updateInteraction(nowNs,frame);
+    return frame;
+  }
+
+  renderTrackingUnavailable() {
+    if(!this.previewReadRecovery)return;
+    this.images.visible=false;
+    this.#setDisplayNotice('Waiting for headset tracking');
+    this.renderer.render(this.scene,this.camera);
   }
   setInteraction(input,{eligible={},engaged={},goals={},attachment=[0,0,0],controllerMarkers=false}={}){
     this.interaction=structuredClone({input,eligible,engaged,goals,attachment,controllerMarkers});
@@ -352,7 +384,7 @@ export class StereoDisplay {
     const e=new THREE.Matrix4().extractRotation(this.captureGripTransform()).elements;
     return [[e[0],e[4],e[8]],[e[1],e[5],e[9]],[e[2],e[6],e[10]]];
   }
-  disconnect(){this.selection.disconnect();this.images.visible=false;this.interaction={input:null,eligible:{},engaged:{},goals:{},attachment:[0,0,0]};this.interactionReceipt=null;
+  disconnect(){this.selection.disconnect();this.lastLiveDrawNs=null;this.images.visible=false;this.interaction={input:null,eligible:{},engaged:{},goals:{},attachment:[0,0,0]};this.interactionReceipt=null;
     this.controllerClearance=new ControllerClearance();
     for(const marker of Object.values(this.gripMarkers))marker.visible=false;
     this.enableHint=null;this.setLabel('Disconnected');}

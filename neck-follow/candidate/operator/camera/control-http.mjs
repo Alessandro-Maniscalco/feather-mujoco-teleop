@@ -3,12 +3,36 @@
 import {readJson,writeJson,identity} from './control-wire.mjs';
 import {latencyProfile} from './latency-profile.mjs';
 import {CLIENT_BUNDLE,CLIENT_PROTOCOL} from './client-build.mjs';
-export const DOCUMENT_EPOCH=globalThis.crypto.randomUUID().replaceAll('-','');
-export const clientHeaders=Object.freeze({'X-Teleop-Client-Bundle':CLIENT_BUNDLE,'X-Teleop-Client-Protocol':CLIENT_PROTOCOL,'X-Teleop-Document-Epoch':DOCUMENT_EPOCH});
+const documentHeaders=epoch=>Object.freeze({'X-Teleop-Client-Bundle':CLIENT_BUNDLE,
+  'X-Teleop-Client-Protocol':CLIENT_PROTOCOL,'X-Teleop-Document-Epoch':epoch});
+export let DOCUMENT_EPOCH=globalThis.crypto.randomUUID().replaceAll('-','');
+export let clientHeaders=documentHeaders(DOCUMENT_EPOCH);
+
+// A retired preview can request a fresh server-side document lease without
+// navigating away from immersive VR. Existing HTTP owners keep their headers.
+export function renewPreviewDocument(){
+  DOCUMENT_EPOCH=globalThis.crypto.randomUUID().replaceAll('-','');
+  clientHeaders=documentHeaders(DOCUMENT_EPOCH);
+}
 export const controlHeaders=sessionEpoch=>sessionEpoch===undefined?clientHeaders:Object.freeze({...clientHeaders,'X-Teleop-Session-Epoch':identity(sessionEpoch)});
 const base64=bytes=>btoa(String.fromCharCode(...bytes));
 const bytes=text=>Uint8Array.from(atob(text),x=>x.charCodeAt(0));
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+// Classify only network reads. HTTP refusals and invalid protocol messages
+// still fail immediately. A missed read never renews a source or receipt.
+export class TemporaryOperatorReadError extends Error {
+  constructor(cause){super(cause.message,{cause});this.name=cause.name;}
+}
+
+export async function readOperatorResponse(read){
+  try{return await read();}
+  catch(error){
+    if(['TypeError','AbortError','TimeoutError'].includes(error?.name))throw new TemporaryOperatorReadError(error);
+    throw error;
+  }
+}
+
 // Approved S13 ordinary receipt margin; never a motion lease or robot ACK.
 export const ORDINARY_CONTROL_TIMEOUT_MS=1000;
 // One ordered lane with finite original offers. Receipts never gate the next
@@ -118,10 +142,13 @@ class OrderedControlStream {
 export class ControlHttp {
   #actions=[];#poses=new Map();#priority=[];#closed=false;#started=false;#lastFeedback=null;
   #originals=new Map();#window=false;#compact=false;#retirement=null;#headers;
-  #sendWaiters=[];#priorityWaiters=[];#ordinaryLanes;#streamFactory;#stream;#ordinaryFailed=false;#ordinaryFailure=null;#startupTimeoutMs;#profile;#streamAcks=false;#pendingBodyBytes;#receiptRequesting=false;
-  constructor({onAck,onFeedback,onFailure,intentWindowPolicy,intentWirePolicy,pendingBodyBytes,sessionEpoch,ordinaryLanes=3,streamFactory,streamStartupTimeoutMs=150,ackReturnPolicy,latencyProfileName,fetcher=(...args)=>globalThis.fetch(...args)}={}){
+  #recoverTransientPolls;#sendWaiters=[];#priorityWaiters=[];#ordinaryLanes;#streamFactory;#stream;#ordinaryFailed=false;#ordinaryFailure=null;#startupTimeoutMs;#profile;#streamAcks=false;#pendingBodyBytes;#receiptRequesting=false;
+  constructor({onAck,onFeedback,onFailure,intentWindowPolicy,intentWirePolicy,pendingBodyBytes,sessionEpoch,ordinaryLanes=3,streamFactory,streamStartupTimeoutMs=150,ackReturnPolicy,latencyProfileName,recoverTransientPolls=false,fetcher=(...args)=>globalThis.fetch(...args)}={}){
     if(![1,3].includes(ordinaryLanes))throw Error('Bounded ordinary HTTP lanes');
     if(streamFactory!==undefined&&(typeof streamFactory!=='function'||ordinaryLanes!==1))throw Error('One explicit ordinary stream');
+    if(typeof recoverTransientPolls!=='boolean'||recoverTransientPolls&&streamFactory!==undefined)
+      throw Error('Transient read recovery requires polled control');
+    this.#recoverTransientPolls=recoverTransientPolls;
     this.#profile=latencyProfile(latencyProfileName);
     if(this.#profile.name!=='local-v1'?streamStartupTimeoutMs!==2000:![150,350].includes(streamStartupTimeoutMs))throw Error("Explicit startup-only deadline");
     if(ackReturnPolicy!==undefined&&(ackReturnPolicy!=='ordered-stream-receipts-v1'||streamFactory===undefined))throw Error('Explicit stream ACK return policy');
@@ -310,8 +337,11 @@ export class ControlHttp {
     while(!this.#closed){
       const poll_id=++serial,started_ns=String(BigInt(Math.floor(performance.now()*1e6)));
       try{
-        const response=await this.fetcher('/control',{headers:this.#headers,cache:'no-store',signal:AbortSignal.timeout(this.#profile.receiptMs)});
-        if(!response.ok)throw Error('Control poll refusal');const data=await response.json();
+        const read=()=>this.fetcher('/control',{
+          headers:this.#headers,cache:'no-store',signal:AbortSignal.timeout(this.#profile.receiptMs)});
+        const response=await (this.#recoverTransientPolls?readOperatorResponse(read):read());
+        if(!response.ok)throw Error('Control poll refusal');
+        const data=await (this.#recoverTransientPolls?readOperatorResponse(()=>response.json()):response.json());
         if(data.failure||!Array.isArray(data.acks)||data.acks.length>64)throw Error('Control reader failure');
         if(this.#streamAcks&&data.acks.length)throw Error('One selected stream ACK consumer');
         if(this.#closed)return;
@@ -319,12 +349,13 @@ export class ControlHttp {
         if(data.feedback!==null)this.#receiveFeedback(data.feedback,'/control');
       }catch(error){
         const sourceTimedOut=this.#stream&&['AbortError','TimeoutError'].includes(error?.name);
+        const temporary=this.#recoverTransientPolls&&error instanceof TemporaryOperatorReadError;
         this.#record({kind:'poll-failure',poll_id,path:'/control',started_ns,
           failed_ns:String(BigInt(Math.floor(performance.now()*1e6))),
-          error_name:String(error?.name??'Error'),error:String(error),disposition:sourceTimedOut?'unconfirmed_feedback_poll_timeout':'notify_control_failure'});
-        this.counts.failures++;if(!sourceTimedOut)this.onFailure?.(error);
+          error_name:String(error?.name??'Error'),error:String(error),disposition:temporary?'transient_preview_read':sourceTimedOut?'unconfirmed_feedback_poll_timeout':'notify_control_failure'});
+        this.counts.failures++;if(!sourceTimedOut&&!temporary)this.onFailure?.(error);
       }
-      await sleep(4);
+      await sleep(this.#recoverTransientPolls?15:4);
     }
   }
   start(){
@@ -358,9 +389,9 @@ export class ControlHttp {
 }
 export async function confirmClock(exchange,received,epoch,now,{fetcher=(...args)=>globalThis.fetch(...args),sessionEpoch,latencyProfileName}={}){
   const sent=now();
-  const response=await fetcher('/clock-confirm',{method:'POST',headers:{'Content-Type':'application/octet-stream',...controlHeaders(sessionEpoch)},
+  const response=await readOperatorResponse(()=>fetcher('/clock-confirm',{method:'POST',headers:{'Content-Type':'application/octet-stream',...controlHeaders(sessionEpoch)},
     body:writeJson({kind:'confirm',nonce:exchange.nonce,clock_epoch:epoch,browser_received_ns:BigInt(received),browser_sent_ns:BigInt(sent)}),
-    signal:AbortSignal.timeout(latencyProfile(latencyProfileName).clockMs)});
+    signal:AbortSignal.timeout(latencyProfile(latencyProfileName).clockMs)}));
   if(!response.ok)throw Error('Robot clock confirmation refused');
 }
 

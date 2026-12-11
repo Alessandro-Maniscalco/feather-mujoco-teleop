@@ -13,3 +13,15 @@ test('one document retains its context over fresh data sessions and separate doc
  assert.equal(a.controlHeaders('fresh-session')['X-Teleop-Session-Epoch'],'fresh-session');
  assert.equal(a.clientHeaders['X-Teleop-Session-Epoch'],undefined);
 });
+
+test('a preview can rotate the document lease without changing previously issued headers',async()=>{
+ const app=await import('../control-http.mjs?preview-document-rejoin');
+ const old=app.controlHeaders('prior-owner'),before=app.DOCUMENT_EPOCH;
+ app.renewPreviewDocument();
+ assert.match(app.DOCUMENT_EPOCH,/^[a-f0-9]{32}$/);
+ assert.notEqual(app.DOCUMENT_EPOCH,before);
+ assert.equal(old['X-Teleop-Document-Epoch'],before);
+ const current=app.controlHeaders('fresh-owner');
+ assert.equal(current['X-Teleop-Document-Epoch'],app.DOCUMENT_EPOCH);
+ assert.equal(current['X-Teleop-Session-Epoch'],'fresh-owner');
+});

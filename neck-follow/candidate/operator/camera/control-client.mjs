@@ -604,6 +604,10 @@ export class ControlClient {
     if(this.bootstrap.collision_recovery_policy==='held_y_grab_simulation_v2'&&!this.#stop&&owner?.support_enabled){
       if(owner.reason==='collision_recovery_held_y'&&this.#enabled)
         return 'RECOVERY: collisions NOT enforced\nRelease Y when clear to resume';
+      if(owner.phase==='supported_hold'&&owner.operator_enabled===false&&
+          ['collision_coverage_stale','collision_coverage_unavailable','collision_coverage_expired'].includes(owner.reason))
+        return heldY?'Collision check delayed\nRelease Y and grips, then press Y':
+          'Collision check delayed\nRelease grips, then press Y';
       if(owner.phase==='supported_hold'&&owner.operator_enabled===false&&owner.reason.startsWith('collision_'))
         return heldY?'Release Y; if clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green':
           'If clear, press fresh Y to enable\nIf overlap persists, hold Y and grab at green';
